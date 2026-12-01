@@ -34,6 +34,7 @@ import {
   instructionsCommand,
   applyInstructionsCommand,
   archiveInstructionsCommand,
+  createInstructionsCommand,
   templatesCommand,
   schemasCommand,
   newChangeCommand,
@@ -44,6 +45,8 @@ import {
   type SchemasOptions,
   type NewChangeOptions,
 } from '../commands/workflow/index.js';
+import type { LifecycleActionsOptions } from '../commands/lifecycle.js';
+import { buildNoOpenSpecRootStatus, hasLocalOpenSpecRoot } from '../core/lifecycle.js';
 import { maybeShowTelemetryNotice, trackCommand, shutdown } from '../telemetry/index.js';
 import { maybeShowCompletionTip } from '../core/completion-tip.js';
 
@@ -437,6 +440,14 @@ program
       const mode: 'changes' | 'specs' = options?.specs ? 'specs' : 'changes';
       const sort = options?.sort === 'name' ? 'name' : 'recent';
       const rootPath = await fs.realpath(process.cwd());
+      if (options?.json && !hasLocalOpenSpecRoot(rootPath)) {
+        const status = [buildNoOpenSpecRootStatus()];
+        const body = options.specs
+          ? { root: null, specs: [], status }
+          : { root: null, changes: [], status };
+        console.log(JSON.stringify(body, null, 2));
+        process.exit(1);
+      }
       await listCommand.execute('.', mode, {
         sort,
         json: options?.json,
@@ -725,7 +736,11 @@ program
   .action(async (artifactId: string | undefined, options: InstructionsOptions) => {
     try {
       // Superfícies de instrução de workflow são ramos reservados do comando, não artefatos.
-      if (artifactId === 'apply') {
+      // `create` não recebe --change nem --schema, então com qualquer uma dessas flags
+      // continua sendo leitura de artefato (esquemas customizados podem definir um artefato `create`).
+      if (artifactId === 'create' && !options.change && !options.schema) {
+        await createInstructionsCommand(options);
+      } else if (artifactId === 'apply') {
         await applyInstructionsCommand(options);
       } else if (artifactId === 'archive') {
         await archiveInstructionsCommand(options);
@@ -735,6 +750,34 @@ program
     } catch (error) {
       console.log();
       ora().fail(CLI_MESSAGES.error((error as Error).message));
+      process.exit(1);
+    }
+  });
+
+// Lifecycle command group
+const lifecycleCmd = program
+  .command('lifecycle')
+  .description(CLI_DESCRIPTIONS.lifecycle);
+
+lifecycleCmd
+  .command('actions')
+  .description(CLI_DESCRIPTIONS.lifecycleActions)
+  .option('--at <hook>', CLI_DESCRIPTIONS.lifecycleAt)
+  .option('--json', CLI_DESCRIPTIONS.lifecycleJson)
+  .action(async (options: LifecycleActionsOptions) => {
+    try {
+      const { lifecycleActionsCommand } = await import('../commands/lifecycle.js');
+      await lifecycleActionsCommand(options);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (options.json) {
+        const status = [{ severity: 'error', code: 'lifecycle_error', message }];
+        const payload = options.at !== undefined ? { hook: options.at, status } : { status };
+        console.log(JSON.stringify(payload, null, 2));
+      } else {
+        console.log();
+        ora().fail(CLI_MESSAGES.error(message));
+      }
       process.exit(1);
     }
   });

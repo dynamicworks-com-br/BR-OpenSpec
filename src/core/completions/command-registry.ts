@@ -540,4 +540,23 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
       },
     ],
   },
+  {
+    name: 'lifecycle',
+    description: CLI_DESCRIPTIONS.lifecycle,
+    flags: [],
+    subcommands: [
+      {
+        name: 'actions',
+        description: CLI_DESCRIPTIONS.lifecycleActions,
+        flags: [
+          {
+            name: 'at',
+            description: CLI_DESCRIPTIONS.lifecycleAt,
+            takesValue: true,
+          },
+          COMMON_FLAGS.json,
+        ],
+      },
+    ],
+  },
 ];

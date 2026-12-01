@@ -1,3 +1,4 @@
+import { mkdir } from 'node:fs/promises';
 import path from 'path';
 import { FileSystemUtils } from './file-system.js';
 import { writeChangeMetadata, validateSchemaName } from './change-metadata.js';
@@ -8,6 +9,15 @@ import { isSpecsArtifactPath } from '../core/artifact-graph/outputs.js';
 import { CHANGE_UTILS_MESSAGES } from '../messages/index.js';
 
 const DEFAULT_SCHEMA = 'spec-driven';
+
+function isNodeErrorCode(error: unknown, code: string): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error as NodeJS.ErrnoException).code === code
+  );
+}
 
 /**
  * Options for creating a change.
@@ -151,14 +161,6 @@ export async function createChange(
   // Validate the resolved schema
   validateSchemaName(schemaName, projectRoot);
 
-  // Build the change directory path
-  const changeDir = path.join(projectRoot, 'openspec', 'changes', name);
-
-  // Check if change already exists
-  if (await FileSystemUtils.directoryExists(changeDir)) {
-    throw new Error(CHANGE_UTILS_MESSAGES.changeAlreadyExists(name, changeDir));
-  }
-
   // Um schema cujos artefatos nunca escrevem em specs/ (ex.: só proposal.md +
   // tasks.md) produz uma alteração sem deltas por construção; sem o marcador
   // skip_specs ela nasceria inválida para `openspec validate`. Resolvido antes
@@ -169,8 +171,19 @@ export async function createChange(
     isSpecsArtifactPath(artifact.generates)
   );
 
-  // Create the directory (including parent directories if needed)
-  await FileSystemUtils.createDirectory(changeDir);
+  // Create the directory atomically: only the caller that creates the change
+  // may report a successful scaffold.
+  const changesDir = path.join(projectRoot, 'openspec', 'changes');
+  const changeDir = path.join(changesDir, name);
+  await FileSystemUtils.createDirectory(changesDir);
+  try {
+    await mkdir(changeDir);
+  } catch (error) {
+    if (isNodeErrorCode(error, 'EEXIST') && await FileSystemUtils.directoryExists(changeDir)) {
+      throw new Error(CHANGE_UTILS_MESSAGES.changeAlreadyExists(name, changeDir));
+    }
+    throw error;
+  }
 
   // Write metadata file with schema and creation date
   writeChangeMetadata(changeDir, {

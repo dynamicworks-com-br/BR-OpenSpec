@@ -11,6 +11,7 @@ export {
   instructionsCommand,
   applyInstructionsCommand,
   archiveInstructionsCommand,
+  createInstructionsCommand,
 } from './instructions.js';
 export type { InstructionsOptions } from './instructions.js';
 

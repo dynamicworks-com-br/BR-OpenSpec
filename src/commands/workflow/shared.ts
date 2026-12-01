@@ -13,6 +13,7 @@ import {
 } from '../../utils/nested-change.js';
 import * as fs from 'fs';
 import { getSchemaDir, listSchemas } from '../../core/artifact-graph/index.js';
+import type { OperationLifecycleFields } from '../../core/lifecycle.js';
 import { WORKFLOW_MESSAGES } from '../../messages/index.js';
 
 // -----------------------------------------------------------------------------
@@ -27,7 +28,7 @@ export interface TaskItem {
   line: number;
 }
 
-export interface ApplyInstructions {
+export interface ApplyInstructions extends OperationLifecycleFields {
   changeName: string;
   changeDir: string;
   schemaName: string;
@@ -60,12 +61,17 @@ export interface ApplyInstructions {
   operationGuidance?: string[];
 }
 
-export interface ArchiveInstructions {
+export interface ArchiveInstructions extends OperationLifecycleFields {
   changeName: string;
   /** Current project background from config.yaml. */
   context?: string;
   /** Current advisory guidance for archive. */
   operationGuidance?: string[];
+}
+
+export interface CreateInstructions extends OperationLifecycleFields {
+  /** Current project background from config.yaml. */
+  context?: string;
 }
 
 // -----------------------------------------------------------------------------

@@ -58,7 +58,11 @@ export const CLI_DESCRIPTIONS = {
   completionUninstall: 'Remove script de autocomplete de um shell',
   __complete: 'Saída de dados de autocomplete em formato legível por máquinas (uso interno)',
   status: 'Exibe o status de conclusão dos artefatos de uma alteração',
-  instructions: 'Exibe instruções enriquecidas para artefatos, apply ou archive',
+  instructions: 'Exibe instruções enriquecidas para artefatos, create, apply ou archive',
+  lifecycle: 'Inspeciona ações de lifecycle configuradas para hooks de fluxo de trabalho',
+  lifecycleActions: 'Lista ações de lifecycle por hook (somente leitura; não executa nada)',
+  lifecycleAt: 'Mostra as ações para um hook, na ordem dos triggers',
+  lifecycleJson: 'Saída como JSON',
   templates: 'Mostra os caminhos dos templates resolvidos para todos os artefatos de um esquema',
   schemas: 'Lista os esquemas de fluxo de trabalho disponíveis com descrições',
   new: 'Cria novos itens',
@@ -1625,6 +1629,12 @@ export const WORKFLOW_MESSAGES = {
   instructionTitle: '### Instrução',
   generatingArchiveInputs: 'Carregando entradas de arquivamento...',
   archiveInputsTitle: (changeName: string) => `## Entradas de Arquivamento: ${changeName}`,
+  createInputsTitle: '## Entradas do Create',
+  lifecycleConfigErrorTitle: '### Erro na configuração de lifecycle',
+  lifecycleActionsTitle: '### Ações de lifecycle',
+  lifecycleFixLine: (fix: string) => `Correção: ${fix}`,
+  noOpenSpecRootMessage: 'Nenhum diretório openspec/ encontrado neste projeto.',
+  noOpenSpecRootFix: 'Execute `openspec init` na raiz do projeto antes de criar ou listar alterações.',
   projectContextTitle: '### Contexto do Projeto (entrada de instrução obrigatória)',
   operationGuidanceTitle: '### Orientação da Operação (consultiva)',
   noOperationInputs: 'Nenhum contexto de projeto ou orientação de operação configurado.',
@@ -3507,6 +3517,78 @@ export const GLOBAL_SKILLS_MESSAGES = {
     `Outra execução do openspec ainda está alterando as skills desta máquina. Execute novamente quando ela terminar. Se nenhuma outra execução estiver rodando, exclua ${lockPath}`,
   removedSkillsNotInProfile: (count: number, names: string, done: boolean) =>
     `${done ? (count === 1 ? 'Removida' : 'Removidas') : 'O update removerá'} ${count} skill${count === 1 ? '' : 's'} que seu perfil de fluxo de trabalho não inclui: ${names}. Para mantê-${count === 1 ? 'la' : 'las'}, adicione ${count === 1 ? 'o fluxo de trabalho dela' : 'os fluxos de trabalho delas'} com: openspec config profile`,
+};
+
+// ═══════════════════════════════════════════════════════════
+// Core & Commands — Ações de lifecycle (src/core/lifecycle.ts, src/commands/lifecycle.ts)
+// ═══════════════════════════════════════════════════════════
+
+export const LIFECYCLE_MESSAGES = {
+  invalidCustomHook: (hook: string) =>
+    `Hook personalizado inválido '${hook}': cada segmento após 'custom.' deve estar em kebab-case (por exemplo, custom.security-review.completed).`,
+  unknownHook: (hook: string, builtIn: string) =>
+    `Hook desconhecido '${hook}'. Use um hook nativo (${builtIn}) ou um hook personalizado começando com 'custom.'.`,
+  couldNotReadConfig: (filePath: string, reason: string) =>
+    `Não foi possível ler ${filePath} (${reason}).`,
+  couldNotParseConfig: (filePath: string, reason: string) =>
+    `Não foi possível analisar ${filePath} (${reason}).`,
+  duplicateTopLevelLifecycle: (filePath: string) =>
+    `Chave 'lifecycle' de nível superior duplicada em ${filePath}. Combine todas as ações e triggers em um único bloco 'lifecycle:'.`,
+  couldNotLoadConfig: (filePath: string, reason: string) =>
+    `Não foi possível carregar ${filePath} (${reason}).`,
+  lifecycleMustBeMapping: "lifecycle deve ser um mapeamento com 'actions' e 'triggers'.",
+  unknownKeys: (at: string, extra: string, supported: string) =>
+    `Chave(s) desconhecida(s) em ${at}: ${extra}. Chaves suportadas: ${supported}.`,
+  duplicateActionId: (key: string) => `ID de ação duplicado '${key}' em lifecycle.actions.`,
+  duplicateKey: (key: string, at: string) => `Chave duplicada '${key}' em ${at}.`,
+  actionsMustBeMapping: 'lifecycle.actions deve ser um mapeamento de IDs de ação para ações.',
+  invalidActionId: (id: string) =>
+    `ID de ação inválido '${id}': IDs de ação devem estar em kebab-case (por exemplo, requirements-review).`,
+  actionMustBeMapping: (at: string) =>
+    `${at} deve ser um mapeamento com um campo 'instructions'.`,
+  instructionsRequired: (at: string) =>
+    `${at}.instructions é obrigatório e deve ser uma string não vazia.`,
+  optionalFieldNonEmpty: (at: string, field: string) =>
+    `${at}.${field} deve ser uma string não vazia quando definido.`,
+  triggersMustBeList: 'lifecycle.triggers deve ser uma lista de triggers.',
+  triggerMustBeMapping: (at: string) =>
+    `${at} deve ser um mapeamento com 'on', 'action' e 'mode'.`,
+  triggerPolicyUnsupported: (at: string) =>
+    `${at} define 'policy', que ainda não é suportado. Remova-o: triggers suportam apenas 'mode' (suggest ou auto).`,
+  triggerOnRequired: (at: string) => `${at}.on é obrigatório e deve ser um nome de hook.`,
+  triggerActionRequired: (at: string) => `${at}.action é obrigatório e deve ser um ID de ação.`,
+  triggerActionNotFound: (at: string, action: string) =>
+    `${at}.action '${action}' não corresponde a nenhuma ação em lifecycle.actions.`,
+  triggerModeRequired: (at: string) => `${at}.mode é obrigatório: use suggest ou auto.`,
+  triggerModeUnsupported: (at: string, mode: string) =>
+    `${at}.mode '${mode}' não é suportado: use suggest ou auto.`,
+  triggerDuplicatePair: (at: string, action: string, on: string) =>
+    `${at} duplica um trigger anterior para a ação '${action}' em '${on}'.`,
+  invalidLifecycleConfigMessage: (filePath: string, count: number) =>
+    `Configuração de lifecycle inválida em ${filePath} (${count} ${count === 1 ? 'problema' : 'problemas'}). As ações de lifecycle não foram carregadas.`,
+  invalidLifecycleConfigFix: (filePath: string) =>
+    `Corrija lifecycle: em ${filePath} e verifique com openspec lifecycle actions.`,
+  handlingBefore:
+    'Trate as ações de `before` uma vez, antes de alterar qualquer arquivo para esta operação.',
+  handlingCompletedCreate:
+    'Trate as ações de `completed` uma vez após `openspec new change` ter sucesso, antes de escrever qualquer artefato de planejamento.',
+  handlingCompletedOther:
+    'Trate as ações de `completed` uma vez, após a conclusão da operação.',
+  handlingKeepOrder: 'Mantenha a ordem listada.',
+  handlingSuggest:
+    '`suggest`: ofereça a ação pelo título e pela descrição, então pare e aguarde a resposta do usuário antes de fazer qualquer outra coisa, incluindo ações posteriores e quaisquer alterações de arquivos. Siga as instruções dela apenas se o usuário aceitar.',
+  handlingAuto:
+    '`auto`: siga as instruções dela sem perguntar antes. Suas permissões normais de ferramenta continuam valendo.',
+  invalidHookFix:
+    'Informe um hook nativo como change.apply.before, ou um hook personalizado como custom.security-review.completed.',
+  errorLine: (message: string) => `Erro: ${message}`,
+  fixLine: (fix: string) => `Correção: ${fix}`,
+  noActionsForHook: (hook: string) => `Nenhuma ação de lifecycle está configurada para ${hook}.`,
+  noActionsConfigured: 'Nenhuma ação de lifecycle está configurada.',
+  configureHint:
+    'Adicione actions e triggers sob lifecycle: em openspec/config.yaml para anexar instruções de agente aos hooks de fluxo de trabalho.',
+  actionsHeader: (rootPath: string) => `Ações de lifecycle (${rootPath})`,
+  showOneHookHint: 'Mostre um hook com suas instruções: openspec lifecycle actions --at <hook>',
 };
 
 // ═══════════════════════════════════════════════════════════

@@ -13,7 +13,7 @@ import { CHANGE_METADATA_MESSAGES } from '../messages/index.js';
 export type { ChangeMetadata };
 
 /** Strip terminal controls from untrusted metadata before it is printed inline. */
-function sanitizeInline(value: string, maxLength = 300): string {
+export function sanitizeInline(value: string, maxLength = 300): string {
   const flattened = value
     .replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u206f]+/g, ' ')
     .trim();

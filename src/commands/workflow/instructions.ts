@@ -17,13 +17,20 @@ import {
 } from '../../core/artifact-graph/index.js';
 import { isSpecsArtifactPath } from '../../core/artifact-graph/outputs.js';
 import { findUnreadDeltaFiles } from '../../utils/spec-discovery.js';
-import { METADATA_FILENAME } from '../../utils/change-metadata.js';
+import { METADATA_FILENAME, sanitizeInline } from '../../utils/change-metadata.js';
+import {
+  buildNoOpenSpecRootStatus,
+  hasLocalOpenSpecRoot,
+  loadOperationLifecycle,
+  type OperationLifecycleFields,
+} from '../../core/lifecycle.js';
 import {
   validateChangeExists,
   validateSchemaExists,
   type TaskItem,
   type ApplyInstructions,
   type ArchiveInstructions,
+  type CreateInstructions,
 } from './shared.js';
 import {
   loadOperationInputs,
@@ -633,9 +640,12 @@ export async function applyInstructionsCommand(options: ApplyInstructionsOptions
     const projectConfig = readProjectConfig(projectRoot);
 
     // generateApplyInstructions uses loadChangeContext which auto-detects schema
-    const instructions = await generateApplyInstructions(projectRoot, changeName, options.schema, {
-      projectConfig,
-    });
+    const instructions: ApplyInstructions = {
+      ...(await generateApplyInstructions(projectRoot, changeName, options.schema, {
+        projectConfig,
+      })),
+      ...loadOperationLifecycle(projectRoot, 'apply'),
+    };
 
     spinner?.stop();
 
@@ -715,6 +725,7 @@ export function printApplyInstructionsText(instructions: ApplyInstructions): voi
   console.log();
 
   printOperationInputsText(instructions);
+  printLifecycleText(instructions);
 }
 
 // -----------------------------------------------------------------------------
@@ -747,7 +758,10 @@ export async function archiveInstructionsCommand(options: ArchiveInstructionsOpt
     const changeName = await validateChangeExists(options.change, projectRoot);
 
     const projectConfig = readProjectConfig(projectRoot);
-    const instructions = generateArchiveInstructions(changeName, projectConfig);
+    const instructions: ArchiveInstructions = {
+      ...generateArchiveInstructions(changeName, projectConfig),
+      ...loadOperationLifecycle(projectRoot, 'archive'),
+    };
 
     spinner?.stop();
 
@@ -767,6 +781,75 @@ export function printArchiveInstructionsText(instructions: ArchiveInstructions):
   console.log(WORKFLOW_MESSAGES.archiveInputsTitle(instructions.changeName));
   console.log();
   printOperationInputsText(instructions);
+  printLifecycleText(instructions);
+}
+
+/**
+ * `openspec instructions create`: inputs for creating a new change. Needs no
+ * change, only the project root's context and Create lifecycle actions.
+ */
+export async function createInstructionsCommand(
+  options: Pick<InstructionsOptions, 'json'>
+): Promise<void> {
+  const projectRoot = FileSystemUtils.canonicalProjectRoot();
+  if (!hasLocalOpenSpecRoot(projectRoot)) {
+    const status = [buildNoOpenSpecRootStatus()];
+    if (options.json) {
+      console.log(JSON.stringify({ root: null, status }, null, 2));
+    } else {
+      console.error(`Erro: ${status[0].message}`);
+      console.error(WORKFLOW_MESSAGES.lifecycleFixLine(status[0].fix));
+    }
+    process.exitCode = 1;
+    return;
+  }
+
+  // Create has no operation guidance; it shares only the project context.
+  const context = readProjectConfig(projectRoot)?.context;
+  const instructions: CreateInstructions = {
+    ...(context !== undefined && context.trim().length > 0 ? { context } : {}),
+    ...loadOperationLifecycle(projectRoot, 'create'),
+  };
+
+  if (options.json) {
+    console.log(JSON.stringify({ ...instructions, root: { path: projectRoot } }, null, 2));
+    return;
+  }
+
+  console.log(WORKFLOW_MESSAGES.createInputsTitle);
+  console.log();
+  printOperationInputsText(instructions);
+  printLifecycleText(instructions);
+}
+
+function printLifecycleText(fields: OperationLifecycleFields): void {
+  if (fields.lifecycleError) {
+    console.log(WORKFLOW_MESSAGES.lifecycleConfigErrorTitle);
+    for (const issue of fields.lifecycleError.issues) {
+      console.log(`- ${issue}`);
+    }
+    console.log(WORKFLOW_MESSAGES.lifecycleFixLine(fields.lifecycleError.fix));
+    console.log();
+    return;
+  }
+  if (!fields.lifecycle) {
+    return;
+  }
+  console.log(WORKFLOW_MESSAGES.lifecycleActionsTitle);
+  for (const checkpoint of ['before', 'completed'] as const) {
+    for (const action of fields.lifecycle[checkpoint] ?? []) {
+      console.log(`- ${checkpoint}: ${action.id} (${action.mode}): ${sanitizeInline(action.title, Infinity)}`);
+      if (action.description) {
+        console.log(`  ${sanitizeInline(action.description, Infinity)}`);
+      }
+      for (const line of action.instructions.split('\n')) {
+        console.log(`  | ${line}`);
+      }
+    }
+  }
+  console.log();
+  console.log(fields.lifecycle.handling);
+  console.log();
 }
 
 function printOperationInputsText(inputs: {

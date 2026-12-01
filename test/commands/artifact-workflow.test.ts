@@ -1535,7 +1535,7 @@ operations:
     it('instructions command help shows description', async () => {
       const result = await runCLI(['instructions', '--help']);
       expect(result.exitCode).toBe(0);
-      expect(result.stdout).toContain('Exibe instruções enriquecidas para artefatos, apply ou archive');
+      expect(result.stdout).toContain('Exibe instruções enriquecidas para artefatos, create, apply ou archive');
     });
 
     it('templates command help shows description', async () => {
