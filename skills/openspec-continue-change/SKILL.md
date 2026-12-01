@@ -15,8 +15,8 @@ Continue trabalhando em uma change criando o próximo artifact.
 
 Sem raiz, o que acontece em seguida depende de como este workflow foi alcançado:
 
-- **Selecionado automaticamente**: você escolheu este workflow sozinho, sem o usuário nomear o BR-OpenSpec, nomear esta skill ou executar o slash command dela. Pare de usar o BR-OpenSpec e responda à solicitação normalmente, como faria sem o BR-OpenSpec instalado. Não peça para configurar nada e não mencione a configuração do BR-OpenSpec.
-- **Solicitação explícita do BR-OpenSpec**: o usuário nomeou o BR-OpenSpec, nomeou esta skill ou executou o slash command dela. Pare antes de escrever e pergunte como prosseguir: configurar este projeto (`openspec init`) ou continuar sem o BR-OpenSpec nesta solicitação. Aguarde a resposta.
+- **Selecionado automaticamente**: você escolheu este workflow sozinho, sem o usuário nomear o BR-OpenSpec, nomear esta skill ou invocar esta skill pelo nome. Pare de usar o BR-OpenSpec e responda à solicitação normalmente, como faria sem o BR-OpenSpec instalado. Não peça para configurar nada e não mencione a configuração do BR-OpenSpec.
+- **Solicitação explícita do BR-OpenSpec**: o usuário nomeou o BR-OpenSpec, nomeou esta skill ou invocou esta skill pelo nome. Pare antes de escrever e pergunte como prosseguir: configurar este projeto (`openspec init`) ou continuar sem o BR-OpenSpec nesta solicitação. Aguarde a resposta.
 
 Nos dois ramos, nunca crie a raiz como efeito colateral: não execute `openspec init` até o usuário pedir, não crie arquivos `openspec/` à mão e não deixe um comando criá-la.
 
@@ -38,7 +38,7 @@ Nos dois ramos, nunca crie a raiz como efeito colateral: não execute `openspec 
 
    Marque a change mais recentemente modificada como "(Recomendada)" já que é provavelmente o que o usuário quer continuar.
 
-   Sempre anuncie: "Usando change: <nome>" e como substituir (por exemplo, `/openspec-continue-change <outra>`).
+   Sempre anuncie: "Usando change: <nome>" e como substituir (por exemplo, `openspec-continue-change <outra>`).
 
 2. **Verifique o status atual**
    ```bash
@@ -64,7 +64,7 @@ Nos dois ramos, nunca crie a raiz como efeito colateral: não execute `openspec 
    **Se todos os artifacts de planejamento estão completos (`isPlanningComplete: true`, ou o legado `isComplete: true`)**:
    - Parabenize o usuário
    - Mostre o status final incluindo o schema usado
-   - Sugira: "Planejamento concluído! Agora você pode implementar esta change. Quando a implementação e qualquer trabalho rastreado estiverem concluídos, arquive-a."
+   - Sugira: "Planejamento concluído! O plano está pronto para revisão. Quando estiver pronto, peça para eu aplicá-lo."
    - PARE
 
    ---

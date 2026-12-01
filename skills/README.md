@@ -6,9 +6,10 @@ Install the BR-OpenSpec workflow skills into any [skills.sh](https://skills.sh)-
 npx skills add dynamicworks-com-br/BR-OpenSpec
 ```
 
-Each `openspec-*/SKILL.md` here is the same skill `openspec init` writes into a
-project. The skills drive the `openspec` CLI, so for the full setup (CLI +
-`openspec/` project scaffolding + slash commands) run:
+Each `openspec*/SKILL.md` here is the same skill `openspec init` installs into
+`~/.agents/skills/` (global scope) or `.agents/skills/` (project scope). The
+skills drive the `openspec` CLI, so for the full setup (CLI + `openspec/`
+project scaffolding + skills) run:
 
 ```bash
 npx @dynamicworks/br-openspec@latest init

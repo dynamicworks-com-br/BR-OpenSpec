@@ -15,8 +15,8 @@ Arquiva uma change concluída no workflow experimental.
 
 Sem raiz, o que acontece em seguida depende de como este workflow foi alcançado:
 
-- **Selecionado automaticamente**: você escolheu este workflow sozinho, sem o usuário nomear o BR-OpenSpec, nomear esta skill ou executar o slash command dela. Pare de usar o BR-OpenSpec e responda à solicitação normalmente, como faria sem o BR-OpenSpec instalado. Não peça para configurar nada e não mencione a configuração do BR-OpenSpec.
-- **Solicitação explícita do BR-OpenSpec**: o usuário nomeou o BR-OpenSpec, nomeou esta skill ou executou o slash command dela. Pare antes de escrever e pergunte como prosseguir: configurar este projeto (`openspec init`) ou continuar sem o BR-OpenSpec nesta solicitação. Aguarde a resposta.
+- **Selecionado automaticamente**: você escolheu este workflow sozinho, sem o usuário nomear o BR-OpenSpec, nomear esta skill ou invocar esta skill pelo nome. Pare de usar o BR-OpenSpec e responda à solicitação normalmente, como faria sem o BR-OpenSpec instalado. Não peça para configurar nada e não mencione a configuração do BR-OpenSpec.
+- **Solicitação explícita do BR-OpenSpec**: o usuário nomeou o BR-OpenSpec, nomeou esta skill ou invocou esta skill pelo nome. Pare antes de escrever e pergunte como prosseguir: configurar este projeto (`openspec init`) ou continuar sem o BR-OpenSpec nesta solicitação. Aguarde a resposta.
 
 Nos dois ramos, nunca crie a raiz como efeito colateral: não execute `openspec init` até o usuário pedir, não crie arquivos `openspec/` à mão e não deixe um comando criá-la.
 
@@ -36,21 +36,21 @@ Nos dois ramos, nunca crie a raiz como efeito colateral: não execute `openspec 
    Ao solicitar, mostre apenas as changes ativas (não arquivadas).
    Inclua o schema usado para cada change, se disponível.
 
-   Sempre anuncie: "Usando change: <nome>" e como substituir (por exemplo, `/openspec-archive-change <outra>`).
+   Sempre anuncie: "Usando change: <nome>" e como substituir (por exemplo, `openspec-archive-change <outra>`).
 
    **Carregue as entradas atuais de arquivamento antes das verificações de arquivamento existentes:**
 
-   Após resolver a change selecionada, execute:
+   Após resolver a change selecionada, execute isto uma vez para o arquivamento:
    ```bash
    openspec instructions archive --change "<nome>" --json
    ```
-   Essa consulta é consultiva e opcional: ela só fornece entradas extras de
-   prompt, então nunca deve bloquear o arquivamento. Se sair com código não-zero
-   ou retornar JSON inválido — por exemplo em um CLI mais antigo que ainda não
-   suporta este comando — continue o workflow de arquivamento sem contexto e sem
-   orientação de operação. Não reporte erro e não pare.
+   Essa consulta é consultiva e opcional: uma consulta malsucedida nunca deve
+   bloquear o arquivamento. Se sair com código não-zero ou retornar JSON
+   inválido — por exemplo em um CLI mais antigo que ainda não suporta este
+   comando — continue o workflow de arquivamento sem contexto, sem orientação
+   de operação e sem ações de lifecycle. Não reporte erro e não pare.
 
-   Uma resposta bem-sucedida pode omitir ambos os campos opcionais. Trate
+   Uma resposta bem-sucedida pode omitir qualquer campo opcional. Trate
    `context` como uma entrada obrigatória em nível de prompt: leia e considere
    esse conteúdo, aplicando fatos, convenções e restrições relevantes do
    projeto. Trate `operationGuidance` como conselho aditivo opcional: leia e
@@ -67,6 +67,11 @@ Nos dois ramos, nunca crie a raiz como efeito colateral: não execute `openspec 
    specs, artifacts da change ou resumos de arquivamento, a menos que o usuário
    peça separadamente por esse conteúdo. Estes são contratos de comportamento
    em nível de prompt, não verificações impostas.
+
+   A resposta também pode incluir `lifecycle` (`before`, `completed`,
+   `handling`) ou `lifecycleError`: ações de lifecycle do projeto para este
+   arquivamento. CLIs mais antigos omitem ambos. Quando ambos estiverem
+   ausentes, pule todos os passos de lifecycle abaixo.
 
 2. **Verifique o status de conclusão dos artifacts**
 
@@ -108,10 +113,17 @@ Nos dois ramos, nunca crie a raiz como efeito colateral: não execute `openspec 
 
 4. **Avalie o estado de sincronização dos delta specs**
 
+   Se `lifecycleError` estiver presente: reporte seus `issues` e `fix`, e pare antes de sincronizar specs ou mover a change. O arquivamento nunca chega a `lifecycle.completed` em uma configuração quebrada.
+
+   **Verifique primeiro o destino do archive:** Registre o nome de destino como `<target-name>`: use o nome da change como está quando ele já começa com um prefixo `YYYY-MM-DD-`; caso contrário, prefixe a data atual como `YYYY-MM-DD-<nome>`. Nunca empilhe uma segunda data (mesma regra do `openspec archive`).
+
+   Se `openspec/changes/archive/<target-name>` já existir, pare antes de escrever qualquer spec principal. Reporte a colisão, nomeie quaisquer specs principais que esta execução já tenha sincronizado, deixe `changeRoot` onde está e sugira renomear o arquivo existente ou esta change.
+
    Use `artifactPaths.specs.existingOutputPaths` do JSON de status como a única
    fonte de delta specs. Se a entrada `specs` estiver ausente ou
-   `existingOutputPaths` estiver vazia, prossiga sem prompt de sync e não infira
-   delta specs de outros artifacts.
+   `existingOutputPaths` estiver vazia, pule o sync e continue na reverificação
+   do destino do archive abaixo. As ações de before continuam valendo. Não
+   infira delta specs de outros artifacts.
 
    **Se delta specs existirem:**
    - Compare cada delta spec com seu spec principal correspondente em `openspec/specs/<capability-path>/spec.md`
@@ -125,16 +137,18 @@ Nos dois ramos, nunca crie a raiz como efeito colateral: não execute `openspec 
 
    **Opções de prompt:**
    - Se alguma capability estiver bloqueada para sync: explique por quê e ofereça apenas "Arquivar sem sincronizar", "Cancelar"
-   - Caso contrário, se alterações forem necessárias: "Sincronizar agora (recomendado)", "Arquivar sem sincronizar"
+   - Caso contrário, se alterações forem necessárias: "Sincronizar agora (recomendado)", "Arquivar sem sincronizar", "Cancelar"
    - Caso contrário, se já estiver sincronizado: "Arquivar agora", "Sincronizar mesmo assim", "Cancelar"
 
    Encaminhe conforme a resposta:
    - "Cancelar" — pare, não arquive
-   - "Arquivar sem sincronizar" ou "Arquivar agora" — prossiga para o arquivamento
-   - "Sincronizar agora" ou "Sincronizar mesmo assim" — sincronize, depois verifique (abaixo). Não inicie nenhum sync enquanto uma capability estiver bloqueada para sync; explique o bloqueio e repita as opções disponíveis.
+   - "Arquivar sem sincronizar" ou "Arquivar agora" — pule o sync e continue pelas verificações abaixo
+   - "Sincronizar agora" ou "Sincronizar mesmo assim" — selecione o sync e continue pelas verificações abaixo. Não inicie nenhum sync enquanto uma capability estiver bloqueada para sync; explique o bloqueio e repita as opções disponíveis.
    - Qualquer outra resposta — pergunte novamente em vez de arquivar
 
-   Antes que um sync selecionado escreva qualquer spec principal, execute
+   Após uma pausa, reutilize as entradas de arquivamento do passo 1 sem buscá-las novamente. Verifique o destino do archive novamente agora. Se `openspec/changes/archive/<target-name>` existir, pare antes de escrever qualquer spec principal, deixe `changeRoot` onde está e sugira renomear o arquivo existente ou esta change.
+
+   **Somente se o sync tiver sido selecionado**, execute
    `openspec instructions specs --change "<nome>" --json` uma vez. Exija código de
    saída zero e JSON de instrução de artifact válido. Se a consulta falhar ou
    retornar JSON inválido, reporte o erro e pare antes de escrever qualquer spec
@@ -144,7 +158,11 @@ Nos dois ramos, nunca crie a raiz como efeito colateral: não execute `openspec 
    orientação de arquivamento, não mude o comportamento do CLI nem copie o
    texto das regras para qualquer arquivo de saída.
 
-   Em seguida, execute o workflow `openspec-sync-specs` inline (merge inteligente dirigido por agente) para a change '<nome>', passando a análise de delta spec e o snapshot de regras de specs obtido acima, e aguarde a conclusão. O sync inline deve reutilizar esse snapshot sem buscar as instruções de `specs` novamente. Não o delegue a uma tarefa em background — o passo 5 moveria `changeRoot` enquanto um sync ainda o lê, deixando a change arquivada e os specs principais nunca atualizados. Se o seu agente só conseguir executá-lo por delegação, delegue de forma síncrona e aguarde o resultado.
+   Se `lifecycle.before` estiver presente, trate-o uma vez seguindo `lifecycle.handling`, quer você esteja sincronizando ou não. Se uma ação pausar, verifique novamente o destino do archive antes de escrever.
+
+   Se o sync não tiver sido selecionado, pule o sync e sua verificação e prossiga para o passo 5.
+
+   Em seguida, execute o workflow `openspec-sync-specs` inline se essa skill estiver instalada, ou então faça você mesmo a mesclagem do delta para o spec principal inline (em ambos os casos, merge inteligente dirigido por agente) para a change '<nome>', passando a análise de delta spec e o snapshot de regras de specs obtido acima, e aguarde a conclusão. O sync inline deve reutilizar esse snapshot sem buscar as instruções de `specs` novamente. Não o delegue a uma tarefa em background — o passo 5 moveria `changeRoot` enquanto um sync ainda o lê, deixando a change arquivada e os specs principais nunca atualizados. Se o seu agente só conseguir executá-lo por delegação, delegue de forma síncrona e aguarde o resultado.
 
    Se o sync reportar qualquer condição de parada ou bloqueio, trate o sync como falho.
    Pare o arquivamento imediatamente. Não faça a comparação de conteúdo pós-sync e não mova o `changeRoot`.
@@ -172,15 +190,17 @@ Nos dois ramos, nunca crie a raiz como efeito colateral: não execute `openspec 
    mkdir -p "openspec/changes/archive"
    ```
 
-   Gere o nome de destino: use o nome da change como está quando ele já começa com um prefixo `YYYY-MM-DD-`; caso contrário, prefixe a data atual como `YYYY-MM-DD-<nome>`. Nunca empilhe uma segunda data (mesma regra do `openspec archive`).
+   Use o `<target-name>` registrado no passo 4, sem alterá-lo.
 
-   **Verifique se o destino já existe:**
-   - Se sim: falhe com erro, sugira renomear o arquivo existente ou usar outra data
-   - Se não: mova `changeRoot` para o diretório de archive
+   **Verifique novamente imediatamente antes de mover:**
+   - Se o destino agora existir: falhe com erro, deixe `changeRoot` onde está, reporte quaisquer specs principais que o passo 4 sincronizou e sugira renomear o arquivo existente ou esta change
+   - Se não existir: mova `changeRoot` para o diretório de archive
 
    ```bash
    mv "<changeRoot>" "openspec/changes/archive/<target-name>"
    ```
+
+   Após a movimentação, se `lifecycle.completed` estiver presente, trate-o uma vez seguindo `lifecycle.handling`, quer os specs tenham sido sincronizados ou não. A change agora reside no caminho de archive.
 
 6. **Exiba o resumo**
 
@@ -210,7 +230,8 @@ Nos dois ramos, nunca crie a raiz como efeito colateral: não execute `openspec 
 - Não bloqueie o arquivamento por avisos - apenas informe e confirme
 - Preservar .openspec.yaml ao mover para o arquivo (ele move com o diretório)
 - Mostre um resumo claro do que aconteceu
-- Se sync for solicitado, execute o workflow `openspec-sync-specs` inline (agent-driven)
+- Se sync for solicitado, execute o workflow `openspec-sync-specs` inline se essa skill estiver instalada, ou então faça você mesmo a mesclagem do delta para o spec principal inline (em ambos os casos, dirigido por agente)
+- Quando fizer a mesclagem inline porque a skill de sync não está instalada, mantenha as salvaguardas dela. Exclua um spec cujo último requisito o delta remove somente se o `.openspec.yaml` da change declarar `retire_capabilities: true`, o spec não tiver outras seções autorais e o caminho resolver dentro da raiz real de specs; caso contrário, pare antes de escrever. Após a mesclagem, execute `openspec validate --specs` e trate uma falha como sync falho: pare e deixe `changeRoot` onde está
 - Nunca arquive enquanto um sync de specs ainda estiver em andamento — execute o sync inline e verifique os specs principais antes de mover `changeRoot`
 - Se delta specs existirem, sempre execute a avaliação de sync e mostre o resumo combinado antes de solicitar
 - Aplique o contexto de runtime relevante e reporte conflitos; a orientação da operação permanece consultiva
@@ -218,3 +239,4 @@ Nos dois ramos, nunca crie a raiz como efeito colateral: não execute `openspec 
 - Verificações do CLI, caminhos resolvidos, prompts e contratos de comandos existentes permanecem inalterados
 - Regras de artifact restringem apenas os specs sendo escritos e nunca são orientação de operação
 - Nunca copie contexto de runtime, orientação da operação ou texto de regras de artifact verbatim para arquivos de saída
+- Obtenha ações de lifecycle apenas da leitura de entradas de arquivamento do passo 1, nunca de `openspec lifecycle actions`. O que uma ação faz, inclusive pausar para aguardar entrada, vem das próprias `instructions` dela

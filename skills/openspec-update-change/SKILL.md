@@ -15,14 +15,14 @@ Revise os artifacts de planejamento existentes de uma change e mantenha-os coere
 
 Sem raiz, o que acontece em seguida depende de como este workflow foi alcançado:
 
-- **Selecionado automaticamente**: você escolheu este workflow sozinho, sem o usuário nomear o BR-OpenSpec, nomear esta skill ou executar o slash command dela. Pare de usar o BR-OpenSpec e responda à solicitação normalmente, como faria sem o BR-OpenSpec instalado. Não peça para configurar nada e não mencione a configuração do BR-OpenSpec.
-- **Solicitação explícita do BR-OpenSpec**: o usuário nomeou o BR-OpenSpec, nomeou esta skill ou executou o slash command dela. Pare antes de escrever e pergunte como prosseguir: configurar este projeto (`openspec init`) ou continuar sem o BR-OpenSpec nesta solicitação. Aguarde a resposta.
+- **Selecionado automaticamente**: você escolheu este workflow sozinho, sem o usuário nomear o BR-OpenSpec, nomear esta skill ou invocar esta skill pelo nome. Pare de usar o BR-OpenSpec e responda à solicitação normalmente, como faria sem o BR-OpenSpec instalado. Não peça para configurar nada e não mencione a configuração do BR-OpenSpec.
+- **Solicitação explícita do BR-OpenSpec**: o usuário nomeou o BR-OpenSpec, nomeou esta skill ou invocou esta skill pelo nome. Pare antes de escrever e pergunte como prosseguir: configurar este projeto (`openspec init`) ou continuar sem o BR-OpenSpec nesta solicitação. Aguarde a resposta.
 
 Nos dois ramos, nunca crie a raiz como efeito colateral: não execute `openspec init` até o usuário pedir, não crie arquivos `openspec/` à mão e não deixe um comando criá-la.
 
 **Entrada**: Opcionalmente especifique um nome de change. Se omitido, verifique se pode ser inferido do contexto da conversa. Se vago ou ambíguo, você DEVE solicitar as changes disponíveis.
 
-Este workflow revisa artifacts que já existem; `/openspec-continue-change` é o que cria os que não existem.
+Revise os artifacts existentes. Se um artifact estiver faltando, identifique-o e mostre o próximo artifact pronto a partir de `openspec status --change "<nome>" --json`.
 
 **Passos**
 
@@ -40,7 +40,7 @@ Este workflow revisa artifacts que já existem; `/openspec-continue-change` é o
 
    Marque a change mais recentemente modificada como "(Recomendada)" já que é provavelmente a que o usuário quer atualizar.
 
-   Sempre anuncie: "Usando change: <nome>" e como substituir (por exemplo, `/openspec-update-change <outra>`).
+   Sempre anuncie: "Usando change: <nome>" e como substituir (por exemplo, `openspec-update-change <outra>`).
 
 2. **Obtenha os artifacts da change**
    ```bash
@@ -64,7 +64,7 @@ Este workflow revisa artifacts que já existem; `/openspec-continue-change` é o
    - Leia o(s) artifact(s) que a solicitação afeta e os demais artifacts existentes da change.
    - Rascunhe a edição solicitada na conversa, não nos arquivos. Defina exatamente o que ela muda; o passo 5 é dono de toda escrita. Depois verifique cada outro artifact existente contra o rascunho - em QUALQUER direção: uma edição em um artifact posterior pode exigir revisar um anterior, não apenas o contrário. A ordem de construção é uma ordem de leitura útil, não uma restrição sobre quais artifacts podem ser revisados.
    - Anote tudo o que ficou inconsistente, faltando ou contraditório.
-   - Proponha revisões nos arquivos que já existem (`existingOutputPaths`). Se um artifact não tiver arquivos de saída existentes e o status for `ready` ou `blocked`, anote-o e aponte o usuário para `/openspec-continue-change` para criá-los. Deixe artifacts `skipped` intocados; não os trate como ausentes nem os adie para o workflow continue.
+   - Proponha revisões nos arquivos que já existem (`existingOutputPaths`). Se um artifact não tiver arquivos de saída existentes e o status for `ready` ou `blocked`, anote-o e mostre como criar o próximo artifact pronto com `openspec instructions "<artifact-id>" --change "<nome>" --json`. Deixe artifacts `skipped` intocados; não os trate como ausentes nem os adie para o workflow continue.
    - Um artifact com glob (por exemplo, `specs/**/*.md`) fica marcado `done` depois que pelo menos um arquivo casa, e o workflow continue só trata artifacts `ready`. Quando a reconciliação identificar um arquivo ausente de um artifact com glob cujo `existingOutputPaths` não está vazio:
      1. Execute `openspec instructions "<artifact-id>" --change "<nome>" --json` e use `instruction` e `template`. Trate `context` e `rules` como restrições; não os copie para o arquivo. Se as instruções reportarem `skipped: true`, não crie o arquivo. Leia do disco os arquivos de dependência atuais; se uma dependência obrigatória e não skipped estiver ausente, pare e peça ao usuário para restaurá-la primeiro.
      2. Escolha um caminho concreto dentro de `changeRoot` que case com `artifactPaths.<id>.outputPath` e que ainda não exista. Verifique que ele permanece dentro de `changeRoot` depois de resolver quaisquer diretórios pai que sejam symlinks. O `resolvedOutputPath` do glob não é um alvo válido.
@@ -83,22 +83,22 @@ Este workflow revisa artifacts que já existem; `/openspec-continue-change` é o
      ```
 
 6. **Aponte o próximo passo (apenas orientação - NUNCA aja sobre ele)**
-   - Artifacts com `existingOutputPaths` vazio e status `ready` ou `blocked` -> sugira `/openspec-continue-change` para criá-los.
-   - Change já implementada (tarefas marcadas / já aplicada) -> o código pode não corresponder mais ao plano revisado; sugira `/openspec-apply-change` para levar o delta ao código.
-   - Tudo pronto e implementado -> sugira `/openspec-archive-change`.
+   - Artifacts com `existingOutputPaths` vazio e status `ready` ou `blocked` -> forneça o comando de CLI para o próximo artifact pronto.
+   - Change já implementada (tarefas marcadas / já aplicada) -> o código pode não corresponder mais ao plano revisado; diga ao usuário quais tarefas de implementação precisam ser revisitadas.
+   - Tudo pronto e implementado -> Revise o trabalho concluído e peça para arquivar esta change.
 
 **Saída**
 
 Após cada invocação, mostre:
 - Quais artifacts foram revisados (e quais revisões propostas foram rejeitadas)
 - Qualquer arquivo criado sob um artifact com glob que já estava parcialmente preenchido
-- Qualquer coisa adiada para `/openspec-continue-change` (artifacts sem arquivos ainda e status `ready` ou `blocked`, nunca artifacts `skipped`)
-- Onde a change está e o próximo comando recomendado
+- Artifacts ausentes adiados para um passo separado (ready ou blocked, excluindo artifacts skipped)
+- Onde a change está e a próxima skill recomendada
 
 **Guardrails**
-- Apenas artifacts de planejamento - NUNCA edite código de implementação. Se o plano revisado implicar mudanças de código, pare e aponte para `/openspec-apply-change`.
+- Apenas artifacts de planejamento - NUNCA edite código de implementação. Se o plano revisado implicar mudanças de código, pare após revisar o plano e identifique quaisquer mudanças de código que ele exija.
 - Use os ids e caminhos de artifacts reportados por `openspec status`; nunca ramifique com base em nomes de artifact fixos.
 - Edite apenas os arquivos concretos em `existingOutputPaths`, mais qualquer caminho concreto confirmado permitido sob um artifact com glob parcialmente preenchido (passo 4); nunca escreva em um `resolvedOutputPath` com glob.
-- Não avance a fronteira de construção: se um artifact tiver `existingOutputPaths` vazio e status `ready` ou `blocked`, esse é o trabalho do `/openspec-continue-change`. Deixe artifacts `skipped` intocados. O único escopo de arquivo novo é um caminho concreto confirmado sob um artifact com glob cujo `existingOutputPaths` não está vazio.
+- Não avance a fronteira de construção: se um artifact tiver `existingOutputPaths` vazio e status `ready` ou `blocked`, crie artifacts ausentes em um passo separado. Deixe artifacts `skipped` intocados. O único escopo de arquivo novo é um caminho concreto confirmado sob um artifact com glob cujo `existingOutputPaths` não está vazio.
 - Confirme cada edição com o usuário antes de escrever.
-- Se a solicitação mudar a *intenção* da change em vez de refiná-la, recomende começar do zero com `/openspec-new-change` (a heurística "Atualizar vs. Começar do Zero").
+- Se a solicitação mudar a *intenção* da change em vez de refiná-la, peça um nome distinto e não utilizado e recomende `openspec new change "<novo-nome-da-change>"`.

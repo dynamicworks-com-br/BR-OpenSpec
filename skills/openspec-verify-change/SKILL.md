@@ -15,8 +15,8 @@ Verifica se uma implementação corresponde aos artifacts da change (specs, task
 
 Sem raiz, o que acontece em seguida depende de como este workflow foi alcançado:
 
-- **Selecionado automaticamente**: você escolheu este workflow sozinho, sem o usuário nomear o BR-OpenSpec, nomear esta skill ou executar o slash command dela. Pare de usar o BR-OpenSpec e responda à solicitação normalmente, como faria sem o BR-OpenSpec instalado. Não peça para configurar nada e não mencione a configuração do BR-OpenSpec.
-- **Solicitação explícita do BR-OpenSpec**: o usuário nomeou o BR-OpenSpec, nomeou esta skill ou executou o slash command dela. Pare antes de escrever e pergunte como prosseguir: configurar este projeto (`openspec init`) ou continuar sem o BR-OpenSpec nesta solicitação. Aguarde a resposta.
+- **Selecionado automaticamente**: você escolheu este workflow sozinho, sem o usuário nomear o BR-OpenSpec, nomear esta skill ou invocar esta skill pelo nome. Pare de usar o BR-OpenSpec e responda à solicitação normalmente, como faria sem o BR-OpenSpec instalado. Não peça para configurar nada e não mencione a configuração do BR-OpenSpec.
+- **Solicitação explícita do BR-OpenSpec**: o usuário nomeou o BR-OpenSpec, nomeou esta skill ou invocou esta skill pelo nome. Pare antes de escrever e pergunte como prosseguir: configurar este projeto (`openspec init`) ou continuar sem o BR-OpenSpec nesta solicitação. Aguarde a resposta.
 
 Nos dois ramos, nunca crie a raiz como efeito colateral: não execute `openspec init` até o usuário pedir, não crie arquivos `openspec/` à mão e não deixe um comando criá-la.
 
@@ -35,7 +35,7 @@ Nos dois ramos, nunca crie a raiz como efeito colateral: não execute `openspec 
    Inclua o schema usado para cada change, se disponível.
    Marque as changes com tarefas incompletas como "(Em Progresso)".
 
-   Sempre anuncie: "Usando change: <nome>" e como substituir (por exemplo, `/openspec-verify-change <outra>`).
+   Sempre anuncie: "Usando change: <nome>" e como substituir (por exemplo, `openspec-verify-change <outra>`).
 
 2. **Verifique o status para entender o schema**
    ```bash
@@ -54,7 +54,7 @@ Nos dois ramos, nunca crie a raiz como efeito colateral: não execute `openspec 
 
    Isso retorna o diretório da change, `contextFiles` (ID do artifact -> array de caminhos de arquivos concretos), `taskTrackingConfigured` e os campos de topo `tasks` e `progress` agregados de cada arquivo concreto legível casado pela configuração `apply.tracks` do schema. Leia todos os artifacts disponíveis de `contextFiles`.
 
-   Trate `state` e `instruction` do apply como contexto, não como veredito de verificação. Não implemente tarefas nem arquive a change durante a verificação.
+   Trate `state` e `instruction` do apply como contexto, não como veredito de verificação. Não implemente tarefas nem arquive a change durante a verificação. Ignore `lifecycle` e `lifecycleError` nesta resposta. O Verify não executa ações de lifecycle do Apply.
 
 4. **Inicialize a estrutura do relatório de verificação**
 
@@ -97,8 +97,8 @@ Nos dois ramos, nunca crie a raiz como efeito colateral: não execute `openspec 
        - Adicione issue CRITICAL: "Requirement not found: <nome do requisito>"
        - Recomendação: "Implement requirement X: <descrição>"
      - Para cada requisito REMOVED, a change pede que o comportamento desapareça, então inverta a verificação:
-       - Um bloco REMOVED carrega apenas o nome do requisito e quaisquer notas `**Reason**`/`**Migration**`, então o delta não descreve o comportamento em si. Antes de buscar, leia o requisito de baseline no spec principal em `openspec/specs/<capability-path>/spec.md`, usando o mesmo caminho de capability do delta spec. Case pelo nome normalizado, varrendo os headings de requisito daquele arquivo em vez de comparar a string exata do título do delta. O corpo e os cenários dele são a evidência do comportamento que deve ter sumido; nunca busque apenas a partir do nome do requisito.
-       - Se aquele arquivo não tiver tal requisito sob este nome ou um nome quase equivalente — por exemplo porque um sync anterior já aplicou a remoção — recupere o baseline do histórico do mesmo arquivo: `git log -p -- openspec/specs/<capability-path>/spec.md`, ou `git show <commit>^:./openspec/specs/<capability-path>/spec.md` depois de identificar o commit que aplicou a remoção. Saída vazia significa que o pathspec não casou nada, não que não há baseline: `git log` reporta um caminho sem match como sucesso, então confira o caminho antes de tirar qualquer conclusão do silêncio.
+       - Um bloco REMOVED carrega apenas o nome do requisito e quaisquer notas `**Reason**`/`**Migration**`, então o delta não descreve o comportamento em si. Antes de buscar, leia o requisito de baseline no spec principal em `openspec/specs/<capability-path>/spec.md`, usando o mesmo caminho de capability do delta spec. Case pelo nome normalizado exato, a regra que o BR-OpenSpec usa ao aplicar blocos REMOVED: o texto do heading após `Requirement:`, sem espaços nas pontas, com uma sequência final de `#` removida somente quando precedida por espaço ou tabulação (então `C#` mantém seu `#`), comparado diferenciando maiúsculas e minúsculas. Um heading com redação semelhante não é match; uma renomeação pertence a RENAMED. O corpo e os cenários dele são a evidência do comportamento que deve ter sumido; nunca busque apenas a partir do nome do requisito.
+       - Se aquele arquivo não tiver nenhum requisito com esse nome normalizado exato — por exemplo porque um sync anterior já aplicou a remoção, ou um requisito ADDED com nome semelhante o substituiu — recupere o baseline do histórico do mesmo arquivo: `git log -p -- openspec/specs/<capability-path>/spec.md`, ou `git show <commit>^:./openspec/specs/<capability-path>/spec.md` depois de identificar o commit que aplicou a remoção. Saída vazia significa que o pathspec não casou nada, não que não há baseline: `git log` reporta um caminho sem match como sucesso, então confira o caminho antes de tirar qualquer conclusão do silêncio.
        - Um baseline que não acrescenta nada ao próprio título — sem corpo além de uma reafirmação do nome, sem cenários — é evidência inutilizável, o mesmo que um baseline ausente. Se não houver baseline utilizável em nenhum dos dois lugares, marque **Spec Coverage** como not verified para essa entrada com a razão e pare aí: não busque, e nunca conte uma remoção não buscada como aprovada.
        - Procure no codebase por aquele comportamento. Matches em artifacts ou docs de `openspec/`, ou em código que serve apenas à nota de Migration ou a um requisito ADDED, não são evidência por si só. Reporte qualquer caminho de código que ainda entregue o comportamento removido, inclusive um compartilhado com um requisito ADDED.
        - Não encontrar implementação é o resultado esperado, mas só depois que o comportamento do baseline foi o que você buscou. Nunca reporte um requisito REMOVED como "Requirement not found" nem recomende implementá-lo.

@@ -15,8 +15,8 @@ Avance rapidamente pela criação de artifacts - gere tudo o que é necessário 
 
 Sem raiz, o que acontece em seguida depende de como este workflow foi alcançado:
 
-- **Selecionado automaticamente**: você escolheu este workflow sozinho, sem o usuário nomear o BR-OpenSpec, nomear esta skill ou executar o slash command dela. Pare de usar o BR-OpenSpec e responda à solicitação normalmente, como faria sem o BR-OpenSpec instalado. Não peça para configurar nada e não mencione a configuração do BR-OpenSpec.
-- **Solicitação explícita do BR-OpenSpec**: o usuário nomeou o BR-OpenSpec, nomeou esta skill ou executou o slash command dela. Pare antes de escrever e pergunte como prosseguir: configurar este projeto (`openspec init`) ou continuar sem o BR-OpenSpec nesta solicitação. Aguarde a resposta.
+- **Selecionado automaticamente**: você escolheu este workflow sozinho, sem o usuário nomear o BR-OpenSpec, nomear esta skill ou invocar esta skill pelo nome. Pare de usar o BR-OpenSpec e responda à solicitação normalmente, como faria sem o BR-OpenSpec instalado. Não peça para configurar nada e não mencione a configuração do BR-OpenSpec.
+- **Solicitação explícita do BR-OpenSpec**: o usuário nomeou o BR-OpenSpec, nomeou esta skill ou invocou esta skill pelo nome. Pare antes de escrever e pergunte como prosseguir: configurar este projeto (`openspec init`) ou continuar sem o BR-OpenSpec nesta solicitação. Aguarde a resposta.
 
 Nos dois ramos, nunca crie a raiz como efeito colateral: não execute `openspec init` até o usuário pedir, não crie arquivos `openspec/` à mão e não deixe um comando criá-la.
 
@@ -33,11 +33,18 @@ Nos dois ramos, nunca crie a raiz como efeito colateral: não execute `openspec 
 
    **IMPORTANTE**: NÃO prossiga sem entender o que o usuário quer construir.
 
-2. **Crie o diretório da change**
+2. **Crie a change se necessário**
+
+   Se o usuário estiver continuando uma change existente, pule para o passo 3.
+
+   Use `openspec instructions create --json` como a **Verificação do projeto** para criação. Siga as regras de raiz e de erro acima. Se um CLI mais antigo retornar JSON sem o campo `root`, use `openspec list --json` para a verificação e continue sem ações de lifecycle.
+
+   Se `lifecycleError` estiver presente, reporte seus `issues` e `fix` e pare antes de criar qualquer arquivo. Se `lifecycle.before` estiver presente, trate essas ações uma vez seguindo `lifecycle.handling`.
+
    ```bash
    openspec new change "<nome>"
    ```
-   Isso cria uma change com scaffold em `openspec/changes/<nome>/`.
+   Se `openspec new change` falhar, reporte o erro e pare. Caso contrário, trate `lifecycle.completed` uma vez a partir da resposta anterior, seguindo `lifecycle.handling`, antes de escrever qualquer artifact de planejamento. Se uma ação falhar, mantenha a change e reporte o que aconteceu. Se o usuário pedir para tentar novamente, verifique o que a ação já fez.
 
 3. **Obtenha a ordem de construção dos artifacts**
    ```bash
@@ -103,7 +110,7 @@ Após completar todos os artifacts, resuma:
 - Nome da change e localização
 - Lista de artifacts criados com breves descrições, mais qualquer artifact condicional que você pulou e por quê
 - O que está pronto: "Todos os artifacts necessários para a implementação estão prontos."
-- Prompt: "Execute `/openspec-apply-change` ou peça-me para implementar para começar a trabalhar nas tarefas."
+- Prompt: "O plano está pronto para revisão. Quando estiver pronto, peça para eu aplicá-lo."
 
 **Diretrizes de Criação de Artifacts**
 

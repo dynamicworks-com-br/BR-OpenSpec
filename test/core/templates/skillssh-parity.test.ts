@@ -8,7 +8,7 @@ import {
   generateSkillFiles,
   getSkillTemplates,
 } from '../../../src/core/shared/skill-generation.js';
-import { transformToSkillReferences } from '../../../src/utils/command-references.js';
+import { transformToSharedSkillReferences } from '../../../src/utils/command-references.js';
 // @ts-expect-error - plain ESM helper shared with the generator script
 import { SKILLS_DIR, stripVolatileFrontmatter } from '../../../scripts/skillssh-shared.mjs';
 
@@ -21,7 +21,7 @@ const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
 describe('skills.sh distribution parity', () => {
   it('keeps committed skills/ in sync with the workflow templates', () => {
     for (const { template, dirName } of getSkillTemplates()) {
-      for (const [file, content] of generateSkillFiles(template, 'skills.sh', transformToSkillReferences)) {
+      for (const [file, content] of generateSkillFiles(template, 'skills.sh', transformToSharedSkillReferences)) {
         const committed = readFileSync(join(repoRoot, SKILLS_DIR, dirName, file), 'utf8');
         expect(committed, `${dirName}/${file} is stale — run \`pnpm generate:skills\``).toBe(
           stripVolatileFrontmatter(content)

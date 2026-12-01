@@ -17,8 +17,8 @@ Esta skill permite arquivar changes em lote, tratando conflitos de specs de form
 
 Sem raiz, o que acontece em seguida depende de como este workflow foi alcançado:
 
-- **Selecionado automaticamente**: você escolheu este workflow sozinho, sem o usuário nomear o BR-OpenSpec, nomear esta skill ou executar o slash command dela. Pare de usar o BR-OpenSpec e responda à solicitação normalmente, como faria sem o BR-OpenSpec instalado. Não peça para configurar nada e não mencione a configuração do BR-OpenSpec.
-- **Solicitação explícita do BR-OpenSpec**: o usuário nomeou o BR-OpenSpec, nomeou esta skill ou executou o slash command dela. Pare antes de escrever e pergunte como prosseguir: configurar este projeto (`openspec init`) ou continuar sem o BR-OpenSpec nesta solicitação. Aguarde a resposta.
+- **Selecionado automaticamente**: você escolheu este workflow sozinho, sem o usuário nomear o BR-OpenSpec, nomear esta skill ou invocar esta skill pelo nome. Pare de usar o BR-OpenSpec e responda à solicitação normalmente, como faria sem o BR-OpenSpec instalado. Não peça para configurar nada e não mencione a configuração do BR-OpenSpec.
+- **Solicitação explícita do BR-OpenSpec**: o usuário nomeou o BR-OpenSpec, nomeou esta skill ou invocou esta skill pelo nome. Pare antes de escrever e pergunte como prosseguir: configurar este projeto (`openspec init`) ou continuar sem o BR-OpenSpec nesta solicitação. Aguarde a resposta.
 
 Nos dois ramos, nunca crie a raiz como efeito colateral: não execute `openspec init` até o usuário pedir, não crie arquivos `openspec/` à mão e não deixe um comando criá-la.
 
@@ -47,11 +47,11 @@ Nos dois ramos, nunca crie a raiz como efeito colateral: não execute `openspec 
 
    Escolha uma change selecionada e execute
    `openspec instructions archive --change "<change-selecionada>" --json`.
-   Essa consulta é consultiva e opcional: ela só fornece entradas extras de
-   prompt, então nunca deve bloquear o lote. Se falhar ou retornar JSON
-   inválido — por exemplo em um CLI mais antigo que ainda não suporta este
-   comando — continue o lote sem contexto e sem orientação de operação. Não
-   reporte erro e não pare.
+   Essa consulta é consultiva e opcional: uma consulta malsucedida nunca deve
+   bloquear o lote. Se falhar ou retornar JSON inválido — por exemplo em um CLI
+   mais antigo que ainda não suporta este comando — continue o lote sem
+   contexto, sem orientação de operação e sem ações de lifecycle. Não reporte
+   erro e não pare.
 
    Uma resposta válida pode omitir `context` e `operationGuidance`. Trate
    `context` como uma entrada obrigatória em nível de prompt para todo o
@@ -69,6 +69,11 @@ Nos dois ramos, nunca crie a raiz como efeito colateral: não execute `openspec 
    ou flags a partir desses campos, e não copie o texto deles verbatim para
    specs, changes ou resumos. Estes são contratos de comportamento em nível de
    prompt, não verificações impostas.
+
+   A resposta também pode incluir `lifecycle` (`before`, `completed`,
+   `handling`) ou `lifecycleError`. Elas se aplicam a cada change do lote.
+   CLIs mais antigos omitem ambos. Quando ambos estiverem ausentes, pule todos
+   os passos de lifecycle abaixo.
 
 3. **Validação em lote - colete o status de todas as changes selecionadas**
 
@@ -198,6 +203,8 @@ Nos dois ramos, nunca crie a raiz como efeito colateral: não execute `openspec 
 
 8. **Execute o arquivamento para cada change confirmada**
 
+   Se `lifecycleError` estiver presente: reporte seus `issues` e `fix`, e pare todo o lote antes de qualquer escrita de spec principal ou movimentação de change. O arquivamento nunca chega a `lifecycle.completed` em uma configuração quebrada.
+
    Antes de processar, carregue as decisões registradas no passo 5 (após
    qualquer rederivação do passo 7) em dois conjuntos por delta:
    - `includedDeltas`: todos os delta specs sem conflito das changes
@@ -207,10 +214,10 @@ Nos dois ramos, nunca crie a raiz como efeito colateral: não execute `openspec 
    - Uma única change pode ter delta specs incluídos e excluídos. Mantenha a
      decisão por delta; não a colapse em uma flag de sync por change.
 
-   Processe as changes na ordem determinada (respeitando a resolução de conflitos):
+   Processe as changes na ordem determinada (respeitando a resolução de conflitos). Se `lifecycle.before` estiver presente, trate-o uma vez para cada change, seguindo `lifecycle.handling`, antes que 8a sincronize ou 8c mova aquela change. Se uma ação before pausar, verifique novamente o destino do archive para esta change antes de escrever. Se agora estiver ocupado, registre esta change como Falha com `O diretório de arquivo já existe` e continue para a próxima change sem sincronizar nem mover esta.
 
    a. **Sincronize os delta specs incluídos**:
-      - execute o workflow `openspec-sync-specs` inline (merge inteligente dirigido por agente) apenas para changes com entradas em `includedDeltas`, passando somente os caminhos de delta incluídos e instruindo-o explicitamente a ignorar os `excludedDeltas` daquela change. Aguarde a conclusão.
+      - execute o workflow `openspec-sync-specs` inline se essa skill estiver instalada, ou então faça você mesmo a mesclagem do delta para o spec principal inline (em ambos os casos, merge inteligente dirigido por agente) apenas para changes com entradas em `includedDeltas`, passando somente os caminhos de delta incluídos e instruindo-o explicitamente a ignorar os `excludedDeltas` daquela change. Aguarde a conclusão.
       - Se o sync reportar qualquer condição de parada ou bloqueio, trate o sync como falho. Pare de processar aquela change imediatamente. Antes de continuar para a próxima change, registre o resultado desta change como Falha nos resultados do lote, incluindo a condição de bloqueio/erro do sync.
       - Não faça a comparação de conteúdo pós-sync e não mova o `changeRoot` dela; deixe a change intacta.
       - Para conflitos, aplique na ordem resolvida.
@@ -257,6 +264,8 @@ Nos dois ramos, nunca crie a raiz como efeito colateral: não execute `openspec 
       ```
 
       **Confirme que a movimentação não aninhou:** `mv` sai com código 0 mesmo quando o destino apareceu depois da verificação, movendo a change *para dentro* dele. Se `openspec/changes/archive/<target-name>/<change-directory-name>` agora existir (o último segmento de caminho de `changeRoot`), mova esse diretório de volta para `changeRoot` e registre esta change como Falha com `O diretório de arquivo já existe`. Nunca a reporte como arquivada.
+
+      **Após uma movimentação bem-sucedida**, se `lifecycle.completed` estiver presente, trate-o uma vez para esta change seguindo `lifecycle.handling`, quer os specs dela tenham sido sincronizados ou não. A change agora reside no caminho de archive.
 
    d. **Rastreie o resultado** para cada change:
       - Sucesso: arquivado com sucesso
@@ -375,13 +384,14 @@ Nenhuma change ativa encontrada. Crie uma nova change para começar.
 - O diretório de destino do arquivo usa a data atual, calculada uma vez no passo 3d e reutilizada na movimentação: YYYY-MM-DD-<nome>; um nome que já começa com um prefixo `YYYY-MM-DD-` é usado como está (nunca empilhe uma segunda data)
 - Se o destino do arquivo existir, falhe aquela change mas continue com as outras
 - Verifique todo destino de arquivo no passo 3, antes da primeira escrita de spec principal; uma change cujo destino existe nunca é sincronizada nem movida
-- Se sync for solicitado, execute o workflow `openspec-sync-specs` inline (agent-driven) para cada change com delta specs incluídos
+- Se sync for solicitado, execute o workflow `openspec-sync-specs` inline se essa skill estiver instalada, ou então faça você mesmo a mesclagem do delta para o spec principal inline (em ambos os casos, dirigido por agente) para cada change com delta specs incluídos
+- Quando fizer a mesclagem inline porque a skill de sync não está instalada, mantenha as salvaguardas dela. Exclua um spec cujo último requisito o delta remove somente se o `.openspec.yaml` da change declarar `retire_capabilities: true`, o spec não tiver outras seções autorais e o caminho resolver dentro da raiz real de specs; caso contrário, pare antes de escrever. Após a mesclagem, execute `openspec validate --specs` e trate uma falha como sync falho: pare e deixe `changeRoot` onde está
 - Carregue as decisões por delta de `includedDeltas` e `excludedDeltas` para a execução; sincronize e verifique apenas os deltas incluídos
 - Reporte cada delta excluído como `sync skipped` sem tratar o arquivamento em si como ignorado
 - Nunca arquive uma change enquanto um sync de specs ainda estiver em andamento — execute o sync inline e verifique os specs principais em `openspec/specs/<capability-path>/spec.md` antes de mover `changeRoot`
 - Obtenha as entradas de arquivamento uma vez antes da inspeção de specs ou movimentações
 - Obtenha todos os snapshots de regras de specs necessários antes da primeira escrita de spec principal ou movimentação do lote
-- Uma consulta de entradas de arquivamento malsucedida nunca bloqueia o lote; ele prossegue sem contexto nem orientação
+- Uma consulta de entradas de arquivamento malsucedida nunca bloqueia o lote; ele prossegue sem contexto, orientação nem ações de lifecycle
 - Uma consulta de instruções de specs malsucedida interrompe todo o lote atomicamente
 - Changes sem `artifactPaths.specs.existingOutputPaths` concretos continuam sem sync de specs
 - Aplique o contexto de runtime relevante em todo o lote e reporte conflitos
@@ -389,3 +399,4 @@ Nenhuma change ativa encontrada. Crie uma nova change para começar.
 - Mantenha entradas de runtime, análise de conflitos, valores derivados do CLI e regras de artifact separados
 - Regras de artifact restringem apenas os specs escritos
 - Nunca copie texto de entradas de runtime ou de regras de artifact verbatim para arquivos de saída
+- Obtenha ações de lifecycle apenas da leitura de entradas de arquivamento do passo 2, nunca de `openspec lifecycle actions`. Trate `lifecycle.before` e `lifecycle.completed` uma vez por change arquivada. O que uma ação faz, inclusive pausar para aguardar entrada, vem das próprias `instructions` dela

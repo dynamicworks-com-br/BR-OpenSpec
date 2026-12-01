@@ -15,12 +15,12 @@ Implementa tarefas de uma change do BR-OpenSpec.
 
 Sem raiz, o que acontece em seguida depende de como este workflow foi alcançado:
 
-- **Selecionado automaticamente**: você escolheu este workflow sozinho, sem o usuário nomear o BR-OpenSpec, nomear esta skill ou executar o slash command dela. Pare de usar o BR-OpenSpec e responda à solicitação normalmente, como faria sem o BR-OpenSpec instalado. Não peça para configurar nada e não mencione a configuração do BR-OpenSpec.
-- **Solicitação explícita do BR-OpenSpec**: o usuário nomeou o BR-OpenSpec, nomeou esta skill ou executou o slash command dela. Pare antes de escrever e pergunte como prosseguir: configurar este projeto (`openspec init`) ou continuar sem o BR-OpenSpec nesta solicitação. Aguarde a resposta.
+- **Selecionado automaticamente**: você escolheu este workflow sozinho, sem o usuário nomear o BR-OpenSpec, nomear esta skill ou invocar esta skill pelo nome. Pare de usar o BR-OpenSpec e responda à solicitação normalmente, como faria sem o BR-OpenSpec instalado. Não peça para configurar nada e não mencione a configuração do BR-OpenSpec.
+- **Solicitação explícita do BR-OpenSpec**: o usuário nomeou o BR-OpenSpec, nomeou esta skill ou invocou esta skill pelo nome. Pare antes de escrever e pergunte como prosseguir: configurar este projeto (`openspec init`) ou continuar sem o BR-OpenSpec nesta solicitação. Aguarde a resposta.
 
 Nos dois ramos, nunca crie a raiz como efeito colateral: não execute `openspec init` até o usuário pedir, não crie arquivos `openspec/` à mão e não deixe um comando criá-la.
 
-**Entrada**: Opcionalmente especifique um nome de change (por exemplo, `/openspec-apply-change add-auth`). Se omitido, verifique se pode ser inferido do contexto da conversa. Se vago ou ambíguo, você DEVE solicitar as changes disponíveis.
+**Entrada**: Opcionalmente especifique um nome de change (por exemplo, `openspec-apply-change add-auth`). Se omitido, verifique se pode ser inferido do contexto da conversa. Se vago ou ambíguo, você DEVE solicitar as changes disponíveis.
 
 **Passos**
 
@@ -31,7 +31,7 @@ Nos dois ramos, nunca crie a raiz como efeito colateral: não execute `openspec 
    - Selecione automaticamente se existir apenas uma change ativa
    - Se ambíguo, execute `openspec list --json` para obter as changes disponíveis e peça ao usuário que selecione uma
 
-   Sempre anuncie: "Usando change: <nome>" e como substituir (por exemplo, `/openspec-apply-change <outra>`).
+   Sempre anuncie: "Usando change: <nome>" e como substituir (por exemplo, `openspec-apply-change <outra>`).
 
 2. **Verifique o status para entender o schema**
    ```bash
@@ -56,12 +56,13 @@ Nos dois ramos, nunca crie a raiz como efeito colateral: não execute `openspec 
    - `context` opcional: entrada de instrução de projeto obrigatória, lida da configuração atual
    - `operationGuidance` opcional: orientação consultiva atual para o apply
    - `missingArtifacts` (quando presente): ids de artifacts obrigatórios sem saída
+   - `lifecycle` (`before`, `completed`, `handling`) ou `lifecycleError` opcionais: ações de lifecycle do projeto para esta execução. CLIs mais antigos omitem ambos. Quando ambos estiverem ausentes, pule todos os passos de lifecycle abaixo.
 
    **Trate os estados:**
-   - Se `state: "blocked"`: exiba a mensagem e pause a implementação.
-     - Se `missingArtifacts` não estiver vazio: sugira usar `/openspec-continue-change` para criá-los.
+   - Se `state: "blocked"`: exiba a mensagem e pause a implementação. Pule as ações de lifecycle.
+     - Se `missingArtifacts` não estiver vazio: mostre os artifacts ausentes e o passo de recuperação do campo `instruction` do CLI.
      - Caso contrário, siga a instrução do CLI para criar ou reparar o arquivo de rastreamento configurado pelo schema a partir dos artifacts de planejamento existentes. Não assuma que outro artifact está pronto nem comece a implementação enquanto estiver bloqueado.
-   - Se `state: "all_done"`: informe que todas as tarefas rastreadas estão concluídas e sugira revisão ou verificação, conforme couber, antes de arquivar
+   - Se `state: "all_done"`: informe que todas as tarefas rastreadas estão concluídas e sugira revisão ou verificação, conforme couber, antes de arquivar. Pule `lifecycle.before`. Se `lifecycle.completed` estiver presente, leia cada caminho de `contextFiles` primeiro e depois trate-o seguindo `lifecycle.handling`. Se `lifecycleError` estiver presente, reporte-o e finalize.
    - Caso contrário: prossiga para a implementação
 
    Trate `context` como uma entrada obrigatória em nível de prompt. Leia e considere
@@ -91,6 +92,10 @@ Nos dois ramos, nunca crie a raiz como efeito colateral: não execute `openspec 
    implementação ou artifacts de planejamento, a menos que o usuário peça
    separadamente por esse conteúdo.
 
+   Quando pronto para implementar, uma vez por início ou retomada e antes de qualquer edição:
+   - Se `lifecycleError` estiver presente: reporte seus `issues` e `fix`, e pare antes de editar qualquer arquivo.
+   - Se `lifecycle.before` estiver presente: trate-o seguindo `lifecycle.handling`.
+
 5. **Mostre o progresso atual**
 
    Exiba:
@@ -110,6 +115,8 @@ Nos dois ramos, nunca crie a raiz como efeito colateral: não execute `openspec 
    - Execute de novo as instruções de apply e confirme que a tarefa agora está concluída e que o progresso mudou
    - Continue para a próxima tarefa
 
+   Ignore `lifecycle` e `lifecycleError` nessas reexecuções. As ações de lifecycle vêm apenas da leitura do Passo 3.
+
    **Pare se:**
    - A tarefa estiver incerta → peça esclarecimento
    - A implementação revelar um problema de design → sugira atualizar artifacts
@@ -122,8 +129,8 @@ Nos dois ramos, nunca crie a raiz como efeito colateral: não execute `openspec 
    Exiba:
    - Tarefas concluídas nesta sessão
    - Progresso geral: "N/M tarefas concluídas"
-   - Se tudo concluído: informe que as tarefas rastreadas estão concluídas e sugira revisão ou verificação, conforme couber, antes de arquivar
-   - Se pausado: explique o porquê e aguarde orientação
+   - Se tudo concluído (a última resposta de apply tiver `state: "all_done"` em schemas com rastreamento, ou a implementação tiver terminado sem pausar em schemas sem rastreamento de tarefas): informe a conclusão e sugira revisão ou verificação, conforme couber, antes de arquivar. Em seguida, se `lifecycle.completed` do Passo 3 estiver presente, trate-o uma vez seguindo `lifecycle.handling`. Se `lifecycleError` estiver presente, reporte-o e finalize.
+   - Se pausado: explique o porquê e aguarde orientação. Não trate `lifecycle.completed`.
 
 **Saída Durante a Implementação**
 
@@ -154,7 +161,7 @@ Trabalhando na tarefa 4/7: <descrição da tarefa>
 ...
 
 Todas as tarefas rastreadas estão concluídas. Revise ou verifique a change conforme couber
-antes de arquivar. Você pode arquivar esta change com `/openspec-archive-change`.
+antes de arquivar. Revise o trabalho concluído e peça para arquivar esta change.
 ```
 
 **Saída ao Pausar (Problema Encontrado)**
@@ -194,6 +201,9 @@ O que você gostaria de fazer?
 - Considere cada entrada de orientação; explique qualquer conselho inaplicável ou conflitante
 - Não copie contexto de runtime ou orientação da operação para arquivos de implementação ou artifacts de planejamento
 - Preserve o comportamento de estado blocked/ready/all_done controlado pelo CLI e os critérios de conclusão
+- Obtenha ações de lifecycle apenas da leitura do Passo 3, nunca de `openspec lifecycle actions`
+- Trate `lifecycle.before` uma vez antes das edições e `lifecycle.completed` uma vez quando o Apply terminar de implementar (`state: "all_done"` em schemas com rastreamento, ou após terminar sem pausar em schemas sem rastreamento de tarefas), nunca quando bloqueado ou pausado
+- O que uma ação faz, inclusive pausar para aguardar entrada, vem das próprias `instructions` dela
 
 **Integração com Fluxo Fluido**
 
