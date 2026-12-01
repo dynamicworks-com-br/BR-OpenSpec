@@ -80,6 +80,31 @@ confirmar a paridade dos skills gerados.
 
 Validates package version consistency before publishing.
 
+## binary/
+
+Gera os executáveis standalone `openspec` (sem precisar de Node.js). O workflow
+`.github/workflows/binaries.yml` faz cross-compile dos ativos no Linux (e dos
+executáveis Windows em runner Windows para embutir metadados), testa cada ativo
+no seu próprio SO/arquitetura e anexa os arquivos `.tar.gz` / `.zip` com
+`SHA256SUMS` à release publicada. Os instaladores são servidos a partir de `main`.
+
+| Arquivo | Função |
+|---|---|
+| `build.mjs` | Compila os ativos em `dist-bin/` (rode `pnpm build` antes) |
+| `entry.mjs` | Ponto de entrada do binário: esquemas embutidos e marcação standalone |
+| `install.sh` / `install.ps1` | Instaladores usados pelo usuário final (macOS/Linux, Windows) |
+| `smoke.sh` | Verificação rápida de um binário |
+| `install-check.sh` | Testa `openspec install` a partir do Node e do próprio binário |
+| `e2e.sh` | Roda toda a suíte de testes CLI contra um binário em vez do Node |
+
+```bash
+pnpm build
+bun scripts/binary/build.mjs                    # esta máquina
+bun scripts/binary/build.mjs --all              # todos os ativos de release
+bash scripts/binary/smoke.sh dist-bin/openspec-<asset>
+bash scripts/binary/e2e.sh dist-bin/openspec-<asset>
+```
+
 ## capture-released-fingerprints.mjs
 
 Registra um fingerprint de cada arquivo gerado por cada versão publicada do

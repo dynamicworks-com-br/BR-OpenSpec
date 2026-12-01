@@ -35,6 +35,7 @@ export const GlobalConfigSchema = z
     // Gerenciado em runtime (como telemetry.noticeSeen); não configurável via
     // `config set`.
     completionTipSeen: z.boolean().optional(),
+    standaloneTipSeen: z.boolean().optional(),
     skillsScope: z.enum(['global', 'project']).optional(),
   })
   .passthrough();

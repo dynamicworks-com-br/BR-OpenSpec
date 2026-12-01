@@ -93,7 +93,7 @@ async function decideTip(): Promise<'show' | 'retire'> {
  * Returns null when the file exists but cannot be read or parsed — a config we
  * cannot understand is left strictly alone rather than overwritten.
  */
-function readRawConfig(): Record<string, unknown> | null {
+export function readRawConfig(): Record<string, unknown> | null {
   const configPath = getGlobalConfigPath();
   if (!fs.existsSync(configPath)) {
     return {};
@@ -115,7 +115,7 @@ function readRawConfig(): Record<string, unknown> | null {
  * write down to this one key, and the rename keeps a reader from ever seeing a
  * half-written config.
  */
-async function markTipSeen(): Promise<void> {
+export async function markConfigFlag(key: string): Promise<void> {
   const configPath = getGlobalConfigPath();
   const current = readRawConfig() ?? {};
   const dirPath = path.dirname(configPath);
@@ -131,7 +131,7 @@ async function markTipSeen(): Promise<void> {
   try {
     fs.writeFileSync(
       tempPath,
-      JSON.stringify({ ...current, completionTipSeen: true }, null, 2) + '\n',
+      JSON.stringify({ ...current, [key]: true }, null, 2) + '\n',
       { encoding: 'utf-8', mode: PRIVATE_FILE_MODE }
     );
     fs.renameSync(tempPath, configPath);
@@ -166,7 +166,7 @@ export async function maybeShowCompletionTip(
 
     // Record before printing: if the flag cannot be persisted, staying quiet
     // beats reprinting the tip on every future run.
-    await markTipSeen();
+    await markConfigFlag('completionTipSeen');
     if (decision === 'show') {
       console.error(`\n${COMPLETION_TIP_MESSAGE}`);
     }

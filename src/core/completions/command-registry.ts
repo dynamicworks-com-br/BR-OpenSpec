@@ -91,6 +91,13 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
     ],
   },
   {
+    name: 'install',
+    description: CLI_DESCRIPTIONS.install,
+    acceptsPositional: true,
+    positionals: [{ name: 'version', optional: true }],
+    flags: [],
+  },
+  {
     name: 'version',
     description: CLI_DESCRIPTIONS.version,
     flags: [

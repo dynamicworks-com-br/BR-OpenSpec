@@ -22,6 +22,7 @@ jobs:
       contents: write
       pull-requests: write # changesets opens/updates the Version Packages PR
       id-token: write # Required for npm provenance (NPM_CONFIG_PROVENANCE)
+      actions: write # Dispatch binaries.yml after GITHUB_TOKEN creates the release
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,3 +56,13 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
           NPM_CONFIG_PROVENANCE: true
+
+      # Releases created with GITHUB_TOKEN do not trigger `on: release`, so
+      # dispatch binaries.yml explicitly with the scoped tag Changesets created.
+      - name: Dispatch Binaries workflow
+        if: steps.changesets.outputs.published == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          gh workflow run binaries.yml --ref main -f tag="@dynamicworks/br-openspec@${version}"

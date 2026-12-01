@@ -38,6 +38,8 @@ export const CLI_DESCRIPTIONS = {
   init: 'Inicializa o BR-OpenSpec no seu projeto',
   experimental: 'Alias para init (descontinuado)',
   update: 'Atualiza os arquivos de instruções do BR-OpenSpec',
+  install:
+    'Instala o openspec standalone, que funciona sem Node.js (última release se [version] não for informada)',
   list: 'Lista itens (alterações por padrão). Use --specs para listar especificações.',
   view: 'Exibe um painel interativo de especificações e alterações',
   change: 'Gerencia propostas de alteração do BR-OpenSpec',
@@ -1139,6 +1141,35 @@ export const COMPLETION_MESSAGES = {
 export const COMPLETION_TIP_MESSAGES = {
   firstRunTip:
     "Dica: execute 'openspec completion install' para habilitar o autocomplete do shell",
+};
+
+// ═══════════════════════════════════════════════════════════
+// Dica do binário standalone (src/core/standalone-tip.ts)
+// ═══════════════════════════════════════════════════════════
+
+export const STANDALONE_TIP_MESSAGES = {
+  tip: "Dica: o BR-OpenSpec também está disponível como aplicativo standalone, que roda sem Node.js. Para migrar, execute 'openspec install'.",
+};
+
+// ═══════════════════════════════════════════════════════════
+// Comandos — Instalação standalone (src/commands/install-standalone.ts)
+// ═══════════════════════════════════════════════════════════
+
+export const INSTALL_STANDALONE_MESSAGES = {
+  notAUrl: (label: string, value: string) => `${label} não é uma URL válida: ${value}`,
+  mustUseHttps: (label: string, value: string) =>
+    `${label} deve usar https (ou http para localhost): ${value}`,
+  invalidReleaseVersion: (version: string) =>
+    `Não é uma versão de release: ${version}. Use uma como 3.0.0 ou omita para instalar a mais recente.`,
+  installFailed: (scriptUrl: string) =>
+    `A instalação standalone não foi concluída (instalador: ${scriptUrl}).`,
+  runsStandaloneNow: 'openspec agora executa a cópia standalone.',
+  pathShadowedBy: (first: string) =>
+    `${first} vem primeiro no seu PATH, então essa cópia continua sendo executada.`,
+  openNewTerminalForPath: 'Abra um novo terminal para carregar o novo PATH.',
+  removeOldCopy: 'Para remover a cópia do gerenciador de pacotes:',
+  switchRemoveOldCopy: 'Para concluir a migração, remova a cópia do gerenciador de pacotes:',
+  verifyHint: "Verifique com 'openspec version'; a saída deve mostrar (standalone).",
 };
 
 // ═══════════════════════════════════════════════════════════

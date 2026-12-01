@@ -31,6 +31,8 @@ export interface GlobalConfig {
   telemetry?: TelemetryConfig;
   /** Whether the first-run shell-completions tip has been shown. */
   completionTipSeen?: boolean;
+  /** Whether the one-time note about the standalone install has been shown. */
+  standaloneTipSeen?: boolean;
   /**
    * Where `openspec init` puts skills in a project that has none of its own:
    * once for this machine (`global`) or in the project (`project`).

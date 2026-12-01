@@ -400,6 +400,11 @@ program
       } else if (latestVersion) {
         displayCliUpdateNote(latestVersion, resolvedPath);
       }
+
+      // Uma vez por máquina, avisa quem usa gerenciador de pacotes que existe
+      // a instalação standalone. Apenas oferece; adiado quando stderr não é TTY.
+      const { maybeShowStandaloneTip } = await import('../core/standalone-tip.js');
+      await maybeShowStandaloneTip({ silent: !process.stderr.isTTY });
     } catch (error) {
       if (options?.dryRun && options?.json) {
         const message = error instanceof Error ? error.message : String(error);
@@ -424,6 +429,20 @@ program
     }
     }
   );
+
+program
+  .command('install [version]')
+  .description(CLI_DESCRIPTIONS.install)
+  .action(async (version?: string) => {
+    try {
+      const { installStandalone } = await import('../commands/install-standalone.js');
+      await installStandalone({ version });
+    } catch (error) {
+      console.log();
+      ora().fail(CLI_MESSAGES.error((error as Error).message));
+      process.exit(1);
+    }
+  });
 
 program
   .command('list')
