@@ -5,7 +5,7 @@
  * Includes both artifact instructions and apply instructions.
  */
 
-import ora from 'ora';
+import type { Ora } from 'ora';
 import path from 'path';
 import * as fs from 'fs';
 import {
@@ -60,7 +60,11 @@ export async function instructionsCommand(
   artifactId: string | undefined,
   options: InstructionsOptions
 ): Promise<void> {
-  const spinner = options.json ? undefined : ora(WORKFLOW_MESSAGES.generatingInstructions).start();
+  let spinner: Ora | undefined;
+  if (!options.json) {
+    const { default: ora } = await import('ora');
+    spinner = ora(WORKFLOW_MESSAGES.generatingInstructions).start();
+  }
 
   try {
     const projectRoot = FileSystemUtils.canonicalProjectRoot();
@@ -609,7 +613,11 @@ export async function generateApplyInstructions(
 }
 
 export async function applyInstructionsCommand(options: ApplyInstructionsOptions): Promise<void> {
-  const spinner = options.json ? undefined : ora(WORKFLOW_MESSAGES.generatingApplyInstructions).start();
+  let spinner: Ora | undefined;
+  if (!options.json) {
+    const { default: ora } = await import('ora');
+    spinner = ora(WORKFLOW_MESSAGES.generatingApplyInstructions).start();
+  }
 
   try {
     const projectRoot = FileSystemUtils.canonicalProjectRoot();
@@ -728,7 +736,11 @@ export function generateArchiveInstructions(
 }
 
 export async function archiveInstructionsCommand(options: ArchiveInstructionsOptions): Promise<void> {
-  const spinner = options.json ? undefined : ora(WORKFLOW_MESSAGES.generatingArchiveInputs).start();
+  let spinner: Ora | undefined;
+  if (!options.json) {
+    const { default: ora } = await import('ora');
+    spinner = ora(WORKFLOW_MESSAGES.generatingArchiveInputs).start();
+  }
 
   try {
     const projectRoot = FileSystemUtils.canonicalProjectRoot();

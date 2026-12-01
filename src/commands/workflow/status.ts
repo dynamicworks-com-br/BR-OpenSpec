@@ -4,7 +4,7 @@
  * Displays artifact completion status for one change or every active change.
  */
 
-import ora from 'ora';
+import type { Ora } from 'ora';
 import chalk from 'chalk';
 import path from 'path';
 import { describeNestedChange, findNestedChangesIn } from '../../utils/nested-change.js';
@@ -65,7 +65,11 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
     throw new Error(WORKFLOW_MESSAGES.allAndChangeMutuallyExclusive);
   }
 
-  const spinner = options.json ? undefined : ora(WORKFLOW_MESSAGES.loadingChangeStatus).start();
+  let spinner: Ora | undefined;
+  if (!options.json) {
+    const { default: ora } = await import('ora');
+    spinner = ora(WORKFLOW_MESSAGES.loadingChangeStatus).start();
+  }
 
   try {
     const projectRoot = FileSystemUtils.canonicalProjectRoot();

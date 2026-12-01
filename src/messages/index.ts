@@ -1150,8 +1150,11 @@ export const FEEDBACK_MESSAGES = {
   issueUrl: (url: string) => `URL da Issue: ${url}\n`,
   labelNotApplied: 'Nota: issue criada sem o rótulo \'feedback\' porque o repositório não o define.\n',
   feedbackTitle: (message: string) => `Feedback: ${message}`,
-  bodySummaryHeading: '## Resumo',
-  bodyDetailsHeading: '## Detalhes',
+  bodySummaryHeading: '### O que aconteceu',
+  bodyDetailsHeading: '### Detalhes',
+  bodyReproHeading: '### Passos mínimos para reproduzir',
+  reproPrompt:
+    '_Não informado — aberto via `openspec feedback`. Se for um bug, adicione os passos mínimos para reproduzi-lo a partir de um projeto novo._',
   submittedVia: 'Enviado via BR-OpenSpec CLI',
   versionLabel: (version: string) => `- Versão: ${version}`,
   platformLabel: (platform: string) => `- Plataforma: ${platform}`,

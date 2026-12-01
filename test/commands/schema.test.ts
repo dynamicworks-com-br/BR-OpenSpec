@@ -481,6 +481,75 @@ artifacts:
       ).toContain('schema: my-workflow');
     });
 
+    it('names the configured schema while creating the next change (#2117)', async () => {
+      const initialized = await runCLI(
+        [
+          'schema',
+          'init',
+          'my-workflow',
+          '--artifacts',
+          'proposal,specs,tasks',
+          '--default',
+          '--json',
+        ],
+        { cwd: tempDir }
+      );
+      expect(initialized.exitCode).toBe(0);
+
+      const created = await runCLI(['new', 'change', 'progress-schema'], { cwd: tempDir });
+      expect(created.exitCode).toBe(0);
+      expect(created.stderr).toContain("Criando alteração 'progress-schema' com esquema 'my-workflow'");
+      expect(created.stderr).not.toContain("com esquema 'spec-driven'");
+      expect(created.stderr).toContain('esquema: my-workflow');
+      expect(
+        fs.readFileSync(
+          path.join(tempDir, 'openspec', 'changes', 'progress-schema', '.openspec.yaml'),
+          'utf-8'
+        )
+      ).toContain('schema: my-workflow');
+    });
+
+    it('treats an empty --schema as absent in the progress line', async () => {
+      const initialized = await runCLI(
+        [
+          'schema',
+          'init',
+          'my-workflow',
+          '--artifacts',
+          'proposal,specs,tasks',
+          '--default',
+          '--json',
+        ],
+        { cwd: tempDir }
+      );
+      expect(initialized.exitCode).toBe(0);
+
+      const created = await runCLI(['new', 'change', 'empty-schema', '--schema', ''], {
+        cwd: tempDir,
+      });
+      expect(created.exitCode).toBe(0);
+      expect(created.stderr).toContain("Criando alteração 'empty-schema' com esquema 'my-workflow'");
+      expect(created.stderr).not.toContain("com esquema ''");
+      expect(created.stderr).toContain('esquema: my-workflow');
+      expect(
+        fs.readFileSync(
+          path.join(tempDir, 'openspec', 'changes', 'empty-schema', '.openspec.yaml'),
+          'utf-8'
+        )
+      ).toContain('schema: my-workflow');
+    });
+
+    it('reads the project config once while creating a change', async () => {
+      const openspecDir = path.join(tempDir, 'openspec');
+      fs.mkdirSync(path.join(openspecDir, 'specs'), { recursive: true });
+      fs.mkdirSync(path.join(openspecDir, 'changes'), { recursive: true });
+      fs.writeFileSync(path.join(openspecDir, 'config.yaml'), 'schema: spec-driven\ncontext: 5\n');
+
+      const created = await runCLI(['new', 'change', 'one-warning'], { cwd: tempDir });
+      expect(created.exitCode).toBe(0);
+      expect(created.stderr.match(/Campo 'context' inválido/g)).toHaveLength(1);
+    });
+
     it('scaffolds every template with a top-level heading', async () => {
       const initialized = await runCLI(
         [

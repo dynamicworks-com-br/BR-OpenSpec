@@ -4,7 +4,7 @@
  * Shows resolved template paths for all artifacts in a schema.
  */
 
-import ora from 'ora';
+import type { Ora } from 'ora';
 import path from 'path';
 import {
   resolveSchema,
@@ -35,7 +35,11 @@ export interface TemplateInfo {
 // -----------------------------------------------------------------------------
 
 export async function templatesCommand(options: TemplatesOptions): Promise<void> {
-  const spinner = options.json ? undefined : ora(WORKFLOW_MESSAGES.loadingTemplates).start();
+  let spinner: Ora | undefined;
+  if (!options.json) {
+    const { default: ora } = await import('ora');
+    spinner = ora(WORKFLOW_MESSAGES.loadingTemplates).start();
+  }
 
   try {
     const projectRoot = FileSystemUtils.canonicalProjectRoot();

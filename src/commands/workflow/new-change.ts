@@ -4,10 +4,11 @@
  * Creates a new change directory with optional description and schema.
  */
 
-import ora from 'ora';
+import type { Ora } from 'ora';
 import path from 'path';
 import { createChange, validateChangeName } from '../../utils/change-utils.js';
-import { validateSchemaExists } from './shared.js';
+import { readProjectConfig } from '../../core/project-config.js';
+import { DEFAULT_SCHEMA, validateSchemaExists } from './shared.js';
 import { WORKFLOW_MESSAGES } from '../../messages/index.js';
 import { FileSystemUtils } from '../../utils/file-system.js';
 
@@ -41,10 +42,18 @@ export async function newChangeCommand(name: string | undefined, options: NewCha
     validateSchemaExists(options.schema, projectRoot);
   }
 
-  const spinner = ora(WORKFLOW_MESSAGES.creatingChange(name, options.schema)).start();
+  // Resolve the schema once (--schema, then config, then default) and hand it
+  // to createChange so the progress line names the schema the change gets and
+  // config warnings print only once. An empty --schema is absent, matching
+  // createChange's `if (options.schema)`.
+  const resolvedSchema =
+    options.schema || (readProjectConfig(projectRoot)?.schema ?? DEFAULT_SCHEMA);
+
+  const { default: ora } = await import('ora');
+  const spinner: Ora = ora(WORKFLOW_MESSAGES.creatingChange(name, resolvedSchema)).start();
 
   try {
-    const result = await createChange(projectRoot, name, { schema: options.schema });
+    const result = await createChange(projectRoot, name, { schema: resolvedSchema });
 
     // If description provided, create README.md with description
     if (options.description) {

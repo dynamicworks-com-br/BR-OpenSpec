@@ -120,6 +120,7 @@ function formatBody(message: string, bodyText?: string): string {
     parts.push('', FEEDBACK_MESSAGES.bodyDetailsHeading, '', bodyText);
   }
 
+  parts.push('', FEEDBACK_MESSAGES.bodyReproHeading, '', FEEDBACK_MESSAGES.reproPrompt);
   parts.push('', generateMetadata());
 
   return parts.join('\n');
@@ -127,14 +128,21 @@ function formatBody(message: string, bodyText?: string): string {
 
 /**
  * Generate a pre-filled GitHub issue URL for manual submission
+ *
+ * Opens the bug form itself. The query keys are the form's own field ids, which
+ * is how GitHub prefills an issue form; the fields it leaves empty are the
+ * required ones only the reporter can answer.
  */
-function generateManualSubmissionUrl(title: string, body: string): string {
-  const repo = 'dynamicworks-com-br/BR-OpenSpec';
-  const encodedTitle = encodeURIComponent(title);
-  const encodedBody = encodeURIComponent(body);
-  const encodedLabels = encodeURIComponent('feedback');
+function generateManualSubmissionUrl(title: string, message: string, bodyText?: string): string {
+  const params = new URLSearchParams({
+    template: 'bug_report.yml',
+    title,
+    what_happened: bodyText ? `${message}\n\n${bodyText}` : message,
+    version: getVersion(),
+    environment: `${getPlatform()}, Node ${process.version}`,
+  });
 
-  return `https://github.com/${repo}/issues/new?title=${encodedTitle}&body=${encodedBody}&labels=${encodedLabels}`;
+  return `https://github.com/dynamicworks-com-br/BR-OpenSpec/issues/new?${params.toString()}`;
 }
 
 /**
@@ -192,7 +200,7 @@ function createIssue(title: string, body: string, labels: string[]): string {
  * network, rate limit, ...), so show the same manual-submission path the
  * missing-gh and unauthenticated flows get instead of discarding the text.
  */
-function reportGhFailureWithManualFallback(error: any, title: string, body: string): void {
+function reportGhFailureWithManualFallback(error: any, title: string, body: string, url: string): void {
   // Display the error output from gh CLI
   if (error.stderr) {
     console.error(error.stderr.toString());
@@ -202,9 +210,8 @@ function reportGhFailureWithManualFallback(error: any, title: string, body: stri
 
   displayFormattedFeedback(title, body);
 
-  const manualUrl = generateManualSubmissionUrl(title, body);
   console.log(FEEDBACK_MESSAGES.submitManually);
-  console.log(manualUrl);
+  console.log(url);
 
   // Exit with the same code as gh CLI
   process.exit(error.status ?? 1);
@@ -213,7 +220,7 @@ function reportGhFailureWithManualFallback(error: any, title: string, body: stri
 /**
  * Submit feedback via gh CLI
  */
-function submitViaGhCli(title: string, body: string): void {
+function submitViaGhCli(title: string, body: string, url: string): void {
   let issueUrl: string;
   let labelApplied = true;
 
@@ -221,7 +228,7 @@ function submitViaGhCli(title: string, body: string): void {
     issueUrl = createIssue(title, body, ['feedback']);
   } catch (error: any) {
     if (!isMissingLabelError(error)) {
-      reportGhFailureWithManualFallback(error, title, body);
+      reportGhFailureWithManualFallback(error, title, body, url);
       return;
     }
 
@@ -231,7 +238,7 @@ function submitViaGhCli(title: string, body: string): void {
       issueUrl = createIssue(title, body, []);
       labelApplied = false;
     } catch (retryError: any) {
-      reportGhFailureWithManualFallback(retryError, title, body);
+      reportGhFailureWithManualFallback(retryError, title, body, url);
       return;
     }
   }
@@ -247,7 +254,12 @@ function submitViaGhCli(title: string, body: string): void {
 /**
  * Handle fallback when gh CLI is not available or not authenticated
  */
-function handleFallback(title: string, body: string, reason: 'missing' | 'unauthenticated'): void {
+function handleFallback(
+  title: string,
+  body: string,
+  url: string,
+  reason: 'missing' | 'unauthenticated'
+): void {
   if (reason === 'missing') {
     console.log(FEEDBACK_MESSAGES.githubCliNotFound);
   } else {
@@ -256,9 +268,8 @@ function handleFallback(title: string, body: string, reason: 'missing' | 'unauth
 
   displayFormattedFeedback(title, body);
 
-  const manualUrl = generateManualSubmissionUrl(title, body);
   console.log(FEEDBACK_MESSAGES.submitManually);
-  console.log(manualUrl);
+  console.log(url);
 
   if (reason === 'unauthenticated') {
     console.log(FEEDBACK_MESSAGES.autoSubmitHint);
@@ -276,20 +287,21 @@ export class FeedbackCommand {
     // Format title and body once for all code paths
     const title = formatTitle(message);
     const body = formatBody(message, options?.body);
+    const url = generateManualSubmissionUrl(title, message, options?.body);
 
     // Check if gh CLI is installed
     if (!isGhInstalled()) {
-      handleFallback(title, body, 'missing');
+      handleFallback(title, body, url, 'missing');
       return;
     }
 
     // Check if gh CLI is authenticated
     if (!isGhAuthenticated()) {
-      handleFallback(title, body, 'unauthenticated');
+      handleFallback(title, body, url, 'unauthenticated');
       return;
     }
 
     // Submit via gh CLI
-    submitViaGhCli(title, body);
+    submitViaGhCli(title, body, url);
   }
 }
