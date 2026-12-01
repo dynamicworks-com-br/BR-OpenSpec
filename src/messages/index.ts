@@ -355,6 +355,16 @@ export const VALIDATE_MESSAGES = {
   couldNotReadTaskFile: 'não foi possível ler o arquivo de tarefas',
   incompleteTasks: (incomplete: number, completed: number, total: number) =>
     `${incomplete} tarefa(s) incompleta(s) (${completed}/${total} concluída(s))`,
+  configUnreadable: (filePath: string, message: string) =>
+    `Não foi possível ler ${filePath} (${message}).`,
+  configUnparseable: (filePath: string, message: string) =>
+    `Não foi possível analisar ${filePath} (${message}).`,
+  configUnreadableFix: (filePath: string) =>
+    `Torne ${filePath} um arquivo legível ou remova-o.`,
+  configUnparseableFix: (filePath: string) =>
+    `Corrija a sintaxe YAML em ${filePath}.`,
+  errorPrefix: (message: string) => `Erro: ${message}`,
+  fixPrefix: (fix: string) => `Correção: ${fix}`,
 };
 
 // ═══════════════════════════════════════════════════════════
@@ -1477,6 +1487,11 @@ export const VALIDATOR_MESSAGES = {
     `MODIFIED "${reqName}" omite cenário(s) que o spec atual ainda tem: ${scenarioNames}. ${balance} Copie os cenários omitidos para o bloco MODIFIED (um requisito MODIFIED substitui o bloco inteiro, então o archive se recusa a descartá-los).`,
   emptyScenarioHint:
     ' (um cabeçalho de cenário sem corpo não conta; adicione os passos, por exemplo "- **WHEN** ..." e "- **THEN** ...")',
+  missingTriggerStep: 'um passo WHEN/GIVEN',
+  missingOutcomeStep: 'um passo THEN',
+  missingStepsJoin: ' e ',
+  scenarioMissingSteps: (label: string, scenarioName: string, missing: string) =>
+    `${label}: o cenário "${scenarioName}" não possui ${missing}. Um cenário precisa de um gatilho e de um resultado, por exemplo "- **WHEN** uma fatura é anulada" e "- **THEN** uma nota de crédito é emitida".`,
 };
 
 // ═══════════════════════════════════════════════════════════
@@ -3204,6 +3219,15 @@ export const SPECS_APPLY_MESSAGES = {
     `O alvo do spec de '${id}' mudou antes de poder ser escrito: ${target}`,
   capabilityLinksOutside: (capability: string, destination: string) =>
     `A capability '${capability}' aponta para fora do projeto; gravando em ${destination}`,
+  unrecognizedDeltaSectionValidationFailed: (
+    specName: string,
+    reqName: string,
+    line: number,
+    section: string
+  ) =>
+    `${specName} validação falhou - o requisito "${reqName}" (linha ${line}) está sob "## ${section}", que não é uma seção de delta, então não seria aplicado. Mova-o para ADDED/MODIFIED/REMOVED/RENAMED Requirements.`,
+  frontmatterNotCarried: (specName: string) =>
+    `${specName} - o frontmatter (linha 1) não é levado para o spec principal. Ele permanece com a alteração.`,
 };
 
 // ═══════════════════════════════════════════════════════════

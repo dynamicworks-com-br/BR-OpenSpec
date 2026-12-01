@@ -11,6 +11,7 @@ import { promises as fs } from 'fs';
 import { getTaskProgressDetailForChange, type SchemaGlobCache } from '../utils/task-progress.js';
 import { FileSystemUtils } from '../utils/file-system.js';
 import { folderStyleNameProblem } from '../core/id.js';
+import { readConfigParseError } from '../core/project-config.js';
 
 type ItemType = 'change' | 'spec';
 
@@ -56,6 +57,28 @@ interface BulkItemResult {
 
 export class ValidateCommand {
   async execute(itemName: string | undefined, options: ExecuteOptions = {}): Promise<void> {
+    // Every other command ignores an unreadable or unparseable config with a
+    // warning, so validate is where CI has to catch it (#1892).
+    const configError = readConfigParseError(FileSystemUtils.canonicalProjectRoot());
+    if (configError) {
+      const unreadable = configError.kind === 'read';
+      const message = unreadable
+        ? VALIDATE_MESSAGES.configUnreadable(configError.filePath, configError.message)
+        : VALIDATE_MESSAGES.configUnparseable(configError.filePath, configError.message);
+      const fix = unreadable
+        ? VALIDATE_MESSAGES.configUnreadableFix(configError.filePath)
+        : VALIDATE_MESSAGES.configUnparseableFix(configError.filePath);
+      const code = unreadable ? 'unreadable_config' : 'unparseable_config';
+      if (options.json) {
+        console.log(JSON.stringify({ status: [{ severity: 'error', code, message, fix }] }, null, 2));
+      } else {
+        console.error(VALIDATE_MESSAGES.errorPrefix(message));
+        console.error(VALIDATE_MESSAGES.fixPrefix(fix));
+      }
+      process.exitCode = 1;
+      return;
+    }
+
     const interactive = isInteractive(options);
 
     // Archived-task linting is its own scope: it checks task completion of

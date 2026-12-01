@@ -205,6 +205,8 @@ export interface DeltaPlan {
   /** Canonical requirement blocks written outside every delta section. */
   orphanedRequirements: OrphanedRequirement[];
   unappliedContent: UnappliedContent[];
+  /** The file opens with a frontmatter block, which archive leaves in the change. */
+  hasFrontmatter: boolean;
   skippedHeaders: SkippedHeader[]; // non-canonical ### headers the reader skipped
   sectionPresence: {
     added: boolean;
@@ -237,6 +239,9 @@ interface SectionBody {
 export function parseDeltaSpec(content: string): DeltaPlan {
   const normalized = normalizeLineEndings(content);
   const lines = normalized.split('\n');
+  // Blanked rather than cut, so every reported line number still matches the file.
+  const frontmatterEnd = findFrontmatterEnd(lines);
+  lines.fill('', 0, frontmatterEnd);
   const fenceMask = buildCodeFenceMask(lines);
   const sections = splitTopLevelSections(lines, fenceMask);
   const addedLookup = getSectionsCaseInsensitive(sections, 'ADDED Requirements');
@@ -280,6 +285,7 @@ export function parseDeltaSpec(content: string): DeltaPlan {
     unpairedRenames,
     orphanedRequirements: findOrphanedRequirements(lines, fenceMask),
     unappliedContent: findUnappliedContent(lines, fenceMask),
+    hasFrontmatter: frontmatterEnd > 0,
     skippedHeaders,
     sectionPresence: {
       added: addedLookup.found,
@@ -304,19 +310,37 @@ const DELTA_SECTION_TITLES = new Set(
 );
 
 /**
+ * True when an orphaned requirement sits under a `## ... Requirements` header
+ * that is not one of the four delta sections - `## DEPRECATED Requirements`,
+ * `## Add Requirements`, `## Requirements`. Such a header reads as a delta
+ * operation, so its requirements were meant to be applied: validate reports
+ * them as an ERROR and archive refuses (#2195). Orphans under prose sections
+ * (`## Notes`, `## Behavior`) or above the first `## ` stay warnings.
+ */
+export function isUnrecognizedDeltaSection(section: string | null): boolean {
+  return (
+    section !== null &&
+    /\brequirements?$/i.test(section) &&
+    !DELTA_SECTION_TITLES.has(section.toLowerCase())
+  );
+}
+
+/**
  * Every canonical `### Requirement:` header that is not inside a delta section,
  * in document order.
  *
  * Walks the whole file rather than the parsed sections so a requirement written
  * ABOVE the first `## ` header is reported too - it is dropped just as silently
  * as one under `## Notes`. Fenced lines are skipped, so a requirement shown
- * inside a markdown example is not mistaken for an authored one.
+ * inside a markdown example is not mistaken for an authored one, and so are
+ * HTML comments, so a commented-out draft is not reported as dropped.
  */
 function findOrphanedRequirements(
   lines: string[],
   fenceMask: boolean[]
 ): OrphanedRequirement[] {
   const orphans: OrphanedRequirement[] = [];
+  const masked = maskHtmlComments(lines, fenceMask);
   let section: string | null = null;
   for (let i = 0; i < lines.length; i++) {
     if (fenceMask[i]) continue;
@@ -327,7 +351,7 @@ function findOrphanedRequirements(
       continue;
     }
     if (section !== null && DELTA_SECTION_TITLES.has(section.toLowerCase())) continue;
-    const header = lines[i].match(REQUIREMENT_HEADER_REGEX);
+    const header = masked[i].match(REQUIREMENT_HEADER_REGEX);
     if (header) {
       orphans.push({
         name: normalizeRequirementName(header[1]),
@@ -353,18 +377,54 @@ export function describeUnappliedContent(content: UnappliedContent, sentenceStar
  * (warned about separately), REMOVED/RENAMED bodies, and stray `###` headers
  * before the first requirement (INFO since #498) are not reported.
  */
-function findUnappliedContent(lines: string[], fenceMask: boolean[]): UnappliedContent[] {
-  // Blank out comments outside fences, keeping line count; an unterminated one
-  // runs to EOF. Comments only decide whether a line holds text: sections come
-  // from the same split the merge reads, where a `## ` line inside a comment is
-  // still a boundary. Fenced lines keep their text, so a `<!--` in a code sample
-  // never hides what follows the fence.
+/**
+ * Blank out comments outside fences, keeping line count; an unterminated one
+ * runs to EOF. Fenced lines keep their text, so a `<!--` in a code sample never
+ * hides what follows the fence.
+ */
+function maskHtmlComments(lines: string[], fenceMask: boolean[]): string[] {
   const comments = lines
     .map((line, i) => (fenceMask[i] ? '' : line))
     .join('\n')
     .replace(/<!--[\s\S]*?(?:--!?>|$)/g, (m) => m.replace(/[^\n]/g, ' '))
     .split('\n');
-  const masked = lines.map((line, i) => (fenceMask[i] ? line : comments[i]));
+  return lines.map((line, i) => (fenceMask[i] ? line : comments[i]));
+}
+
+/** A line that opens like a YAML mapping entry: `owner: a`, `"owner": a`, `owner:`. */
+const FRONTMATTER_KEY_REGEX = /^(?:"[^"]+"|'[^']+'|[\p{L}\p{N}_.-]+)\s*:(?:\s|$)/u;
+
+/**
+ * The line after a frontmatter block, or 0 when the file has none. The block is
+ * opaque: teams' formats differ and need not be valid YAML, so its fields are
+ * never read. Two checks keep `---` thematic breaks from hiding authored text:
+ * the first entry must look like a key, and a `##` heading means real sections.
+ * A block with text but no key is not frontmatter.
+ */
+export function findFrontmatterEnd(lines: string[]): number {
+  if (lines[0].trimEnd() !== '---') return 0;
+  let sawKey = false;
+  let sawComment = false;
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^#{2,6}(?:\s|$)/.test(line) || REQUIREMENT_HEADER_REGEX.test(line)) return 0;
+    if (line.trimEnd() === '---') return sawKey || !sawComment ? i + 1 : 0;
+    if (sawKey || !line.trim()) continue;
+    if (line.trimStart().startsWith('#')) {
+      sawComment = true;
+      continue;
+    }
+    if (!FRONTMATTER_KEY_REGEX.test(line)) return 0;
+    sawKey = true;
+  }
+  return 0;
+}
+
+function findUnappliedContent(lines: string[], fenceMask: boolean[]): UnappliedContent[] {
+  // Comments only decide whether a line holds text: sections come from the
+  // same split the merge reads, where a `## ` line inside a comment is still a
+  // boundary.
+  const masked = maskHtmlComments(lines, fenceMask);
   const sections = splitTopLevelSections(lines, fenceMask);
   const firstText = (from: number, to: number, skip?: RegExp) => {
     for (let i = from; i < to; i++) if (masked[i].trim() && !skip?.test(masked[i])) return i;
@@ -590,7 +650,13 @@ function parseRenamedPairs(
   return pairs;
 }
 
-interface ScenarioBlock {
+/**
+ * One `#### ` child of a requirement block: its rendered name and its lines,
+ * header included. Exported because the validator's scenario-step check walks
+ * the same blocks the loss comparison does — a second reader of the same
+ * format is how the two drifted apart before.
+ */
+export interface ScenarioBlock {
   name: string;
   raw: string;
 }
@@ -730,16 +796,30 @@ export function scenarioNameFromHeaderText(headerText: string): string {
     .trim();
 }
 
-function parseScenarioBlocks(requirementRaw: string): ScenarioBlock[] {
+/**
+ * Whether a `#### ` header line carries the canonical `Scenario:` label. Any
+ * level-4 child counts as a scenario for counting and loss purposes (the
+ * parity the SCENARIO_HEADER comment protects), but the step check warns only
+ * about blocks that claim to be scenarios: a `#### Notes` child is prose on
+ * purpose, and a missing WHEN/THEN there is noise, not a finding.
+ */
+export function isScenarioLabeledHeader(headerLine: string): boolean {
+  return /^Scenario:\s*/i.test(headerLine.replace(SCENARIO_HEADER, ''));
+}
+
+/**
+ * Every `#### ` child of a requirement block, header line included in `raw`,
+ * in document order. A scenario is ANY non-fenced `#### ` header, matching the
+ * spec path's SCENARIO_HEADER / countScenarios (requirement-text.ts) exactly —
+ * not only `#### Scenario:`. The two MUST agree: a level-4 child whose header
+ * is not literally `Scenario:` (e.g. `#### Edge case`) is still a scenario the
+ * spec path counts, so a MODIFIED block that drops it would otherwise slip past
+ * the loss check and be deleted by archive with no error (the parity the
+ * SCENARIO_HEADER comment warns not to break). A `####` inside a fenced example
+ * is masked out, matching countScenarios.
+ */
+export function parseScenarioBlocks(requirementRaw: string): ScenarioBlock[] {
   const lines = requirementRaw.replace(/\r\n?/g, '\n').split('\n');
-  // A scenario is ANY non-fenced `#### ` header, matching the spec path's
-  // SCENARIO_HEADER / countScenarios (requirement-text.ts) exactly — not only
-  // `#### Scenario:`. The two MUST agree: a level-4 child whose header is not
-  // literally `Scenario:` (e.g. `#### Edge case`) is still a scenario the spec
-  // path counts, so a MODIFIED block that drops it would otherwise slip past
-  // this loss check and be deleted by archive with no error (the parity the
-  // SCENARIO_HEADER comment warns not to break). A `####` inside a fenced
-  // example is masked out, matching countScenarios.
   const mask = buildCodeFenceMask(lines);
   const scenarios: ScenarioBlock[] = [];
   let index = 0;

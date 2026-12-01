@@ -14,7 +14,9 @@ import {
   diffScenarioNames,
   describeScenarioBalance,
   describeUnappliedContent,
+  findFrontmatterEnd,
   foldRequirementName,
+  isUnrecognizedDeltaSection,
   parseDeltaSpec,
   normalizeRequirementName,
   type RequirementBlock,
@@ -236,7 +238,20 @@ export async function buildUpdatedSpec(
   // A well-formed requirement written outside every delta section is not
   // applied. Say so here as well as in validate: archive is the last point at
   // which the author can still notice, and the block reads exactly like one
-  // that would have applied.
+  // that would have applied. Under an unrecognized `## ... Requirements`
+  // header it was meant as a delta operation, so refuse rather than drop it -
+  // the same verdict validate gives (#2195).
+  const misplaced = plan.orphanedRequirements.find((o) => isUnrecognizedDeltaSection(o.section));
+  if (misplaced) {
+    throw new Error(
+      SPECS_APPLY_MESSAGES.unrecognizedDeltaSectionValidationFailed(
+        specName,
+        misplaced.name,
+        misplaced.line,
+        misplaced.section!
+      )
+    );
+  }
   for (const orphan of plan.orphanedRequirements) {
     const where = orphan.section
       ? VALIDATOR_MESSAGES.underSection(orphan.section)
@@ -247,6 +262,9 @@ export async function buildUpdatedSpec(
   }
 
   // Archive carries requirement blocks only; name any other text it leaves behind.
+  if (plan.hasFrontmatter) {
+    warn(SPECS_APPLY_MESSAGES.frontmatterNotCarried(specName));
+  }
   for (const lost of plan.unappliedContent) {
     warn(SPECS_APPLY_MESSAGES.unappliedNotCarried(specName, describeUnappliedContent(lost), lost.line));
   }
@@ -1338,8 +1356,10 @@ function maskHtmlComments(content: string): string {
  * quando a seção está ausente ou seu corpo é vazio.
  */
 function extractPurposeSection(content: string): string | undefined {
-  const normalized = content.replace(/\r\n?/g, '\n');
-  const lines = normalized.split('\n');
+  const lines = content.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n');
+  // Frontmatter is opaque, so a stray `<!--` or fence in it cannot hide the Purpose.
+  lines.fill('', 0, findFrontmatterEnd(lines));
+  const normalized = lines.join('\n');
   // A estrutura é lida da cópia mascarada para que um `## Purpose` comentado
   // ou cercado não seja confundido com o real; o corpo é devolvido das linhas
   // originais para que comentários e fences do próprio autor sobrevivam intactos.

@@ -18,7 +18,10 @@ import {
   extractRequirementsSection,
   diffScenarioNames,
   describeScenarioBalance,
+  parseScenarioBlocks,
+  isScenarioLabeledHeader,
   describeUnappliedContent,
+  isUnrecognizedDeltaSection,
   type RequirementBlock,
 } from '../parsers/requirement-blocks.js';
 import {
@@ -26,6 +29,8 @@ import {
   containsShallOrMust as containsShallOrMustShared,
   countScenarios as countScenariosShared,
   countEmptyScenarios,
+  hasScenarioBody,
+  scenarioStepCoverage,
 } from '../parsers/requirement-text.js';
 import { findMainSpecStructureIssues } from '../parsers/spec-structure.js';
 import { FileSystemUtils } from '../../utils/file-system.js';
@@ -248,12 +253,15 @@ export class Validator {
         // ignored - reported as a WARNING rather than an ERROR because a
         // handful of pre-format archived changes still carry this shape, and
         // the fix is to move the block, not to reject the change outright.
+        // Under an unrecognized `## ... Requirements` header it is an ERROR:
+        // that header reads as a delta operation, so the requirement was meant
+        // to be applied and archive refuses it too (#2195).
         for (const orphan of plan.orphanedRequirements) {
           const where = orphan.section
             ? VALIDATOR_MESSAGES.underSection(orphan.section)
             : VALIDATOR_MESSAGES.aboveFirstSection;
           issues.push({
-            level: 'WARNING',
+            level: isUnrecognizedDeltaSection(orphan.section) ? 'ERROR' : 'WARNING',
             path: entryPath,
             line: orphan.line,
             message: VALIDATOR_MESSAGES.orphanRequirementIgnored(orphan.name, where),
@@ -333,6 +341,7 @@ export class Validator {
           if (scenarioCount < 1) {
             issues.push({ level: 'ERROR', path: entryPath, message: `${VALIDATOR_MESSAGES.missingScenarioAdded(block.name)}${this.emptyScenarioHint(block.raw)}` });
           }
+          issues.push(...this.findScenarioStepIssues(block.raw, `ADDED "${block.name}"`, entryPath));
         }
 
         // Validate MODIFIED
@@ -368,10 +377,12 @@ export class Validator {
           if (scenarioCount < 1) {
             issues.push({ level: 'ERROR', path: entryPath, message: `${VALIDATOR_MESSAGES.missingScenarioModified(block.name)}${this.emptyScenarioHint(block.raw)}` });
           }
+          issues.push(...this.findScenarioStepIssues(block.raw, `MODIFIED "${block.name}"`, entryPath));
         }
 
-        // Run archive's scenario-loss check here too, so the change fails at
-        // authoring time instead of days later at archive time (#1477).
+        // Run archive's scenario-loss check (#1477) and MODIFIED length-growth
+        // check (#2216) here too, so issues surface at validation time rather
+        // than only after archive.
         if (options.mainSpecsDir && plan.modified.length > 0) {
           const mainSpecFile = path.join(
             options.mainSpecsDir,
@@ -379,7 +390,7 @@ export class Validator {
             'spec.md'
           );
           issues.push(
-            ...(await this.findScenarioLossIssues(
+            ...(await this.findMainSpecModifiedIssues(
               plan.modified,
               plan.renamed,
               mainSpecFile,
@@ -704,7 +715,7 @@ export class Validator {
    * gate for it. A spec that exists but cannot be read is not absent, though —
    * archive aborts on it, so reporting it beats calling the change valid.
    */
-  private async findScenarioLossIssues(
+  private async findMainSpecModifiedIssues(
     modified: RequirementBlock[],
     renamed: Array<{ from: string; to: string }>,
     mainSpecFile: string,
@@ -774,6 +785,19 @@ export class Validator {
       if (renamedAway.has(key)) continue;
       const current = currentBlockFor(key);
       if (!current) continue;
+      const nextText = this.extractRequirementText(block.raw);
+      const currentTextLength = this.extractRequirementText(current.raw)?.length ?? 0;
+      if (
+        nextText &&
+        nextText.length > MAX_REQUIREMENT_TEXT_LENGTH &&
+        nextText.length > currentTextLength
+      ) {
+        issues.push({
+          level: 'WARNING',
+          path: entryPath,
+          message: `MODIFIED "${block.name}": ${VALIDATION_MESSAGES.REQUIREMENT_TOO_LONG}`,
+        });
+      }
       const diff = diffScenarioNames(current, block);
       if (diff.missing.length === 0) continue;
       issues.push({
@@ -884,6 +908,15 @@ export class Validator {
           ),
         });
       }
+      // Same step check the delta path runs, on the same blocks, so a scenario
+      // that asserts nothing is reported wherever it lives.
+      issues.push(
+        ...this.findScenarioStepIssues(
+          block.raw,
+          `Requirement "${block.name}"`,
+          `requirements[${index}].scenarios`
+        )
+      );
     });
 
     return issues;
@@ -1065,6 +1098,38 @@ export class Validator {
   private emptyScenarioHint(blockRaw: string): string {
     if (countEmptyScenarios(blockRaw.split('\n').slice(1)) === 0) return '';
     return VALIDATOR_MESSAGES.emptyScenarioHint;
+  }
+
+  /**
+   * A counted scenario whose body carries neither a **WHEN** (or **GIVEN**)
+   * step nor a **THEN** step can never fail: nothing triggers it and nothing
+   * is asserted (#2078). Read from the same blocks the scenario-loss comparison
+   * walks, so the two checks cannot disagree about what a scenario is.
+   * Only `Scenario:`-labeled blocks are checked: any level-4 child counts as a
+   * scenario for loss purposes, but an unlabeled `#### Notes` child is prose
+   * on purpose, and a missing WHEN/THEN there is noise, not a finding.
+   */
+  private findScenarioStepIssues(blockRaw: string, label: string, issuePath: string): ValidationIssue[] {
+    const issues: ValidationIssue[] = [];
+    for (const scenario of parseScenarioBlocks(blockRaw)) {
+      const bodyLines = scenario.raw.split('\n').slice(1).join('\n');
+      if (!hasScenarioBody(bodyLines)) continue;
+      if (!isScenarioLabeledHeader(scenario.raw.split('\n')[0])) continue;
+      const { hasTrigger, hasOutcome } = scenarioStepCoverage(scenario.raw);
+      if (hasTrigger && hasOutcome) continue;
+      const missing = [
+        !hasTrigger && VALIDATOR_MESSAGES.missingTriggerStep,
+        !hasOutcome && VALIDATOR_MESSAGES.missingOutcomeStep,
+      ]
+        .filter((part): part is string => part !== false)
+        .join(VALIDATOR_MESSAGES.missingStepsJoin);
+      issues.push({
+        level: 'WARNING',
+        path: issuePath,
+        message: VALIDATOR_MESSAGES.scenarioMissingSteps(label, scenario.name, missing),
+      });
+    }
+    return issues;
   }
 
   private formatSectionList(sections: string[]): string {
