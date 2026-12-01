@@ -3,16 +3,16 @@
   "upstreamRepo": "Fission-AI/OpenSpec",
   "upstreamRemote": "upstream",
   "upstreamBranch": "main",
-  "lastSyncedCommit": "c794978f4f8845ce59693373c9dd882ee776588c",
-  "lastSyncedVersion": "@fission-ai/openspec@1.14.3",
-  "lastSyncedDate": "2026-10-17",
+  "lastSyncedCommit": "5ef1c351f2e66fff6a15a39d61b352746afd57b0",
+  "lastSyncedVersion": "@fission-ai/openspec@2.2.0 (+1: 5ef1c351)",
+  "lastSyncedDate": "2026-12-01",
   "deferred": [
-    "Subsistema workspace/stores beta (src/core/workspace, src/core/store, src/core/context-store, src/core/planning-home, src/core/root-selection.ts, src/core/file-state.ts, src/core/change-status-policy.ts, src/commands/workspace, initiative) — inclui os STABLE 15ef3bcf, 93e27a75, 5199f41a, 520aa8c4, 6b3623a3 e, desta sync, 83644286 (schemas --store), 137404b4 (allowImplicitRoot), 9643888a (planningHome.root no schema.yaml), d9bcc185 (docs/stores-beta) e os hunks de file-state.ts (9cd845fc) e change-status-policy.ts (afea111c); portados apenas os recortes de fd92ccc (runCli/guarda de módulo principal) e 7c3accc (tipos PositionalType/PositionalDefinition) exigidos por commits estáveis",
-    "website/ Cloudflare (65a7233f parcial, 0a99f410) e workflow de beta prerelease (8e9e457c); bumps de website 11a301d5/2b503389/b976fc06/80ad1fba/6d031f12/cfc74eeb/6926ccb1/b96b3e85 idem",
-    "docs-lab/** e install.md (f1b521df) + as skills de autoria de docs (.agents/skills/{write,draft,verify}-openspec-docs) — docs-lab é a fonte do website, adiado junto com ele (D4 de 2026-09-02); a informação de cada hunk foi levada para docs/ EN + docs/pt-BR/",
-    "docs/agent-contract.md — página inexistente no fork; hunks de a7353aea, 83644286, 137404b4, 521ee33e e afea111c não aplicados",
-    "Adapters zcode.ts, oh-my-pi.ts, trae.ts e as ferramentas CodeArts/Hermes (criados antes de 596d6ba7; as ferramentas operam como skills-only no fork) — lacuna registrada em 2026-07-31, reconfirmada em 2026-09-02",
-    "Registry de completions incompleto: sem as entradas status/instructions/templates/schemas/new (fd92ccc) e sem completion de nomes de schema (7c3accc); por isso `status --all` e as flags de init/update não são completáveis por shell"
+    "Subsistema workspace/stores beta (src/core/workspace, src/core/store, src/core/context-store, src/core/planning-home, src/core/root-selection.ts, src/core/file-state.ts, src/core/change-status-policy.ts, src/commands/workspace, initiative, openspec doctor, --store) — inclui os commits anteriores e, desta sync, 18a75a5d, c4990101, os testes de store de 433cda3d e o helper failWithError/shared-output.ts",
+    "website/ Cloudflare (65a7233f parcial, 0a99f410), workflow de beta prerelease (8e9e457c), job release-upgrades (d97d7e2d) e bumps exclusivos de website/",
+    "docs-lab/** (2.x) e install.md (f1b521df) + as skills de autoria de docs (.agents/skills/{write,draft,verify}-openspec-docs) — docs-lab é a fonte do website, adiado junto com ele; o conteúdo relevante de cada hunk foi levado para docs/ EN + docs/pt-BR/",
+    "docs/agent-contract.md — página inexistente no fork",
+    "Registry de completions incompleto: sem as entradas status/instructions/templates/schemas/new (fd92ccc) e sem completion de nomes de schema (7c3accc)",
+    "Changesets 3.x e pnpm 10 — fork mantido em pnpm@9.15.9 e publish com NPM_TOKEN"
   ],
   "history": [
     {
@@ -64,6 +64,16 @@
       "tag": "synced/upstream-v1.14.3",
       "scope": "Bloco A até @fission-ai/openspec@1.14.3: list --archived/--all, comando version, alterações aninhadas, archive --json e caminho relativo de delta linkado, avisos de apply (delta ausente e arquivo fora de spec.md), apply.tracks em glob, nextSteps no status, caminhos de saída em instruções de artefato glob, .gitkeep no init, aliases do seletor, nota de workflows opcionais, reinício de IDE, contenção de symlink de spec, guarda de nome, cadeia de pré-requisitos do apply, escape de envelope, Purpose 'A definir', completion de schemas no zsh, overrides de CVE no package.json (pnpm 9) e hash pnpmDeps. Adiados: stores/workspace/planning-home/doctor/--store, website, docs-lab. Pulados: Version Packages, changelog e changesets do upstream, pnpm 10 e Vitest 4. Publish permanece com NPM_TOKEN.",
       "plan": "PLANO-sync-upstream-20260901.md"
+    },
+    {
+      "date": "2026-12-01",
+      "fromCommit": "c794978f4f8845ce59693373c9dd882ee776588c",
+      "toCommit": "5ef1c351f2e66fff6a15a39d61b352746afd57b0",
+      "toVersion": "@fission-ai/openspec@2.2.0 (+1: 5ef1c351)",
+      "branch": "sync/upstream_20261201",
+      "tag": "synced/upstream-v2.2.0",
+      "scope": "Bloco A até pós-v2.2.0 (89 commits analisados; 24 commits temáticos L0–Z2): quebra 3.0 skills-only em .agents/skills via skills@1.9.0 com escopo global padrão (--scope global|project), upgrade seguro + update --dry-run/--json com fingerprints BR+upstream, aposentadoria de delivery e Amazon Q, roteador /openspec com references preservando code-review, um texto por skill, Lifecycle Actions sem stores (config, validação, CLI, instructions create e checkpoints Create/Apply/Archive), binários standalone Bun + openspec install + binaries.yml + version-check standalone/Nix sem Homebrew, Node >=22.20.0 + Vitest 5 + chalk 6, correções de parser/validate/archive/CLI/completion/templates + correção de B-1 (propose) e B-2 (list --json), docs EN+PT-BR migradas de /opsx:* para skills com upgrade-to-3.md e testes de paridade, specs espelhadas sem stores, 14 skills regeneradas e changeset major 3.0.0. Adiados: stores/workspace/doctor/--store, website, docs-lab, release-upgrades. Pulados: Version Packages, changelog/changesets upstream, Homebrew, pnpm 10 e Changesets 3.x.",
+      "plan": "PLANO-sync-upstream-20261201.md"
     }
   ]
 }
