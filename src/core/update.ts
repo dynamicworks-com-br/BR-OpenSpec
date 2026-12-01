@@ -47,7 +47,7 @@ import {
   getToolVersionStatus,
   getSkillTemplates,
   getCommandContents,
-  generateSkillContent,
+  generateSkillFiles,
   getToolsWithSkillsDir,
   hasGlobalSkillTarget,
   resolveToolSkillsDir,
@@ -347,7 +347,6 @@ export class UpdateCommand {
         if (shouldGenerateSkills && writesSkills) {
           for (const { template, dirName } of skillTemplates) {
             const skillDir = path.join(skillsDir, dirName);
-            const skillFile = path.join(skillDir, 'SKILL.md');
 
             const transformer = getTransformerForTool(
               tool.value,
@@ -355,9 +354,11 @@ export class UpdateCommand {
               resolveCommandSurfaceCapability(tool.value),
               resolveCommandInvocation(tool.value)
             );
-            const skillContent = generateSkillContent(template, OPENSPEC_VERSION, transformer);
-            FileSystemUtils.assertPathWithin(skillsRoot, skillFile);
-            await FileSystemUtils.writeFile(skillFile, skillContent);
+            for (const [relativePath, content] of generateSkillFiles(template, OPENSPEC_VERSION, transformer)) {
+              const skillFile = path.join(skillDir, relativePath);
+              FileSystemUtils.assertPathWithin(skillsRoot, skillFile);
+              await FileSystemUtils.writeFile(skillFile, content);
+            }
           }
           writeSharedSkillTarget(resolvedProjectPath, tool.value);
 
@@ -629,12 +630,18 @@ export class UpdateCommand {
       );
 
       return getSkillTemplates(workflowsForTool(toolId)).some(({ template, dirName }) => {
-        const skillFile = path.join(skillsDir, dirName, 'SKILL.md');
-        if (!fs.existsSync(skillFile)) return false;
+        const skillDir = path.join(skillsDir, dirName);
+        if (!fs.existsSync(path.join(skillDir, 'SKILL.md'))) return false;
         try {
-          const existing = fs.readFileSync(skillFile, 'utf-8');
-          const generated = generateSkillContent(template, OPENSPEC_VERSION, transformer);
-          return normalizeGeneratedFile(existing) !== normalizeGeneratedFile(generated);
+          for (const [relativePath, generated] of generateSkillFiles(template, OPENSPEC_VERSION, transformer)) {
+            const skillFile = path.join(skillDir, relativePath);
+            if (!fs.existsSync(skillFile)) return true;
+            const existing = fs.readFileSync(skillFile, 'utf-8');
+            if (normalizeGeneratedFile(existing) !== normalizeGeneratedFile(generated)) {
+              return true;
+            }
+          }
+          return false;
         } catch {
           return true;
         }
@@ -1351,7 +1358,6 @@ export class UpdateCommand {
         if (shouldGenerateSkills && writesSkills) {
           for (const { template, dirName } of skillTemplates) {
             const skillDir = path.join(skillsDir, dirName);
-            const skillFile = path.join(skillDir, 'SKILL.md');
 
             const transformer = getTransformerForTool(
               tool.value,
@@ -1359,9 +1365,11 @@ export class UpdateCommand {
               resolveCommandSurfaceCapability(tool.value),
               resolveCommandInvocation(tool.value)
             );
-            const skillContent = generateSkillContent(template, OPENSPEC_VERSION, transformer);
-            FileSystemUtils.assertPathWithin(skillsRoot, skillFile);
-            await FileSystemUtils.writeFile(skillFile, skillContent);
+            for (const [relativePath, content] of generateSkillFiles(template, OPENSPEC_VERSION, transformer)) {
+              const skillFile = path.join(skillDir, relativePath);
+              FileSystemUtils.assertPathWithin(skillsRoot, skillFile);
+              await FileSystemUtils.writeFile(skillFile, content);
+            }
           }
           writeSharedSkillTarget(projectPath, tool.value);
         }

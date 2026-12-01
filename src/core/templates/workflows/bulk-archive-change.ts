@@ -5,7 +5,7 @@
  * templates file into workflow-focused modules.
  */
 import type { SkillTemplate, CommandTemplate } from '../types.js';
-import { optionalWorkflow } from '../optional-workflow.js';
+import { SYNC_FALLBACK_SAFEGUARDS } from './archive-change.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
 
 /**
@@ -13,31 +13,20 @@ import { PROJECT_ROOT_GUARD } from './project-root.js';
  * how it normally does that. A profile that selects `archive` gets `sync`
  * injected (see getProfileWorkflows), but an install whose workflow set was
  * read back off disk can still be missing it — in which case the merge has to
- * happen inline rather than be handed to a workflow that is not there.
+ * happen inline rather than be handed to a workflow that is not there. The
+ * text is the same for every profile, so it states both paths.
  */
-const SYNC_INLINE_HANDOFF = optionalWorkflow(
-  'sync',
-  'execute o workflow `/opsx:sync` inline (merge inteligente dirigido por agente)',
-  'faça você mesmo a mesclagem do delta para o spec principal inline (merge inteligente dirigido por agente)'
-);
+const SYNC_INLINE_HANDOFF =
+  'execute o workflow `/opsx:sync` inline se essa skill estiver instalada, ou então faça você mesmo a mesclagem do delta para o spec principal inline (em ambos os casos, merge inteligente dirigido por agente)';
 
-const SYNC_GUARDRAIL = optionalWorkflow(
-  'sync',
-  'execute o workflow `/opsx:sync` inline (agent-driven)',
-  'faça a mesclagem do delta para o spec principal inline (agent-driven)'
-);
+const SYNC_GUARDRAIL =
+  'execute o workflow `/opsx:sync` inline se essa skill estiver instalada, ou então faça você mesmo a mesclagem do delta para o spec principal inline (em ambos os casos, dirigido por agente)';
 
-const SKILL_SYNC_HANDOFF = optionalWorkflow(
-  'sync',
-  'execute o workflow `openspec-sync-specs` inline (merge inteligente dirigido por agente)',
-  'faça você mesmo a mesclagem do delta para o spec principal inline (merge inteligente dirigido por agente)'
-);
+const SKILL_SYNC_HANDOFF =
+  'execute o workflow `openspec-sync-specs` inline se essa skill estiver instalada, ou então faça você mesmo a mesclagem do delta para o spec principal inline (em ambos os casos, merge inteligente dirigido por agente)';
 
-const SKILL_SYNC_GUARDRAIL = optionalWorkflow(
-  'sync',
-  'execute o workflow `openspec-sync-specs` inline (agent-driven)',
-  'faça a mesclagem do delta para o spec principal inline (agent-driven)'
-);
+const SKILL_SYNC_GUARDRAIL =
+  'execute o workflow `openspec-sync-specs` inline se essa skill estiver instalada, ou então faça você mesmo a mesclagem do delta para o spec principal inline (em ambos os casos, dirigido por agente)';
 
 function bulkArchiveBody(syncStep: string, syncGuardrail: string): string {
   return `Arquiva múltiplas changes concluídas em uma única operação.
@@ -400,6 +389,7 @@ Nenhuma change ativa encontrada. Crie uma nova change para começar.
 - Se o destino do arquivo existir, falhe aquela change mas continue com as outras
 - Verifique todo destino de arquivo no passo 3, antes da primeira escrita de spec principal; uma change cujo destino existe nunca é sincronizada nem movida
 - Se sync for solicitado, ${syncGuardrail} para cada change com delta specs incluídos
+${SYNC_FALLBACK_SAFEGUARDS}
 - Carregue as decisões por delta de \`includedDeltas\` e \`excludedDeltas\` para a execução; sincronize e verifique apenas os deltas incluídos
 - Reporte cada delta excluído como \`sync skipped\` sem tratar o arquivamento em si como ignorado
 - Nunca arquive uma change enquanto um sync de specs ainda estiver em andamento — execute o sync inline e verifique os specs principais em \`openspec/specs/<capability-path>/spec.md\` antes de mover \`changeRoot\`

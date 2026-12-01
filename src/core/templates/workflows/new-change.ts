@@ -5,24 +5,13 @@
  * templates file into workflow-focused modules.
  */
 import type { SkillTemplate, CommandTemplate } from '../types.js';
-import { optionalWorkflow } from '../optional-workflow.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
 
-/**
- * Handoffs to `continue`, which is not guaranteed to be installed alongside
- * `new`; resolved at generation time (see optional-workflow.ts).
- */
-const FIRST_ARTIFACT_PROMPT = optionalWorkflow(
-  'continue',
-  'Execute `/opsx:continue` ou apenas descreva do que se trata esta change e eu elaboro um rascunho.',
-  'Apenas descreva do que se trata esta change e eu elaboro um rascunho.'
-);
+const FIRST_ARTIFACT_PROMPT =
+  'Descreva o que esta change deve fazer e eu elaboro o primeiro artifact.';
 
-const EXISTING_CHANGE_HINT = optionalWorkflow(
-  'continue',
-  'sugira usar `/opsx:continue` em vez disso',
-  'diga isso e pergunte se deve retomar essa change ou escolher outro nome'
-);
+const EXISTING_CHANGE_HINT =
+  'pergunte se deve retomar essa change ou iniciar uma com outro nome';
 
 export function getNewChangeSkillTemplate(): SkillTemplate {
   return {

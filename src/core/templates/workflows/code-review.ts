@@ -6,18 +6,9 @@
  */
 import type { SkillTemplate, CommandTemplate } from '../types.js';
 import { CODE_REVIEW_TEMPLATE_MESSAGES } from '../../../messages/index.js';
-import { optionalWorkflow } from '../optional-workflow.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
 
-/**
- * The review names `/opsx:verify` only to say this workflow is not that one.
- * A profile that did not install verify must not advertise the missing command.
- */
-const VERIFY_ASIDE = optionalWorkflow(
-  'verify',
-  '`/opsx:verify`',
-  'uma verificação de change'
-);
+const VERIFY_ASIDE = '`/opsx:verify`';
 
 const CODE_REVIEW_DESCRIPTION =
   `${CODE_REVIEW_TEMPLATE_MESSAGES.skillDescription} Para projetos que usam o BR-OpenSpec. Use também quando o usuário disser "openspec code-review" ou "opsx code-review".`;

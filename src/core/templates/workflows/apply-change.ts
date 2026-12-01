@@ -5,26 +5,14 @@
  * templates file into workflow-focused modules.
  */
 import type { SkillTemplate, CommandTemplate } from '../types.js';
-import { optionalWorkflow } from '../optional-workflow.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
 
-/**
- * `/opsx:continue` is not in the `core` profile, so the blocked-state handoff
- * is authored with a CLI fallback and resolved at generation time (see
- * optional-workflow.ts).
- */
-const BLOCKED_STATE_HANDOFF = optionalWorkflow(
-  'continue',
-  'sugira usar `/opsx:continue` para criá-los.',
-  'sugira completar os artifacts ausentes. Execute `openspec status --change "<nome>" --json`, selecione o próximo artifact `ready` (não `skipped` nem `blocked`) e use `openspec instructions "<artifact-id>" --change "<nome>" --json` para as regras e o template.'
-);
+const BLOCKED_STATE_HANDOFF =
+  'mostre os artifacts ausentes e o passo de recuperação do campo `instruction` do CLI.';
 
 /** The archive handoff shown once every task is done. */
-const ARCHIVE_HANDOFF = optionalWorkflow(
-  'archive',
-  'Você pode arquivar esta change com `/opsx:archive`.',
-  'Você pode arquivar esta change executando `openspec archive "<nome>"`.'
-);
+const ARCHIVE_HANDOFF =
+  'Revise o trabalho concluído e peça para arquivar esta change.';
 
 /**
  * The apply workflow instructions, authored once and rendered by both the

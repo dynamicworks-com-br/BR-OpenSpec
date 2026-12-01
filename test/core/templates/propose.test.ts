@@ -19,46 +19,28 @@ import { loadSchema } from '../../../src/core/artifact-graph/schema.js';
 import { CommandAdapterRegistry } from '../../../src/core/command-generation/registry.js';
 import { generateCommand } from '../../../src/core/command-generation/generator.js';
 import {
-  formatCommandInvocation,
-  getInvocationForAdapter,
-} from '../../../src/core/command-generation/invocation.js';
-import {
   generateSkillContent,
   getCommandContents,
 } from '../../../src/core/shared/skill-generation.js';
 import { MAX_CONTEXT_SIZE } from '../../../src/core/project-config.js';
-import { resolveOptionalWorkflows } from '../../../src/core/templates/optional-workflow.js';
 import { ALL_WORKFLOWS } from '../../../src/core/profiles.js';
 import { parseTaskLines } from '../../../src/utils/task-progress.js';
 
-// Templates carry optional-workflow conditionals; a body only means anything
-// once resolved against a workflow set. Unless a test says otherwise, these are
-// the bodies a profile with every workflow installed receives.
-const withAll = (body: string) =>
-  resolveOptionalWorkflows(body, new Set<string>(ALL_WORKFLOWS));
-const withoutApply = (body: string) =>
-  resolveOptionalWorkflows(
-    body,
-    new Set<string>(ALL_WORKFLOWS.filter((id) => id !== 'apply'))
-  );
-
-const proposeSkillBody = withAll(getOpsxProposeSkillTemplate().instructions);
-const proposeCommandBody = withAll(getOpsxProposeCommandTemplate().content);
-const asDeployed = <T extends { instructions: string }>(template: T): T => ({
-  ...template,
-  instructions: withAll(template.instructions),
-});
+// The bodies every workflow profile receives: the text does not vary with the
+// profile.
+const proposeSkillBody = getOpsxProposeSkillTemplate().instructions;
+const proposeCommandBody = getOpsxProposeCommandTemplate().content;
 
 const proposeBodies: Array<[string, string]> = [
-  ['propose skill', generateSkillContent(asDeployed(getOpsxProposeSkillTemplate()), 'TEST')],
+  ['propose skill', generateSkillContent(getOpsxProposeSkillTemplate(), 'TEST')],
   ['propose command', proposeCommandBody],
 ];
 
 // ff runs the byte-identical artifact loop, so it carries the identical guards.
 const loopBodies: Array<[string, string]> = [
   ...proposeBodies,
-  ['ff skill', withAll(getFfChangeSkillTemplate().instructions)],
-  ['ff command', withAll(getOpsxFfCommandTemplate().content)],
+  ['ff skill', getFfChangeSkillTemplate().instructions],
+  ['ff command', getOpsxFfCommandTemplate().content],
 ];
 
 const continueBodies: Array<[string, string]> = [
@@ -423,55 +405,19 @@ describe('propose implementation boundary', () => {
     }
   });
 
-  it('hands command-only tools to apply instead of advertising direct coding (#258)', () => {
-    expect(proposeCommandBody).toContain('Quando estiver pronto, execute `/opsx:apply`.');
-    expect(proposeCommandBody).not.toContain('peça-me para implementar');
-    expect(proposeCommandBody).not.toContain('peça-me para aplicar esta change');
-
-    expect(proposeSkillBody).toContain(
-      'execute `/opsx:apply` ou peça-me para aplicar esta change'
-    );
-    expect(proposeSkillBody).not.toContain('peça-me para implementar');
-  });
-
-  // The same boundary has to hold when `apply` is not installed: the command
-  // surface may name the CLI, never a conversational handoff (#1734).
-  it('keeps command-only tools off direct coding when apply is not installed', () => {
-    const command = withoutApply(getOpsxProposeCommandTemplate().content);
-    const skill = withoutApply(getOpsxProposeSkillTemplate().instructions);
-    const ffCommand = withoutApply(getOpsxFfCommandTemplate().content);
-
-    for (const body of [command, skill, ffCommand]) {
-      expect(body).not.toContain('/opsx:apply');
+  it('stops for review and gives a next step that works without optional skills', () => {
+    expect(proposeSkillBody).toContain('O plano está pronto para revisão. Quando estiver pronto, peça para eu aplicá-lo.');
+    for (const command of [proposeCommandBody, getOpsxFfCommandTemplate().content]) {
+      expect(command).toContain('openspec instructions apply --change "<nome>" --json');
     }
-
-    expect(command).toContain(
-      'execute `openspec instructions apply --change "<nome>" --json` para obter as tarefas'
-    );
-    expect(command).not.toContain('peça-me para implementar');
-    expect(command).not.toContain('peça-me para aplicar esta change');
-
-    expect(ffCommand).toContain(
-      'Execute `openspec instructions apply --change "<nome>" --json` para obter a lista de tarefas'
-    );
-    expect(ffCommand).not.toContain('peça-me para implementar');
-
-    expect(skill).toContain('peça-me para aplicar esta change');
-    expect(skill).not.toContain('peça-me para implementar');
   });
 
   it('preserves planning and initialization boundaries through every command adapter', () => {
-    // Resolve against every workflow: this asserts the apply handoff, which
-    // is only emitted when `apply` is installed.
     const propose = getCommandContents(ALL_WORKFLOWS).find(({ id }) => id === 'propose');
     expect(propose?.id).toBe('propose');
 
     for (const adapter of CommandAdapterRegistry.getAll()) {
       const generated = generateCommand(propose, adapter).fileContent;
-      const applyInvocation = formatCommandInvocation(
-        getInvocationForAdapter(adapter),
-        'apply'
-      );
       expect(generated, adapter.toolId).toContain(
         'selecionou ou acionou este workflow autoriza apenas o planejamento'
       );
@@ -485,9 +431,7 @@ describe('propose implementation boundary', () => {
       expect(generated, adapter.toolId).toContain(
         'aguarde uma nova solicitação do usuário para iniciar o workflow de apply'
       );
-      expect(generated, adapter.toolId).toContain(
-        `Quando estiver pronto, execute \`${applyInvocation}\`.`
-      );
+      expect(generated, adapter.toolId).toContain('openspec instructions apply');
       expect(generated, adapter.toolId).not.toContain('peça-me para implementar');
       expect(generated, adapter.toolId).toContain('pare sem criar ou alterar arquivos');
       expect(generated, adapter.toolId).toContain('Ofereça `openspec init`');

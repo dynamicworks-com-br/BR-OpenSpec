@@ -5,7 +5,6 @@
  * templates file into workflow-focused modules.
  */
 import type { SkillTemplate, CommandTemplate } from '../types.js';
-import { optionalWorkflow } from '../optional-workflow.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
 
 const PLANNING_GUIDANCE = `## Planejando uma Change
@@ -30,47 +29,23 @@ Se isto continuar uma ferramenta de um único dispositivo, recomendo manter o SQ
 adicionar um serviço para operar; estado compartilhado precisaria de um design de sync separado.
 \`\`\``;
 
-/**
- * Explore's handoffs. A custom profile can install explore without propose or
- * apply, so each reference is resolved at generation time (see
- * optional-workflow.ts) instead of naming a workflow that may not exist. The
- * fallbacks point at explore's own capture path and the always-present CLI.
- */
-const IMPLEMENT_REQUEST_HANDOFF = optionalWorkflow(
-  'propose',
-  'aponte-o para `/opsx:propose`, que transforma a discussão em uma change',
-  'ofereça capturar a discussão como uma change, como descrito abaixo'
-);
+const IMPLEMENT_REQUEST_HANDOFF =
+  'ofereça capturar a discussão como uma change';
 
-const CAPTURE_PLANNING_HANDOFF = optionalWorkflow(
-  'propose',
-  '`/opsx:propose` escreve os artifacts de planejamento restantes',
-  'quaisquer artifacts de planejamento restantes podem ser capturados aqui do mesmo jeito'
-);
+const CAPTURE_PLANNING_HANDOFF =
+  'Para concluir o planejamento, complete os artifacts de planejamento restantes da change';
 
-const CAPTURE_APPLY_HANDOFF = optionalWorkflow(
-  'apply',
-  '`/opsx:apply` implementa a change quando as tarefas existirem',
-  'a implementação parte das tarefas da change (`openspec instructions apply --change "<nome>" --json`), fora do modo explore'
-);
+const CAPTURE_APPLY_HANDOFF =
+  'Para implementar, comece pelas tarefas após sair do modo explore';
 
-const DISCOVERY_END_HANDOFF = optionalWorkflow(
-  'propose',
-  'Pronto para começar? Execute `/opsx:propose` e isto vira uma change.',
-  'Pronto para começar? Posso capturar isto como uma change.'
-);
+const DISCOVERY_END_HANDOFF =
+  'Gostaria que eu capturasse isto como uma change?';
 
-const SUMMARY_NEXT_STEP = optionalWorkflow(
-  'propose',
-  '- Transforme isto em uma change: `/opsx:propose`',
-  '- Capture isto como uma change: peça-me para'
-);
+const SUMMARY_NEXT_STEP =
+  '- Peça-me para capturar esta discussão como uma change';
 
-const GUARDRAIL_HANDOFF = optionalWorkflow(
-  'propose',
-  '`/opsx:propose` transforma a discussão em uma change, e o trabalho acontece lá',
-  'ofereça capturar a discussão como uma change, e o trabalho acontece a partir dessa change'
-);
+const GUARDRAIL_HANDOFF =
+  'ofereça capturar a discussão como uma change primeiro';
 
 const EXPLORE_INTRO = `**IMPORTANTE: O modo explore é para pensar, não implementar.** Você pode ler arquivos, pesquisar código, investigar a codebase e executar comandos ou ferramentas somente leitura sem confirmação, mas NUNCA deve escrever código ou implementar funcionalidades. Se o usuário pedir para implementar algo, não comece aqui: diga que o modo explore não implementa, e ${IMPLEMENT_REQUEST_HANDOFF}. O trabalho acontece a partir dessa change, nunca a partir do modo explore. Você PODE criar ou atualizar artifacts de change do BR-OpenSpec (proposals, designs, specs) dentro de um escopo confirmado - isso é capturar pensamento, não implementar. Responder a perguntas de design ou de esclarecimento nunca é consentimento para escrever. Antes da primeira ação capaz de escrever, nomeie os artifacts ou arquivos que você alteraria e o que faria, faça uma pergunta direta de sim/não e aguarde a confirmação do usuário em uma mensagem separada. A confirmação cobre apenas o escopo que você descreveu; pergunte de novo antes de ampliá-lo. Uma solicitação explícita do usuário para capturar a exploração como uma change nova é ela mesma essa confirmação, cobrindo a change e os artifacts de change que a solicitação nomeia; faça o scaffold dela primeiro, conforme descrito abaixo.`;
 
@@ -147,7 +122,7 @@ const CAPTURE_STEPS = `Se o usuário pedir para capturar a exploração como uma
 3. Siga os campos \`template\` e \`instruction\` retornados. Leia os arquivos de dependências concluídos listados em \`dependencies\` e aplique \`context\` e \`rules\` como restrições, sem copiá-los para o artifact. Escolha o caminho de saída antes de criar qualquer coisa: quando \`resolvedOutputPath\` for um glob, use o instruction para escolher um caminho concreto dentro de \`changeRoot\` e verifique que ele permanece dentro de \`changeRoot\` depois de resolver symlinks, tanto nos diretórios pai quanto no próprio arquivo se ele já existir; se não permanecer, pare e avise o usuário. Caso contrário, o caminho de saída é \`resolvedOutputPath\`. Se o instruction delegar a criação a uma skill ou comando específico, invoque-o somente se ele puder escrever o artifact nesse caminho de saída; caso contrário, pare e avise o usuário. Caso contrário, escreva o artifact nesse caminho de saída. Verifique se a saída concreta escolhida existe nesse caminho de saída.
 4. Após criar cada artifact, reexecute \`openspec status --change "<nome>" --json\` e continue até que todo artifact solicitado esteja \`done\`, \`skipped\`, ou tenha sido deliberadamente pulado porque o próprio \`instruction\` dele declarava uma condição que não se aplicava. Avise o usuário sobre um skip condicional deliberado, lembre-se dele e não o reconsidere. Dependências são facilitadoras, não portões: se um artifact solicitado ainda estiver \`blocked\` apenas porque você pulou deliberadamente um pré-requisito condicional, execute \`openspec instructions "<artifact-id>" --change "<nome>" --json\` apesar do status blocked e, em seguida, crie-o usando o passo 3 somente quando esses skips condicionais registrados forem suas únicas dependências faltantes. Se um artifact solicitado estiver bloqueado por um pré-requisito que o usuário não pediu para capturar e que não pode ser pulado condicionalmente, explique essa dependência e pergunte antes de expandir a captura.
 
-Capture o(s) artifact(s) que o usuário solicitou sem pedir que ele invoque outro comando de workflow. Se ele pediu apenas para iniciar uma change, pare após o scaffold e mostre o status dela. Quando a captura solicitada terminar, pare ali e nomeie onde o trabalho continua: ${CAPTURE_PLANNING_HANDOFF}, e ${CAPTURE_APPLY_HANDOFF}. Capturar artifacts nunca começa a implementá-los.`;
+Capture o(s) artifact(s) que o usuário solicitou sem pedir que ele invoque outro workflow. Se ele pediu apenas para iniciar uma change, pare após o scaffold e mostre o status dela. Quando a captura solicitada terminar, pare ali e nomeie onde o trabalho continua. ${CAPTURE_PLANNING_HANDOFF}. ${CAPTURE_APPLY_HANDOFF}. Capturar artifacts nunca começa a implementá-los.`;
 
 const WHEN_CHANGE_EXISTS = `### Quando existe change
 

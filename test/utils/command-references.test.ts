@@ -7,8 +7,6 @@ import {
 } from '../../src/utils/command-references.js';
 import type { CommandInvocation } from '../../src/core/command-generation/invocation.js';
 import { getApplyChangeSkillTemplate } from '../../src/core/templates/workflows/apply-change.js';
-import { resolveOptionalWorkflows } from '../../src/core/templates/optional-workflow.js';
-import { ALL_WORKFLOWS } from '../../src/core/profiles.js';
 
 const FLAT_SLASH: CommandInvocation = { style: 'flat', prefix: '/' };
 const FLAT_AT: CommandInvocation = { style: 'flat', prefix: '@' };
@@ -355,54 +353,20 @@ describe('getTransformerForTool', () => {
 describe('apply skill template generates valid per-target invocations', () => {
   const skill = getApplyChangeSkillTemplate().instructions;
 
-  it('authors invocation references as transformable /opsx:* tokens', () => {
-    expect(skill).toContain('/opsx:apply add-auth');
-    expect(skill).toContain('sugira usar `/opsx:continue`');
-    expect(skill).toContain('arquivar esta change com `/opsx:archive`');
-    // No bare, non-transformable skill-name prose remains.
-    expect(skill).not.toContain('sugira usar openspec-continue-change');
-  });
-
-  // The blocked-state answer for an installation without `continue` (#1734).
-  // The conditional's fallback has to stand on its own: the agent gets no
-  // workflow to hand off to, so it needs the whole CLI recovery, not a
-  // shortened version of the installed branch.
-  it('gives the full CLI recovery when continue is not installed', () => {
-    const withoutContinue = resolveOptionalWorkflows(
-      skill,
-      new Set(ALL_WORKFLOWS.filter((id) => id !== 'continue'))
-    );
-    const blocked = withoutContinue.slice(
-      withoutContinue.indexOf('Se `state: "blocked"`'),
-      withoutContinue.indexOf('Se `state: "all_done"`')
-    );
-
-    expect(blocked).not.toContain('/opsx:continue');
-    expect(blocked).not.toContain('--store');
-    expect(blocked).toContain('pause a implementação');
-    expect(blocked).toContain('Se `missingArtifacts` não estiver vazio');
-    expect(blocked).toContain('openspec status --change "<nome>" --json');
-    expect(blocked).toContain('próximo artifact `ready` (não `skipped` nem `blocked`)');
-    expect(blocked).toContain('openspec instructions "<artifact-id>" --change "<nome>" --json');
-    expect(blocked).toContain(
-      'siga a instrução do CLI para criar ou reparar o arquivo de rastreamento configurado pelo schema'
-    );
-    expect(blocked).toContain(
-      'Não assuma que outro artifact está pronto nem comece a implementação enquanto estiver bloqueado'
-    );
+  it('uses the CLI recovery from the blocked state before implementation resumes', () => {
+    const blocked = skill.slice(skill.indexOf('Se `state: "blocked"`'), skill.indexOf('Se `state: "all_done"`'));
+    expect(blocked).toContain('passo de recuperação do campo `instruction` do CLI');
   });
 
   const cases = [
-    { tool: 'default (skills.sh)', transform: transformToSkillReferences, cont: '/openspec-continue-change', arch: '/openspec-archive-change', apply: '/openspec-apply-change' },
-    { tool: 'codex', transform: getSkillReferenceTransformer('codex'), cont: '$openspec-continue-change', arch: '$openspec-archive-change', apply: '$openspec-apply-change' },
-    { tool: 'kimi', transform: getSkillReferenceTransformer('kimi'), cont: '/skill:openspec-continue-change', arch: '/skill:openspec-archive-change', apply: '/skill:openspec-apply-change' },
+    { tool: 'default (skills.sh)', transform: transformToSkillReferences, apply: '/openspec-apply-change' },
+    { tool: 'codex', transform: getSkillReferenceTransformer('codex'), apply: '$openspec-apply-change' },
+    { tool: 'kimi', transform: getSkillReferenceTransformer('kimi'), apply: '/skill:openspec-apply-change' },
   ];
 
-  for (const { tool, transform, cont, arch, apply } of cases) {
-    it(`emits ${tool} skill invocations for continue, apply, and archive`, () => {
+  for (const { tool, transform, apply } of cases) {
+    it(`emits ${tool} skill invocations for the selected change`, () => {
       const out = transform(skill);
-      expect(out).toContain(cont);
-      expect(out).toContain(arch);
       expect(out).toContain(`${apply} add-auth`);
       // No canonical token survives the rewrite.
       expect(out).not.toMatch(/\/opsx:(continue|apply|archive)/);

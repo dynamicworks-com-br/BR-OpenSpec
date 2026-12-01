@@ -77,7 +77,7 @@ import {
   getToolStates,
   getSkillTemplates,
   getCommandContents,
-  generateSkillContent,
+  generateSkillFiles,
   hasGlobalSkillTarget,
   resolveToolSkillsDir,
   toolSupportsSkills,
@@ -971,23 +971,22 @@ export class InitCommand {
 
         // Generate skill files if the selected delivery and tool capability allow skills
         if (shouldGenerateSkills && tool.writesSkills) {
-          // Create skill directories and SKILL.md files
+          // Create skill directories and files (SKILL.md + any references)
           for (const { template, dirName } of skillTemplates) {
             const skillDir = path.join(tool.skillsPath, dirName);
-            const skillFile = path.join(skillDir, 'SKILL.md');
 
-            // Generate SKILL.md content with YAML frontmatter including generatedBy
+            // Generate skill files with YAML frontmatter including generatedBy
             const transformer = getTransformerForTool(
               tool.value,
               delivery,
               resolveCommandSurfaceCapability(tool.value),
               resolveCommandInvocation(tool.value)
             );
-            const skillContent = generateSkillContent(template, OPENSPEC_VERSION, transformer);
-
-            // Write the skill file
-            FileSystemUtils.assertPathWithin(tool.skillsRoot, skillFile);
-            await FileSystemUtils.writeFile(skillFile, skillContent);
+            for (const [relativePath, content] of generateSkillFiles(template, OPENSPEC_VERSION, transformer)) {
+              const skillFile = path.join(skillDir, relativePath);
+              FileSystemUtils.assertPathWithin(tool.skillsRoot, skillFile);
+              await FileSystemUtils.writeFile(skillFile, content);
+            }
           }
           writeSharedSkillTarget(projectPath, tool.value);
         }

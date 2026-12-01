@@ -5,69 +5,22 @@
  * templates file into workflow-focused modules.
  */
 import type { SkillTemplate, CommandTemplate } from '../types.js';
-import { onlyWithWorkflow, optionalWorkflow } from '../optional-workflow.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
 
 /**
  * The tutorial names other workflows throughout. Which of them exist depends
- * on the profile, so each mention is resolved at generation time (see
- * optional-workflow.ts) instead of being listed with an "if installed" caveat
- * the reader has to check for themselves.
+ * on the profile, but the text is the same for every profile, so each mention
+ * says what to do when that skill is not installed.
  */
-const EXPLORE_MODE_NOTE = optionalWorkflow(
-  'explore',
-  'O modo explore (`/opsx:explore`) é para esse tipo de pensamento - investigar antes de implementar. Você pode usá-lo a qualquer momento que precisar pensar sobre um problema.',
-  'Investigar antes de implementar vale a pena sempre que um problema precisar ser pensado.'
-);
-
-/**
- * The command-reference tables. Every row is dropped along with its line when
- * the profile does not install that workflow, so the table lists exactly the
- * commands the reader can run — and stays a valid table either way.
- */
-const COMMAND_REFERENCE_ROWS = [
-  onlyWithWorkflow('propose', ' | `/opsx:propose` | Cria uma change e gera todos os artifacts |'),
-  onlyWithWorkflow('explore', ' | `/opsx:explore` | Pensa sobre problemas antes/durante o trabalho |'),
-  onlyWithWorkflow('apply', ' | `/opsx:apply`   | Implementa tarefas de uma change |'),
-  onlyWithWorkflow('archive', ' | `/opsx:archive` | Arquiva uma change concluída |'),
-  onlyWithWorkflow('new', ' | `/opsx:new`     | Inicia uma nova change, um artifact de cada vez |'),
-  onlyWithWorkflow('continue', ' | `/opsx:continue` | Continua trabalhando em uma change existente |'),
-  onlyWithWorkflow('ff', ' | `/opsx:ff`      | Fast-forward: cria todos os artifacts de uma vez |'),
-  onlyWithWorkflow('verify', ' | `/opsx:verify`  | Verifica se a implementação corresponde aos artifacts |'),
-].join('\n');
-
-const QUICK_REFERENCE_ROWS = [
-  onlyWithWorkflow('propose', ' | `/opsx:propose <nome>`  | Cria uma change e gera todos os artifacts |'),
-  onlyWithWorkflow('explore', ' | `/opsx:explore`         | Pensa sobre problemas (sem mudanças de código) |'),
-  onlyWithWorkflow('apply', ' | `/opsx:apply <nome>`    | Implementa tarefas |'),
-  onlyWithWorkflow('archive', ' | `/opsx:archive <nome>`  | Arquiva quando concluído |'),
-  onlyWithWorkflow('new', ' | `/opsx:new <nome>`      | Inicia uma nova change, passo a passo |'),
-  onlyWithWorkflow('continue', ' | `/opsx:continue <nome>` | Continua uma change existente |'),
-  onlyWithWorkflow('ff', ' | `/opsx:ff <nome>`       | Fast-forward: todos os artifacts de uma vez |'),
-  onlyWithWorkflow('verify', ' | `/opsx:verify <nome>`   | Verifica a implementação |'),
-].join('\n');
-
-/**
- * Resume hints for a user stopping mid-tutorial. Both are optional, so the
- * sentence that introduces them stands on its own without either.
- */
-const RESUME_HINTS = [
-  onlyWithWorkflow('continue', '- `/opsx:continue <nome>` - Retoma a criação de artifacts'),
-  onlyWithWorkflow('apply', '- `/opsx:apply <nome>` - Pula para implementação (se tasks existirem)'),
-].join('\n');
+const EXPLORE_MODE_NOTE =
+  'Use a exploração para trabalhar nas dúvidas antes de implementar uma change.';
 
 /** Where the tutorial points once it is over. */
-const NEXT_STEP_INVITE = optionalWorkflow(
-  'propose',
-  'Experimente `/opsx:propose` em algo que você realmente quer construir. Você já pegou o ritmo!',
-  'Experimente isto em algo que você realmente quer construir. Você já pegou o ritmo!'
-);
+const NEXT_STEP_INVITE =
+  'Peça-me para iniciar uma change para algo que você quer construir.';
 
-const QUICK_REFERENCE_INVITE = optionalWorkflow(
-  'propose',
-  'Experimente `/opsx:propose` para iniciar sua primeira change.',
-  'Peça-me para iniciar sua primeira change quando você estiver pronto.'
-);
+const QUICK_REFERENCE_INVITE =
+  'Peça-me para iniciar sua primeira change.';
 
 export function getOnboardSkillTemplate(): SkillTemplate {
   return {
@@ -559,13 +512,9 @@ Este mesmo ritmo funciona para qualquer tamanho de change - uma pequena correç�
 
 ---
 
-## Referência de Comandos
+## Referência de Skills
 
-**Os comandos que você tem instalados:**
-
- | Comando          | O que faz                                  |
- |------------------|--------------------------------------------|
-${COMMAND_REFERENCE_ROWS}
+Liste os workflows do BR-OpenSpec disponíveis para você nesta sessão, com uma linha explicando cada um. Omita workflows que você não pode invocar.
 
 ---
 
@@ -586,25 +535,21 @@ Se o usuário disser que precisa parar, quer pausar, ou parecer desengajado:
 Sem problema! Sua change está salva no \`changeRoot\` reportado por \`openspec status --change "<nome>" --json\`.
 
 Para retomar de onde paramos depois, \`openspec status --change "<nome>" --json\` mostra exatamente onde a change está.
-${RESUME_HINTS}
+Ofereça um próximo passo dentre os workflows disponíveis para você.
 
 O trabalho não será perdido. Volte quando estiver pronto.
 \`\`\`
 
 Saia graciosamente sem pressão.
 
-### Usuário apenas quer a referência de comandos
+### Usuário apenas quer a referência de skills
 
-Se o usuário disser que apenas quer ver os comandos ou pular o tutorial:
+Se o usuário disser que apenas quer ver as skills ou pular o tutorial:
 
 \`\`\`
 ## Referência Rápida do BR-OpenSpec
 
-**Os comandos que você tem instalados:**
-
- | Comando                  | O que faz                                  |
- |--------------------------|--------------------------------------------|
-${QUICK_REFERENCE_ROWS}
+Liste os workflows do BR-OpenSpec disponíveis para você nesta sessão, com uma linha explicando cada um. Omita workflows que você não pode invocar.
 
 ${QUICK_REFERENCE_INVITE}
 \`\`\`

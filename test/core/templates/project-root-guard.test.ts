@@ -98,11 +98,11 @@ describe('project root guard', () => {
     expect(autoSelected).not.toContain('--store');
   });
 
-  it('asks when the user named OpenSpec, this skill, or its command', () => {
+  it('asks when the user named OpenSpec or this skill, or invoked it by name', () => {
     const explicit = branch('**Solicitação explícita do BR-OpenSpec**');
 
     expect(explicit).toContain(
-      'o usuário nomeou o BR-OpenSpec, nomeou esta skill ou executou o slash command dela'
+      'o usuário nomeou o BR-OpenSpec, nomeou esta skill ou invocou esta skill pelo nome'
     );
     expect(explicit).toContain('Pare antes de escrever e pergunte como prosseguir');
     expect(explicit).toContain('`openspec init`');

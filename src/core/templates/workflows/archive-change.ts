@@ -5,7 +5,6 @@
  * templates file into workflow-focused modules.
  */
 import type { SkillTemplate, CommandTemplate } from '../types.js';
-import { optionalWorkflow } from '../optional-workflow.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
 
 /**
@@ -13,25 +12,24 @@ import { PROJECT_ROOT_GUARD } from './project-root.js';
  * how it normally does that. A profile that selects `archive` gets `sync`
  * injected (see getProfileWorkflows), but an install whose workflow set was
  * read back off disk can still be missing it — in which case the merge has to
- * happen inline rather than be handed to a workflow that is not there.
+ * happen inline rather than be handed to a workflow that is not there. The
+ * text is the same for every profile, so it states both paths.
  */
-const SYNC_INLINE_HANDOFF = optionalWorkflow(
-  'sync',
-  'execute o workflow `/opsx:sync` inline (merge inteligente dirigido por agente)',
-  'faça você mesmo a mesclagem do delta para o spec principal inline (merge inteligente dirigido por agente)'
-);
+const SYNC_INLINE_HANDOFF =
+  'execute o workflow `/opsx:sync` inline se essa skill estiver instalada, ou então faça você mesmo a mesclagem do delta para o spec principal inline (em ambos os casos, merge inteligente dirigido por agente)';
 
-const SYNC_GUARDRAIL = optionalWorkflow(
-  'sync',
-  'execute o workflow `/opsx:sync` inline (agent-driven)',
-  'faça a mesclagem do delta para o spec principal inline (agent-driven)'
-);
+const SYNC_GUARDRAIL =
+  'execute o workflow `/opsx:sync` inline se essa skill estiver instalada, ou então faça você mesmo a mesclagem do delta para o spec principal inline (em ambos os casos, dirigido por agente)';
 
-const SKILL_SYNC_HANDOFF = optionalWorkflow(
-  'sync',
-  'execute o workflow `openspec-sync-specs` inline (merge inteligente dirigido por agente)',
-  'faça você mesmo a mesclagem do delta para o spec principal inline (merge inteligente dirigido por agente)'
-);
+const SKILL_SYNC_HANDOFF =
+  'execute o workflow `openspec-sync-specs` inline se essa skill estiver instalada, ou então faça você mesmo a mesclagem do delta para o spec principal inline (em ambos os casos, merge inteligente dirigido por agente)';
+
+/**
+ * What the sync workflow guarantees, for the agent that has to do the merge
+ * itself because that skill is not installed. Shared with bulk archive.
+ */
+export const SYNC_FALLBACK_SAFEGUARDS =
+  '- Quando fizer a mesclagem inline porque a skill de sync não está instalada, mantenha as salvaguardas dela. Exclua um spec cujo último requisito o delta remove somente se o `.openspec.yaml` da change declarar `retire_capabilities: true`, o spec não tiver outras seções autorais e o caminho resolver dentro da raiz real de specs; caso contrário, pare antes de escrever. Após a mesclagem, execute `openspec validate --specs` e trate uma falha como sync falho: pare e deixe `changeRoot` onde está';
 
 export function getArchiveChangeSkillTemplate(): SkillTemplate {
   return {
@@ -237,7 +235,8 @@ ${PROJECT_ROOT_GUARD}
 - Não bloqueie o arquivamento por avisos - apenas informe e confirme
 - Preservar .openspec.yaml ao mover para o arquivo (ele move com o diretório)
 - Mostre um resumo claro do que aconteceu
-- Se sync for solicitado, ${optionalWorkflow('sync', 'execute o workflow `openspec-sync-specs` inline (agent-driven)', 'faça a mesclagem do delta para o spec principal inline (agent-driven)')}
+- Se sync for solicitado, execute o workflow \`openspec-sync-specs\` inline se essa skill estiver instalada, ou então faça você mesmo a mesclagem do delta para o spec principal inline (em ambos os casos, dirigido por agente)
+${SYNC_FALLBACK_SAFEGUARDS}
 - Nunca arquive enquanto um sync de specs ainda estiver em andamento — execute o sync inline e verifique os specs principais antes de mover \`changeRoot\`
 - Se delta specs existirem, sempre execute a avaliação de sync e mostre o resumo combinado antes de solicitar
 - Aplique o contexto de runtime relevante e reporte conflitos; a orientação da operação permanece consultiva
@@ -505,6 +504,7 @@ O diretório de arquivo de destino já existe.
 - Preservar .openspec.yaml ao mover para o arquivo (ele move com o diretório)
 - Mostre um resumo claro do que aconteceu
 - Se sync for solicitado, ${SYNC_GUARDRAIL}
+${SYNC_FALLBACK_SAFEGUARDS}
 - Nunca arquive enquanto um sync de specs ainda estiver em andamento — execute o sync inline e verifique os specs principais antes de mover \`changeRoot\`
 - Se delta specs existirem, sempre execute a avaliação de sync e mostre o resumo combinado antes de solicitar
 - Aplique o contexto de runtime relevante e reporte conflitos; a orientação da operação permanece consultiva

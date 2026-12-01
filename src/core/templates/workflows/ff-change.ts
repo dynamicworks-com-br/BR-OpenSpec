@@ -5,28 +5,13 @@
  * templates file into workflow-focused modules.
  */
 import type { SkillTemplate, CommandTemplate } from '../types.js';
-import { optionalWorkflow } from '../optional-workflow.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
 
-/**
- * The implementation handoff, resolved at generation time so a profile
- * without `apply` is not told to run it (see optional-workflow.ts).
- *
- * The two surfaces word this differently on purpose (#258): a command-only
- * tool has no conversational agent to ask, so its prompt names a command or
- * the CLI and never invites "ask me to implement".
- */
-const SKILL_APPLY_HANDOFF = optionalWorkflow(
-  'apply',
-  'Execute `/opsx:apply` ou peça-me para implementar para começar a trabalhar nas tarefas.',
-  'Peça-me para implementar para começar a trabalhar nas tarefas.'
-);
+const SKILL_APPLY_HANDOFF =
+  'O plano está pronto para revisão. Quando estiver pronto, peça para eu aplicá-lo.';
 
-const COMMAND_APPLY_HANDOFF = optionalWorkflow(
-  'apply',
-  'Execute `/opsx:apply` para começar a implementar.',
-  'Execute `openspec instructions apply --change "<nome>" --json` para obter a lista de tarefas e começar a implementar.'
-);
+const COMMAND_APPLY_HANDOFF =
+  'Revise o plano. Para iniciar a implementação, execute `openspec instructions apply --change "<nome>" --json`.';
 
 export function getFfChangeSkillTemplate(): SkillTemplate {
   return {

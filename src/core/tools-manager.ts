@@ -26,7 +26,7 @@ import {
 import {
   getSkillTemplates,
   getCommandContents,
-  generateSkillContent,
+  generateSkillFiles,
 } from './shared/index.js';
 import {
   getToolStates,
@@ -202,16 +202,17 @@ export async function addTool(
 
     for (const { template, dirName } of skillTemplates) {
       const skillDir = path.join(skillsPath, dirName);
-      const skillFile = path.join(skillDir, 'SKILL.md');
       const transformer = getTransformerForTool(
         tool.value,
         delivery,
         resolveCommandSurfaceCapability(tool.value),
         resolveCommandInvocation(tool.value)
       );
-      const skillContent = generateSkillContent(template, OPENSPEC_VERSION, transformer);
-      FileSystemUtils.assertPathWithin(skillsRoot, skillFile);
-      await FileSystemUtils.writeFile(skillFile, skillContent);
+      for (const [relativePath, content] of generateSkillFiles(template, OPENSPEC_VERSION, transformer)) {
+        const skillFile = path.join(skillDir, relativePath);
+        FileSystemUtils.assertPathWithin(skillsRoot, skillFile);
+        await FileSystemUtils.writeFile(skillFile, content);
+      }
     }
     // Uma raiz compartilhada (ex.: `.agents/skills`, usada por codex e agents)
     // guarda uma única variante de cada skill: registrar o dono aqui — como

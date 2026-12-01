@@ -1,30 +1,23 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  getApplyChangeSkillTemplate,
+  getOpsxApplyCommandTemplate,
   getUpdateChangeSkillTemplate,
   getOpsxUpdateCommandTemplate,
 } from '../../../src/core/templates/skill-templates.js';
 import { PROJECT_ROOT_GUARD } from '../../../src/core/templates/workflows/project-root.js';
-import { resolveOptionalWorkflows } from '../../../src/core/templates/optional-workflow.js';
-import { ALL_WORKFLOWS, CORE_WORKFLOWS } from '../../../src/core/profiles.js';
 
 const skill = getUpdateChangeSkillTemplate();
 const command = getOpsxUpdateCommandTemplate();
 
-const render = (workflows: readonly string[]): Array<[string, string]> => {
-  const installed = new Set<string>(workflows);
-  return [
-    ['skill', resolveOptionalWorkflows(skill.instructions, installed)],
-    ['command', resolveOptionalWorkflows(command.content, installed)],
-  ];
-};
-
 // Both delivery surfaces must carry the same contract; every behavioral
-// assertion below runs against each body. Templates carry optional-workflow
-// conditionals, so a body is only meaningful once resolved against a workflow
-// set — these are the bodies a profile with every workflow installed receives.
-const bodies = render(ALL_WORKFLOWS);
-const coreBodies = render(CORE_WORKFLOWS);
+// assertion below runs against each body. The text is the same for every
+// workflow profile.
+const bodies: Array<[string, string]> = [
+  ['skill', skill.instructions],
+  ['command', command.content],
+];
 
 // The load-bearing sentence of step 4 and the whole of step 5 are pinned
 // verbatim. #1836 happened because a single verb ("Apply") in step 4 silently
@@ -192,18 +185,12 @@ describe('update-change templates', () => {
     }
   });
 
-  it('edits planning artifacts only, hands code off to /opsx:apply, never advances the frontier (3.3)', () => {
+  it('edits planning artifacts only, hands code off without editing, never advances the frontier (3.3)', () => {
     for (const [label, body] of bodies) {
       expect(body, label).toContain('Nunca edite código');
       expect(body, label).toContain('NUNCA edite código de implementação');
-      expect(body, label).toContain('pare e aponte para `/opsx:apply`');
+      expect(body, label).toContain('pare após revisar o plano');
       expect(body, label).toContain('Não avance a fronteira de construção');
-      expect(body, label).toContain(
-        'não tiver arquivos de saída existentes e o status for `ready` ou `blocked`, anote-o e aponte o usuário para `/opsx:continue`'
-      );
-      expect(body, label).toContain(
-        '`existingOutputPaths` vazio e status `ready` ou `blocked`, esse é o trabalho do `/opsx:continue`'
-      );
       expect(body, label).toContain('Deixe artifacts `skipped` intocados');
       expect(body, label).toContain('não os trate como ausentes nem os adie para o workflow continue');
     }
@@ -296,45 +283,29 @@ describe('update-change templates', () => {
   });
 
   it('ends with next-step guidance and never acts on it (3.5)', () => {
+    const completedArchiveHandoff = 'Revise o trabalho concluído e peça para arquivar esta change.';
+
     for (const [label, body] of bodies) {
       expect(body, label).toContain('apenas orientação - NUNCA aja sobre ele');
-      expect(body, label).toContain(
-        'Artifacts com `existingOutputPaths` vazio e status `ready` ou `blocked` -> sugira `/opsx:continue`'
-      );
-      expect(body, label).toContain('sugira `/opsx:continue`');
-      expect(body, label).toContain('sugira `/opsx:apply`');
       expect(body, label).toMatch(
         /^   - Tudo pronto e implementado -> Revise o trabalho concluído e peça para arquivar esta change\.$/m
       );
       expect(body, label).not.toContain('openspec archive');
       expect(body, label).toContain('o código pode não corresponder mais ao plano revisado');
     }
+
+    expect(getApplyChangeSkillTemplate().instructions).toContain(completedArchiveHandoff);
+    expect(getOpsxApplyCommandTemplate().content).toContain(completedArchiveHandoff);
   });
 
-  it('hands off to /opsx:continue when that workflow is installed', () => {
+  it('shows the next ready artifact and how to get its instructions', () => {
     for (const [label, body] of bodies) {
-      expect(body, label).toContain('`/opsx:continue` é o que cria os que não existem');
-      expect(body, label).toContain('sugira `/opsx:continue` para criá-los');
-      expect(body, label).toContain('esse é o trabalho do `/opsx:continue`');
-      expect(body, label).not.toContain('pode não estar instalado');
-      expect(body, label).not.toContain('verifique se ele está disponível');
+      expect(body, label).toContain('openspec status --change "<nome>" --json');
+      expect(body, label).toContain('openspec instructions "<artifact-id>" --change "<nome>" --json');
     }
   });
 
-  it('never names /opsx:continue on a profile that does not install it', () => {
-    for (const [label, body] of coreBodies) {
-      expect(body, label).not.toContain('/opsx:continue');
-      expect(body, label).toContain('ele nunca cria os que faltam');
-      expect(body, label).toContain('`openspec status --change "<nome>" --json` nomeia o próximo');
-      expect(body, label).toContain(
-        '`openspec instructions "<artifact-id>" --change "<nome>" --json` explica como escrevê-lo'
-      );
-      expect(body, label).toContain('Qualquer coisa adiada porque ainda não existe');
-      expect(body, label).toContain('criá-los é um passo separado, fora deste workflow');
-    }
-  });
-
-  it('confirms every edit and redirects intent changes to /opsx:new when installed', () => {
+  it('confirms every edit and redirects intent changes to a new change', () => {
     for (const [label, body] of bodies) {
       const reconciliation = body.slice(
         body.indexOf('4. **Leia e reconcilie**'),
@@ -344,19 +315,16 @@ describe('update-change templates', () => {
       expect(reconciliation, label).not.toContain('Aplique a edição solicitada');
       expect(body, label).toContain('Escreva somente após o usuário confirmar');
       expect(body, label).toContain('Se o usuário rejeitar uma revisão, não a escreva');
-      expect(body, label).toContain('recomende começar do zero com `/opsx:new`');
-      expect(body, label).toContain('Atualizar vs. Começar do Zero');
+      expect(body, label).toContain('peça um nome distinto e não utilizado');
       expect(body, label).not.toContain('verifique primeiro se o workflow opcional');
     }
   });
 
-  it('routes intent changes to the CLI when /opsx:new is not installed', () => {
-    for (const [label, body] of coreBodies) {
-      expect(body, label).not.toContain('/opsx:new');
-      expect(body, label).toContain('peça um nome de change distinto e ainda não usado');
+  it('routes intent changes to the CLI when starting fresh', () => {
+    for (const [label, body] of bodies) {
+      expect(body, label).toContain('peça um nome distinto e não utilizado');
       expect(body, label).toContain('openspec new change "<novo-nome-da-change>"');
       expect(body, label).not.toContain('openspec new change "<nome>"');
-      expect(body, label).toContain('Atualizar vs. Começar do Zero');
     }
   });
 });

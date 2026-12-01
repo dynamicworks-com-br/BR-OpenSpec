@@ -39,17 +39,9 @@ import {
   getCommandContents,
   getSkillTemplates,
 } from '../../../src/core/shared/skill-generation.js';
-import { resolveOptionalWorkflows } from '../../../src/core/templates/optional-workflow.js';
-import { ALL_WORKFLOWS } from '../../../src/core/profiles.js';
 import { parseSchema } from '../../../src/core/artifact-graph/schema.js';
 
-const asDeployed = (template: SkillTemplate): SkillTemplate => ({
-  ...template,
-  instructions: resolveOptionalWorkflows(
-    template.instructions,
-    new Set<string>(ALL_WORKFLOWS)
-  ),
-});
+const asDeployed = (template: SkillTemplate): SkillTemplate => template;
 
 function specDrivenTitles(): Record<string, string> {
   const schemaDir = path.join(__dirname, '..', '..', '..', 'schemas', 'spec-driven');
@@ -1028,6 +1020,12 @@ describe('skill templates split parity', () => {
       expect(content, variant).toContain('as changes que a tabela do passo 6 marca');
       expect(content, variant).toContain('Nunca arquive depois que o usuário cancela a confirmação');
     }
+  });
+
+  it('hands off to apply when continue completes planning, in the skill and the command (#2271)', () => {
+    const handoff = 'Planejamento concluído! O plano está pronto para revisão. Quando estiver pronto, peça para eu aplicá-lo.';
+    expect(generateSkillContent(getContinueChangeSkillTemplate(), 'PARITY-BASELINE')).toContain(handoff);
+    expect(getOpsxContinueCommandTemplate().content).toContain(handoff);
   });
 
   it('makes the schema instruction field authoritative for artifact creation (#777)', () => {

@@ -5,29 +5,13 @@
  * templates file into workflow-focused modules.
  */
 import type { SkillTemplate, CommandTemplate } from '../types.js';
-import { optionalWorkflow } from '../optional-workflow.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
 
-/**
- * The implementation handoff. `apply` is not guaranteed to be installed, so
- * the prompt is resolved at generation time (see optional-workflow.ts) rather
- * than naming a workflow that may not exist.
- *
- * The two surfaces word this differently on purpose (#258): a command-only
- * tool has no conversational agent to ask, so its prompt names a command or
- * the CLI and never invites "ask me to implement".
- */
-const SKILL_APPLY_HANDOFF = optionalWorkflow(
-  'apply',
-  'execute `/opsx:apply` ou peça-me para aplicar esta change',
-  'peça-me para aplicar esta change'
-);
+const SKILL_APPLY_HANDOFF =
+  'peça para eu aplicá-lo';
 
-const COMMAND_APPLY_HANDOFF = optionalWorkflow(
-  'apply',
-  'execute `/opsx:apply`',
-  'execute `openspec instructions apply --change "<nome>" --json` para obter as tarefas'
-);
+const COMMAND_APPLY_HANDOFF =
+  'execute `openspec instructions apply --change "<nome>" --json` para obter as tarefas';
 
 export function getOpsxProposeSkillTemplate(): SkillTemplate {
   return {
@@ -165,7 +149,7 @@ Após completar todos os artifacts, resuma:
 - Nome da change e localização
 - Lista de artifacts criados com breves descrições, mais qualquer artifact condicional que você pulou e por quê
 - O que está pronto: "Todos os artifacts necessários para a implementação estão prontos."
-- Prompt: "Os artifacts estão prontos para revisão. Quando estiver pronto, ${SKILL_APPLY_HANDOFF}."
+- Prompt: "O plano está pronto para revisão. Quando estiver pronto, ${SKILL_APPLY_HANDOFF}."
 
 **Diretrizes de Criação de Artifacts**
 

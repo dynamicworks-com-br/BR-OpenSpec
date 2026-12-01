@@ -5,23 +5,10 @@
  * templates file into workflow-focused modules.
  */
 import type { SkillTemplate, CommandTemplate } from '../types.js';
-import { optionalWorkflow } from '../optional-workflow.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
 
-/**
- * The planning-complete handoff. Neither `apply` nor `archive` is guaranteed
- * to be installed, so each half is resolved at generation time (see
- * optional-workflow.ts).
- */
-const PLANNING_COMPLETE_HANDOFF = optionalWorkflow(
-  'apply',
-  'Agora você pode implementar esta change com `/opsx:apply`.',
-  'Agora você pode implementar esta change - `openspec instructions apply --change "<nome>" --json` devolve as tarefas e como trabalhá-las.'
-) + ' ' + optionalWorkflow(
-  'archive',
-  'Quando a implementação e qualquer trabalho rastreado estiverem concluídos, arquive-a com `/opsx:archive`.',
-  'Quando a implementação e qualquer trabalho rastreado estiverem concluídos, arquive-a com `openspec archive "<nome>"`.'
-);
+const PLANNING_COMPLETE_HANDOFF =
+  'O plano está pronto para revisão. Quando estiver pronto, peça para eu aplicá-lo.';
 
 /**
  * A glob artifact reads `done` once one matching file exists, so a run

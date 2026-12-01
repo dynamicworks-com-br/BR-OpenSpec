@@ -5,69 +5,34 @@
  * templates file into workflow-focused modules.
  */
 import type { SkillTemplate, CommandTemplate } from '../types.js';
-import { optionalWorkflow } from '../optional-workflow.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
 
-/**
- * Passages that hand off to `/opsx:continue` or `/opsx:new`. Neither workflow
- * is in the `core` profile, so each is authored with a CLI fallback and
- * resolved at generation time (see optional-workflow.ts). Shared by both
- * surfaces below so the skill and the command cannot drift apart.
- */
-const CONTINUE_SCOPE_NOTE = optionalWorkflow(
-  'continue',
-  'Este workflow revisa artifacts que já existem; `/opsx:continue` é o que cria os que não existem.',
-  'Este workflow revisa artifacts que já existem; ele nunca cria os que faltam. Quando um artifact está ausente, `openspec status --change "<nome>" --json` nomeia o próximo e `openspec instructions "<artifact-id>" --change "<nome>" --json` explica como escrevê-lo.'
-);
+const CONTINUE_SCOPE_NOTE =
+  'Revise os artifacts existentes. Se um artifact estiver faltando, identifique-o e mostre o próximo artifact pronto a partir de `openspec status --change "<nome>" --json`.';
 
-const CONTINUE_CREATE_THEM = optionalWorkflow(
-  'continue',
-  'aponte o usuário para `/opsx:continue` para criá-los',
-  'aponte o usuário para `openspec instructions "<artifact-id>" --change "<nome>" --json` para saber como criá-los'
-);
+const CONTINUE_CREATE_THEM =
+  'mostre como criar o próximo artifact pronto com `openspec instructions "<artifact-id>" --change "<nome>" --json`';
 
-const CONTINUE_NEXT_STEP = optionalWorkflow(
-  'continue',
-  'sugira `/opsx:continue` para criá-los',
-  'execute `openspec status --change "<nome>" --json` para o próximo artifact e aponte o usuário para `openspec instructions "<artifact-id>" --change "<nome>" --json` para saber como criá-lo'
-);
+const CONTINUE_NEXT_STEP =
+  'forneça o comando de CLI para o próximo artifact pronto';
 
-const CONTINUE_DEFERRED = optionalWorkflow(
-  'continue',
-  'Qualquer coisa adiada para `/opsx:continue` (artifacts sem arquivos ainda e status `ready` ou `blocked`, nunca artifacts `skipped`)',
-  'Qualquer coisa adiada porque ainda não existe (artifacts sem arquivos e status `ready` ou `blocked`, nunca artifacts `skipped`)'
-);
+const CONTINUE_DEFERRED =
+  'Artifacts ausentes adiados para um passo separado (ready ou blocked, excluindo artifacts skipped)';
 
-const CONTINUE_FRONTIER = optionalWorkflow(
-  'continue',
-  'esse é o trabalho do `/opsx:continue`',
-  'criá-los é um passo separado, fora deste workflow'
-);
+const CONTINUE_FRONTIER =
+  'crie artifacts ausentes em um passo separado';
 
-/**
- * `apply` and `archive` are in the `core` profile but not guaranteed in a
- * custom one, so their handoffs are resolved the same way.
- */
-const APPLY_DELTA_HANDOFF = optionalWorkflow(
-  'apply',
-  'sugira `/opsx:apply` para levar o delta ao código',
-  'diga que o código pode precisar de atualização e ofereça levar o delta até ele'
-);
+const APPLY_DELTA_HANDOFF =
+  'diga ao usuário quais tarefas de implementação precisam ser revisitadas';
 
-const APPLY_GUARDRAIL = optionalWorkflow(
-  'apply',
-  'pare e aponte para `/opsx:apply`',
-  'pare e diga que o plano revisado agora implica mudanças de código; implementá-las é um passo separado'
-);
+const APPLY_GUARDRAIL =
+  'pare após revisar o plano e identifique quaisquer mudanças de código que ele exija';
 
 const ARCHIVE_HANDOFF =
   'Revise o trabalho concluído e peça para arquivar esta change.';
 
-const INTENT_CHANGE_GUARDRAIL = optionalWorkflow(
-  'new',
-  'recomende começar do zero com `/opsx:new` (a heurística "Atualizar vs. Começar do Zero")',
-  'peça um nome de change distinto e ainda não usado e recomende `openspec new change "<novo-nome-da-change>"` em vez disso (a heurística "Atualizar vs. Começar do Zero")'
-);
+const INTENT_CHANGE_GUARDRAIL =
+  'peça um nome distinto e não utilizado e recomende `openspec new change "<novo-nome-da-change>"`';
 
 export function getUpdateChangeSkillTemplate(): SkillTemplate {
   return {
@@ -150,7 +115,7 @@ Após cada invocação, mostre:
 - Quais artifacts foram revisados (e quais revisões propostas foram rejeitadas)
 - Qualquer arquivo criado sob um artifact com glob que já estava parcialmente preenchido
 - ${CONTINUE_DEFERRED}
-- Onde a change está e o próximo comando recomendado
+- Onde a change está e a próxima skill recomendada
 
 **Guardrails**
 - Apenas artifacts de planejamento - NUNCA edite código de implementação. Se o plano revisado implicar mudanças de código, ${APPLY_GUARDRAIL}.
@@ -248,7 +213,7 @@ Após cada invocação, mostre:
 - Quais artifacts foram revisados (e quais revisões propostas foram rejeitadas)
 - Qualquer arquivo criado sob um artifact com glob que já estava parcialmente preenchido
 - ${CONTINUE_DEFERRED}
-- Onde a change está e o próximo comando recomendado
+- Onde a change está e a próxima skill recomendada
 
 **Guardrails**
 - Apenas artifacts de planejamento - NUNCA edite código de implementação. Se o plano revisado implicar mudanças de código, ${APPLY_GUARDRAIL}.

@@ -27,6 +27,8 @@ export {
   getCommandTemplates,
   getCommandContents,
   generateSkillContent,
+  generateSkillFiles,
+  stripVolatileFrontmatter,
 } from './skill-generation.js';
 
 export {
