@@ -44,27 +44,11 @@ import {
   writeSharedSkillTarget,
 } from './shared-skill-target.js';
 import { getGlobalConfig, type Delivery, type Profile } from './global-config.js';
-import { getProfileWorkflows, ALL_WORKFLOWS } from './profiles.js';
+import { getProfileWorkflows, ALL_WORKFLOWS, SKILL_WORKFLOWS, withRouter } from './profiles.js';
+import { WORKFLOW_TO_SKILL_DIR } from './profile-sync-drift.js';
 
 const require = createRequire(import.meta.url);
 const { version: OPENSPEC_VERSION } = require('../../package.json');
-
-// Map from workflow ID to the skill directory name it uses
-const WORKFLOW_TO_SKILL_DIR: Record<string, string> = {
-  explore: 'openspec-explore',
-  new: 'openspec-new-change',
-  continue: 'openspec-continue-change',
-  apply: 'openspec-apply-change',
-  update: 'openspec-update-change',
-  ff: 'openspec-ff-change',
-  sync: 'openspec-sync-specs',
-  archive: 'openspec-archive-change',
-  'bulk-archive': 'openspec-bulk-archive-change',
-  verify: 'openspec-verify-change',
-  'code-review': 'openspec-code-review',
-  onboard: 'openspec-onboard',
-  propose: 'openspec-propose',
-};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Shared remove helpers (also used by InitCommand)
@@ -86,7 +70,7 @@ export async function removeOpenSpecSkillDirs(
 ): Promise<number> {
   let removed = 0;
 
-  for (const workflow of ALL_WORKFLOWS) {
+  for (const workflow of SKILL_WORKFLOWS) {
     const dirName = WORKFLOW_TO_SKILL_DIR[workflow];
     if (!dirName) continue;
 
@@ -198,7 +182,7 @@ export async function addTool(
 
   // Write skill files
   if (shouldGenerateSkills && writesSkills) {
-    const skillTemplates = getSkillTemplates(workflows);
+    const skillTemplates = getSkillTemplates(withRouter(workflows));
 
     for (const { template, dirName } of skillTemplates) {
       const skillDir = path.join(skillsPath, dirName);
@@ -238,7 +222,7 @@ export async function addTool(
 
 /** Whether an OpenSpec-owned skill directory still exists under `skillsDir`. */
 function hasManagedSkillDirs(skillsDir: string): boolean {
-  return ALL_WORKFLOWS.some((workflow) => {
+  return SKILL_WORKFLOWS.some((workflow) => {
     const dirName = WORKFLOW_TO_SKILL_DIR[workflow];
     return Boolean(dirName) && fs.existsSync(path.join(skillsDir, dirName));
   });

@@ -27,6 +27,7 @@ import {
   getOpsxOnboardCommandTemplate,
   getOpsxProposeCommandTemplate,
   getOpsxProposeSkillTemplate,
+  getRouterSkillTemplate,
   getOpsxSyncCommandTemplate,
   getOpsxUpdateCommandTemplate,
   getOpsxVerifyCommandTemplate,
@@ -36,6 +37,7 @@ import {
 } from '../../../src/core/templates/skill-templates.js';
 import {
   generateSkillContent,
+  generateSkillFiles,
   getCommandContents,
   getSkillTemplates,
 } from '../../../src/core/shared/skill-generation.js';
@@ -86,6 +88,7 @@ const EXPECTED_FUNCTION_HASHES: Record<string, string> = {
   getOpsxProposeSkillTemplate: 'a86984812a6259ea6d66a7b4375a1e3b4eeffd68e32d694656421565146829d7',
   getOpsxProposeCommandTemplate: 'fd1500c682779a3e22d7fc04f1c04c7239a32266bab60b63b1635a2010ceaea1',
   getFeedbackSkillTemplate: '7a1366f62544b1fd48eef1f6548d85dcfb7c7360cf06899134568f5d0d43b4df',
+  getRouterSkillTemplate: '0000000000000000000000000000000000000000000000000000000000000000',
 };
 
 const EXPECTED_GENERATED_SKILL_CONTENT_HASHES: Record<string, string> = {
@@ -102,6 +105,7 @@ const EXPECTED_GENERATED_SKILL_CONTENT_HASHES: Record<string, string> = {
   'openspec-code-review': 'c70f2c7180b9a075aa1837ad49268a58eb6c81626713f70637900969544ac2aa',
   'openspec-onboard': '16afc2849a38b6ef897aaed88be7d764fdaa8a555560f4518af472e834caf950',
   'openspec-propose': 'e5a324dce7fa7d5d51fb1b2061f7c2937dbd03ab5089f06a49c8227a4405782f',
+  'openspec': '0000000000000000000000000000000000000000000000000000000000000000',
 };
 
 function stableStringify(value: unknown): string {
@@ -203,6 +207,7 @@ describe('skill templates split parity', () => {
       getOpsxProposeSkillTemplate,
       getOpsxProposeCommandTemplate,
       getFeedbackSkillTemplate,
+      getRouterSkillTemplate,
     };
 
     const actualHashes = Object.fromEntries(
@@ -216,7 +221,8 @@ describe('skill templates split parity', () => {
     const actualHashes = Object.fromEntries(
       getSkillTemplates().map(({ template, dirName }: { template: SkillTemplate; dirName: string }) => [
         dirName,
-        hash(generateSkillContent(template, 'PARITY-BASELINE')),
+        // SKILL.md records a digest of the skill's references, so this covers them too.
+        hash(generateSkillFiles(template, 'PARITY-BASELINE').get('SKILL.md')!),
       ])
     );
 
@@ -933,24 +939,16 @@ describe('skill templates split parity', () => {
     const archiveInstructions: Array<[string, string]> = [
       ['openspec-archive-change', getArchiveChangeSkillTemplate().instructions],
       ['openspec-bulk-archive-change', getBulkArchiveChangeSkillTemplate().instructions],
-      ['openspec-onboard', getOnboardSkillTemplate().instructions],
       ['opsx-archive', getOpsxArchiveCommandTemplate().content],
       ['opsx-bulk-archive', getOpsxBulkArchiveCommandTemplate().content],
-      ['opsx-onboard', getOpsxOnboardCommandTemplate().content],
     ];
 
     for (const [id, text] of archiveInstructions) {
       expect(text, id).toContain('prefixo `YYYY-MM-DD-`');
       expect(text, id).toContain('<target-name>');
 
-      // The onboarding explainer still names the dated directory once, as
-      // `archive/YYYY-MM-DD-<nome>/`. Archive and bulk instructions must not.
       const literalDatedPaths = text.match(/\/YYYY-MM-DD-/g) ?? [];
-      if (id.includes('onboard')) {
-        expect(literalDatedPaths, id).toEqual(['/YYYY-MM-DD-']);
-      } else {
-        expect(literalDatedPaths, id).toEqual([]);
-      }
+      expect(literalDatedPaths, id).toEqual([]);
     }
   });
 
@@ -987,12 +985,10 @@ describe('skill templates split parity', () => {
       }
     }
 
-    expect(total).toBeGreaterThan(0);
-    const onboard = corpus.filter(([id]) => id.includes('onboard'));
-    expect(onboard.length).toBeGreaterThan(0);
-    for (const [id, text] of onboard) {
-      expect(archiveInvocations(text), id).not.toHaveLength(0);
-    }
+    // No template runs `openspec archive`: skills archive through the archive
+    // workflow. Check the sweep on a sample so it can't pass vacuously.
+    expect(total).toBe(0);
+    expect(archiveInvocations('  - $ openspec --no-color archive "x"')).toHaveLength(1);
   });
 
   it('honors Cancel at every archive confirmation (#1381)', () => {

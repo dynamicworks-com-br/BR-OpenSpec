@@ -67,6 +67,7 @@ const COMMAND_TO_SKILL_NAME: Record<string, string> = {
   'code-review': 'openspec-code-review',
   'onboard': 'openspec-onboard',
   'propose': 'openspec-propose',
+  'router': 'openspec',
 };
 
 /**

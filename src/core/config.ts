@@ -3,7 +3,7 @@ import { AI_TOOL_MESSAGES } from '../messages/index.js';
 export const OPENSPEC_DIR_NAME = 'openspec';
 
 // Divergência do fork: o BR-OpenSpec tem o workflow `code-review`, então a
-// lista tem 13 nomes (o upstream tem 12).
+// lista tem 14 nomes (o upstream tem 13, incluindo o roteador `openspec`).
 export const OPENSPEC_SKILL_NAMES = [
   'openspec-explore',
   'openspec-new-change',
@@ -18,6 +18,7 @@ export const OPENSPEC_SKILL_NAMES = [
   'openspec-code-review',
   'openspec-onboard',
   'openspec-propose',
+  'openspec',
 ] as const;
 
 export const OPENSPEC_MARKERS = {

@@ -84,7 +84,7 @@ import {
   type ToolSkillStatus,
 } from './shared/index.js';
 import { getGlobalConfig, type Delivery, type Profile } from './global-config.js';
-import { getProfileWorkflows } from './profiles.js';
+import { getProfileWorkflows, withRouter } from './profiles.js';
 import { formatOptionalWorkflowsNote } from './onboarding-commands.js';
 import { getAvailableTools } from './available-tools.js';
 import {
@@ -958,7 +958,7 @@ export class InitCommand {
 
     // Get skill and command templates filtered by profile workflows
     const deliveryIncludesCommands = delivery !== 'skills';
-    const skillTemplates = getSkillTemplates(workflows);
+    const skillTemplates = getSkillTemplates(withRouter(workflows));
     const commandContents = getCommandContents(workflows);
 
     // Process each tool
@@ -1217,7 +1217,7 @@ export class InitCommand {
           ),
         ].join(', ');
         const skillCount = successfulTools.some((tool) => shouldGenerateSkillsForTool(tool.value, delivery))
-          ? getSkillTemplates(workflows).length
+          ? getSkillTemplates(withRouter(workflows)).length
           : 0;
         const commandCount = successfulTools.some((tool) => shouldGenerateCommandsForTool(tool.value, delivery))
           ? getCommandContents(workflows).length
@@ -1236,7 +1236,7 @@ export class InitCommand {
         const skillTools = successfulTools.filter((tool) =>
           shouldGenerateSkillsForTool(tool.value, delivery)
         );
-        const skillCount = skillTools.length * getSkillTemplates(workflows).length;
+        const skillCount = skillTools.length * getSkillTemplates(withRouter(workflows)).length;
         if (skillCount > 0) {
           const skillDirs = [...new Set(skillTools.map((tool) => tool.skillsPath))];
           console.log(INIT_MESSAGES.skillsInDirs(skillCount, skillDirs.join(', ')));

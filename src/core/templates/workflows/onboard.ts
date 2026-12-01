@@ -473,31 +473,23 @@ A change está implementada! Mais um passo - vamos arquivá-la.
 \`\`\`
 ## Arquivamento
 
-Quando uma change está completa, nós a arquivamos. Isso a move de \`openspec/changes/\` para \`openspec/changes/archive/YYYY-MM-DD-<nome>/\`.
+Quando uma change está completa, nós a arquivamos. O workflow de arquivamento oferece mesclar as atualizações de spec dela nos specs principais e depois move a change para a pasta archive.
 
 As changes arquivadas se tornam o histórico de decisões do seu projeto - você sempre pode encontrá-las depois para entender por que algo foi construído de certa forma.
 \`\`\`
 
-**FAÇA:** Arquive a change (\`--yes\` responde às perguntas de confirmação, que você não consegue responder a partir de uma chamada de ferramenta):
-\`\`\`bash
-openspec archive "<nome>" --yes
-\`\`\`
-
-**MOSTRE:**
-\`\`\`
-Arquivado em: \`openspec/changes/archive/<target-name>/\` (o nome de destino prefixa a data de hoje, a menos que o nome já comece com um prefixo \`YYYY-MM-DD-\` — nesse caso ele é mantido como está, sem segunda data)
-
-A change agora faz parte do histórico do seu projeto. O código está na sua codebase, o registro de decisão está preservado.
-\`\`\`
+**FAÇA:** Arquive a change usando o workflow \`/opsx:archive\`. Resuma o resultado e explique o que ainda falta se a change continuar aberta. Se a skill não estiver disponível, explique como adicioná-la usando \`openspec config profile\` e depois \`openspec update\`. Não arquive de outra forma.
 
 ---
 
 ## Fase 11: Recapitulação e Próximos Passos
 
+Resuma os passos concluídos e explique o que falta, usando o exemplo abaixo como guia.
+
 \`\`\`
 ## Parabéns!
 
-Você acabou de completar um ciclo completo do BR-OpenSpec:
+Você acabou de percorrer o ciclo do BR-OpenSpec:
 
 1. **Explore** - Pensou sobre o problema
 2. **New** - Criou um container de change
