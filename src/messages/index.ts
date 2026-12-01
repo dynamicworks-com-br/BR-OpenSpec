@@ -19,13 +19,19 @@
  *   "### Requirement:", "#### Scenario:".
  * - Cláusulas de cenário (Gherkin): WHEN, THEN, AND, GIVEN, ELSE.
  * - Auxiliares de RENAMED: FROM, TO.
+ * - Protocolo 3.0 (YAML/JSON/CLI): chaves de config (`lifecycle`, `skillsScope`),
+ *   nomes de hooks (`change.create.before`, `change.apply.before`, etc.), modos
+ *   (`suggest`, `auto`) e códigos JSON (`no_openspec_root`, `lifecycleError`).
+ *
+ * Glossário PT-BR do catálogo: "escopo" (global/project), "ação de lifecycle"
+ * (entrada consultiva em `lifecycle:`) e "skill roteadora" (`/openspec`).
  *
  * Regra geral: qualquer palavra em CAIXA ALTA que represente uma regra, uma
- * operação de delta (ADD/REMOVE/RENAME) ou uma cláusula de cenário fica em
- * inglês. Omitir SHALL/MUST em um requisito gera WARNING no `openspec
- * validate` (erro só com `--strict`); traduzir os marcadores estruturais
- * quebra o parsing de specs e changes.
- * Ver também AGENTS.md ("Termos reservados em inglês").
+ * operação de delta (ADD/REMOVE/RENAME) ou uma cláusula de cenário — bem como
+ * identificadores de protocolo/YAML/JSON — fica em inglês. Omitir SHALL/MUST em
+ * um requisito gera WARNING no `openspec validate` (erro só com `--strict`);
+ * traduzir os marcadores estruturais quebra o parsing de specs e changes.
+ * Ver também AGENTS.md ("Reserved English Terms").
  * ─────────────────────────────────────────────────────────────────────────
  */
 

@@ -25,7 +25,7 @@ If you are not sure which side of the line your change falls on, ask in the disc
 
 ## 3. Make your change
 
-You need Node.js 20.19 or newer and pnpm 9.
+You need Node.js 22.20.0 or newer and pnpm 9.
 
 ```bash
 pnpm install
