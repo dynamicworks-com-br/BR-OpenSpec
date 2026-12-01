@@ -6,10 +6,10 @@ The BR-OpenSpec CLI (`openspec`) provides terminal commands for project setup, v
 
 | Category | Commands | Purpose |
 |----------|----------|---------|
-| **Setup** | `init`, `update` | Initialize and update BR-OpenSpec in your project |
-| **Browsing** | `list`, `view`, `show` | Explore changes and specs |
-| **Validation** | `validate` | Check changes and specs for issues |
-| **Lifecycle** | `archive` | Finalize completed changes |
+| **Setup** | `init`, `update`, `install`, `tools` | Initialize, update skills, manage tools, or install the standalone binary |
+| **Browsing** | `list`, `view`, `show`, `version` | Explore changes, specs, and CLI version/install info |
+| **Validation** | `validate` | Check changes, specs, and lifecycle config for issues |
+| **Lifecycle** | `archive`, `lifecycle actions` | Finalize completed changes and inspect lifecycle checkpoints |
 | **Workflow** | `status`, `instructions`, `templates`, `schemas` | Artifact-driven workflow support |
 | **Schemas** | `schema init`, `schema fork`, `schema validate`, `schema which` | Create and manage custom workflows |
 | **Config** | `config` | View and modify settings |
@@ -43,7 +43,10 @@ These commands support `--json` output for programmatic use by AI agents and scr
 | `openspec show <item>` | Read content | `--json` for parsing |
 | `openspec validate` | Check for issues | `--all --json` for bulk validation |
 | `openspec status` | See artifact progress | `--json` for structured status; `--all --json` for every active change in one report |
-| `openspec instructions` | Get next steps | `--json` for agent instructions |
+| `openspec instructions` | Get next steps | `--json` for agent instructions (`create`, artifact IDs, `apply`, `archive`) |
+| `openspec lifecycle actions` | Inspect configured hooks | `--at <hook> --json` for read-only lifecycle actions |
+| `openspec update --dry-run` | Preview update changes | `--dry-run --json` for planned file changes |
+| `openspec version` | Check version/install info | `--json` (and `--check --json`) for structured version report |
 | `openspec templates` | Find template paths | `--json` for path resolution |
 | `openspec schemas` | List available schemas | `--json` for schema discovery |
 
@@ -79,7 +82,7 @@ These options work with all commands:
 
 Initialize BR-OpenSpec in your project. Creates the folder structure and configures AI tool integrations.
 
-Default behavior uses global config defaults: profile `core`, delivery `both`, workflows `propose, explore, apply, update, sync, archive`.
+Default behavior installs **skills only** using global config defaults: profile `core` (`propose, explore, apply, update, sync, archive`, plus the `/openspec` router skill) and global scope when all selected tools have a global skills directory. See [Upgrade to 3.0](upgrade-to-3.md).
 
 ```
 openspec init [path] [options]
@@ -100,6 +103,7 @@ field so BR-OpenSpec never overwrites project-specific guidance.
 | Option | Description |
 |--------|-------------|
 | `--tools <list>` | Configure AI tools non-interactively. Use `all`, `none`, or comma-separated list |
+| `--scope <scope>` | Where skills live: `global` (this machine, shared across projects; default when all chosen tools support it) or `project` (committed in `.agents/skills/`) |
 | `--language <language>` | Write artifacts in this language when creating a new config |
 | `--force` | Auto-cleanup legacy files without prompting |
 | `--profile <profile>` | Override global profile for this init run (`core` or `custom`) |
@@ -109,11 +113,11 @@ field so BR-OpenSpec never overwrites project-specific guidance.
 
 `--profile custom` uses whatever workflows are currently selected in global config (`openspec config profile`).
 
+For new setups, `--scope` takes precedence over `OPENSPEC_SKILLS_SCOPE`, then the global `skillsScope` setting. `--scope global` on an existing project installs global skills and removes the project's managed skill copies.
+
 The welcome animation is also skipped when the `OPENSPEC_NO_ANIMATION` environment variable is set (any value, including empty), when `NO_COLOR` is set to a non-empty value, or when the OS reduced-motion preference is enabled (macOS Reduce Motion, GNOME animations disabled).
 
-**Supported tool IDs (`--tools`)** — `windsurf` is also accepted, as an alias for `devin`: `amazon-q`, `amp`, `antigravity`, `atomcode`, `auggie`, `bob`, `claude`, `cline`, `command-code`, `codex`, `dsh`, `devin`, `forgecode`, `codebuddy`, `codestudio`, `continue`, `costrict`, `crush`, `cursor`, `easycode`, `factory`, `gemini`, `github-copilot`, `gigacode`, `grok`, `gsd`, `hermes`, `iflow`, `junie`, `kilocode`, `kimi`, `kiro`, `lingma`, `minimax-code`, `vibe`, `opencode`, `pi`, `codeassistant`, `qoder`, `qwen`, `rovodev`, `roocode`, `trae`, `veai`, `warp`, `zed`, `agents`
-
-> This list mirrors `AI_TOOLS` in `src/core/config.ts`. See [Supported Tools](supported-tools.md) for each tool's skill and command paths.
+> Run `openspec init --help` for the full list of supported tool IDs (including agents discovered via the `skills` package). See [Supported Tools](supported-tools.md) for where skills are installed.
 
 **Examples:**
 
@@ -140,7 +144,7 @@ openspec init --profile core
 openspec init --force
 ```
 
-**What it creates:**
+**What it creates (with `--scope project`):**
 
 ```
 openspec/
@@ -148,18 +152,17 @@ openspec/
 ├── changes/            # Proposed changes
 └── config.yaml         # Project configuration
 
-.claude/skills/         # Claude Code skills (if claude selected)
-.cursor/skills/         # Cursor skills (if cursor selected)
-.cursor/commands/       # Cursor OPSX commands (if delivery includes commands)
-.agents/skills/         # Shared skills for AGENTS.md-compatible tools (if agents selected)
-... (other tool configs)
+.agents/skills/         # Shared skills (+ .openspec-target)
+.claude/skills/         # Links to .agents/skills/openspec-* (if claude selected)
 ```
+
+With the default global scope, skills live in `~/.agents/skills/` (plus linked global folders like `~/.claude/skills/`) and only `openspec/` is created in the project.
 
 ---
 
 ### `openspec update`
 
-Update BR-OpenSpec instruction files after upgrading the CLI. Re-generates AI tool configuration files using your current global profile, selected workflows, and delivery mode.
+Update BR-OpenSpec skills after upgrading the CLI. Refreshes installed skills for your current global profile and selected workflows, removes untouched legacy command files from 2.x, and preserves any command files you edited.
 
 ```
 openspec update [path] [options]
@@ -176,14 +179,59 @@ openspec update [path] [options]
 | Option | Description |
 |--------|-------------|
 | `--force` | Force update even when files are up to date |
+| `--dry-run` | Report what the update would change without writing anything |
+| `--json` | With `--dry-run`, print the planned changes as JSON |
 
 **Example:**
 
 ```bash
-# Update instruction files after npm upgrade
-npm install -g @dynamicworks/br-openspec@latest
+# Refresh skills after upgrading the CLI
 openspec update
+
+# Preview what update would change without writing anything
+openspec update --dry-run --json
 ```
+
+**Previewing an update (`--dry-run`):**
+
+`--dry-run` reports every file `update` would add, change, or delete without writing to disk. With `--dry-run --json`, stdout contains one JSON document with `changes`, `notes`, and `failures` (and on failure, a `status` array with exit code 1).
+
+**Switching a project to global skills:**
+
+When run interactively in a project that currently stores skills locally (without `skillsScope: project`), `openspec update` asks whether to keep skills in the project (writing `skillsScope: project` to `openspec/config.yaml`) or switch to global skills. Non-interactive runs keep the current scope.
+
+**Standalone and Nix update hints:**
+
+For standalone binary installs, `openspec update` checks GitHub Releases (only releases with `SHA256SUMS` attached) and suggests `openspec install`. For Nix store installs, it advises updating through Nix instead of npm.
+
+---
+
+### `openspec install`
+
+Install the standalone `openspec` binary (runs without Node.js). Run it from a package-manager install to switch, or from an existing standalone binary to upgrade in place.
+
+```bash
+openspec install          # newest complete release
+openspec install 3.0.0    # a specific release
+```
+
+- **From a package manager**: downloads and verifies the archive against `SHA256SUMS`, installs to `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\br-openspec`), and prints the command to uninstall your old package-manager copy without removing it automatically.
+- **From a standalone binary**: replaces the running executable in place, keeping its folder and filename.
+
+---
+
+### `openspec version`
+
+Report the installed BR-OpenSpec version and install context (`global`, `project`, `temporary`, `source`, or `standalone`), without contacting the network unless `--check` is passed.
+
+```bash
+openspec version                 # local version and install details
+openspec version --json          # structured report (schemaVersion: 1)
+openspec version --check         # also check for a newer release
+openspec version --check --json  # structured report with update info
+```
+
+Because `--check` is an explicit request, it runs even when telemetry is disabled (`OPENSPEC_TELEMETRY=0`, `DO_NOT_TRACK=1`, `telemetry.enabled: false`) or in CI; only `OPENSPEC_NO_UPDATE_CHECK` (or an unsafe non-HTTPS registry override for npm installs) disables it. For standalone binaries, `--check` queries GitHub Releases and only offers releases whose `SHA256SUMS` is already attached.
 
 Upgrade the package first. Instruction files are generated by the installed CLI, so running `openspec update` against a stale install reports everything up to date without adding the workflows newer releases ship.
 
@@ -363,7 +411,7 @@ A change with zero spec deltas fails validation unless its `.openspec.yaml` decl
 
 | Option | Description |
 |--------|-------------|
-| `--all` | Validate all changes and specs |
+| `--all` | Validate all changes, specs, and project `lifecycle:` config (`type: "config"`, `id: "lifecycle"`) |
 | `--changes` | Validate all changes |
 | `--specs` | Validate all specs |
 | `--archived` | Validate that archived changes have all tasks completed (for pre-commit linting) |
@@ -521,6 +569,25 @@ tells you to add it.
 answer step 2, so archive stops before touching anything, exits 1, and names the
 command to rerun — `openspec archive <name> --yes`, carrying whatever other flags
 you passed. Pass `--yes` (and the change name) up front to skip the round trip.
+
+---
+
+### `openspec lifecycle actions`
+
+Inspect lifecycle actions declared under `lifecycle:` in `openspec/config.yaml`. Read-only — never executes commands or modifies files.
+
+```bash
+openspec lifecycle actions
+openspec lifecycle actions --at change.apply.completed
+openspec lifecycle actions --json
+```
+
+**Options:**
+
+| Option | Description |
+|--------|-------------|
+| `--at <hook>` | Filter to one lifecycle hook (`change.create.before`, `change.create.completed`, `change.apply.before`, `change.apply.completed`, `change.archive.before`, `change.archive.completed`) |
+| `--json` | Output structured JSON (`root`, `hooks`, `status`) |
 
 ---
 
@@ -688,7 +755,7 @@ openspec instructions [artifact] [options]
 
 | Argument | Required | Description |
 |----------|----------|-------------|
-| `artifact` | No | Artifact ID, or workflow input surface: `apply` or `archive` |
+| `artifact` | No | Artifact ID, or workflow input surface: `create`, `apply`, or `archive` |
 
 **Options:**
 
@@ -698,9 +765,7 @@ openspec instructions [artifact] [options]
 | `--schema <name>` | Schema override |
 | `--json` | Output as JSON |
 
-**Special cases:** Use `apply` to get task implementation instructions. Use
-`archive` to fetch current, read-only archive inputs (`context` and
-`operationGuidance`) for a valid change; it does not archive or mutate anything.
+**Special cases:** Use `create` to fetch pre-creation lifecycle inputs (`root`, `lifecycle`, `lifecycleError`) before calling `openspec new change` (exits 1 with `root: null` and `code: "no_openspec_root"` when no `openspec/` directory exists). Use `apply` to get task implementation instructions and Apply lifecycle actions. Use `archive` to fetch read-only archive inputs (`context`, `operationGuidance`, and Archive lifecycle actions) for a valid change; it does not archive or mutate anything.
 
 **Examples:**
 
@@ -1053,30 +1118,18 @@ and a truthy `CI` value (e.g. `true`/`1`/`yes`) always disable telemetry regardl
 The one-time notice about telemetry is printed on stderr, never stdout, and a `--json` run defers it
 to the next readable run, so a piped payload is never contaminated.
 
-`openspec config profile` starts with a current-state summary, then lets you choose:
-- Change delivery + workflows
-- Change delivery only
-- Change workflows only
-- Keep current settings (exit)
+**Retired `delivery` setting:** BR-OpenSpec 3.0 installs skills only ([Upgrade to 3.0](upgrade-to-3.md)). Setting `delivery` via `openspec config set delivery ...` is still accepted for backwards compatibility, but has no effect and prints:
 
-If you keep current settings, no changes are written and no update prompt is shown.
-If there are no config changes but the current project files are out of sync with your global profile/delivery, BR-OpenSpec will show a warning and suggest running `openspec update`.
-Pressing `Ctrl+C` also cancels the flow cleanly (no stack trace) and exits with code `130`.
-In the workflow checklist, `[x]` means the workflow is selected in global config. To apply those selections to project files, run `openspec update` (or choose `Apply changes to this project now?` when prompted inside a project).
-
-**Interactive examples:**
-
-```bash
-# Delivery-only update
-openspec config profile
-# choose: Change delivery only
-# choose delivery: Skills only
-
-# Workflows-only update
-openspec config profile
-# choose: Change workflows only
-# toggle workflows in the checklist, then confirm
+```text
+Nota: delivery não altera mais nada; o BR-OpenSpec 3.0 instala apenas skills.
 ```
+
+**Skills scope (`skillsScope`):** Set `openspec config set skillsScope global` or `openspec config set skillsScope project` to choose the default scope for new `openspec init` runs on this machine.
+
+`openspec config profile` starts with a current-state summary and lets you toggle which workflows are installed (always paired with the `/openspec` router skill).
+If you keep current settings, no changes are written and no update prompt is shown.
+Pressing `Ctrl+C` cancels cleanly and exits with code `130`.
+In the workflow checklist, `[x]` means the workflow is selected in global config. To apply those selections, run `openspec update` (or confirm when prompted inside a project).
 
 ---
 
@@ -1195,8 +1248,12 @@ suppress that tip entirely.
 | `NO_COLOR` | Disable color output when set |
 | `OPENSPEC_NO_ANIMATION` | Disable the `openspec init` welcome animation when set |
 | `OPENSPEC_NO_COMPLETIONS` | Set to `1` to suppress the one-time tip about shell completions |
-| `OPENSPEC_NO_UPDATE_CHECK` | Disable the `openspec update` check for a newer published CLI when set (any value, including empty). Also skipped when `CI` is set (unless `false`/`0`/`no`/`off`) or `NODE_ENV=test` |
-| `npm_config_registry` | Registry the `openspec update` version check asks. Must be an `http(s)` URL or it falls back to `https://registry.npmjs.org`. No `.npmrc` file is read |
+| `OPENSPEC_NO_UPDATE_CHECK` | Disable the `openspec update` and `openspec version --check` check for a newer published CLI when set (any value, including empty). Passive checks are also skipped in CI or `NODE_ENV=test` |
+| `OPENSPEC_SKILLS_SCOPE` | Default scope for `openspec init`: `global` or `project` (overridden by `--scope`) |
+| `OPENSPEC_INSTALL_DIR` | Target directory for `openspec install` and `install.sh`/`install.ps1` |
+| `OPENSPEC_INSTALL_NAME` | Target filename for `openspec install` and `install.sh`/`install.ps1` |
+| `OPENSPEC_VERSION` | Release version to install via `install.sh`/`install.ps1` (e.g. `3.0.0`) |
+| `npm_config_registry` | Registry the npm version check asks. Must be an `https://` URL (cleartext URLs disable the check). No `.npmrc` file is read |
 
 ---
 

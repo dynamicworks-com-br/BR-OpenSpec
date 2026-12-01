@@ -1,6 +1,6 @@
 # Community Showcase
 
-A community-owned list of projects and resources built with and for BR-OpenSpec. Tools, integrations, workflows, and learning resources are welcome. Community members grow and maintain this showcase through pull requests.
+A community-owned list of projects and resources built with and for BR-OpenSpec (and compatible with upstream [OpenSpec Community](https://openspec.dev/docs/community)). Tools, integrations, workflows, and learning resources are welcome. Community members grow and maintain this showcase through pull requests.
 
 Listed projects are maintained independently. Inclusion does not imply official support or endorsement by BR-OpenSpec. See each project's documentation and issue tracker for setup and support.
 

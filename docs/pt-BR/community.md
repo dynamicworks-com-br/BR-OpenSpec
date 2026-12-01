@@ -1,6 +1,6 @@
 # Vitrine da Comunidade
 
-Uma lista mantida pela comunidade de projetos e recursos feitos com e para o BR-OpenSpec. Ferramentas, integrações, fluxos de trabalho e materiais de aprendizado são bem-vindos. Quem participa cresce e mantém esta vitrine por pull requests.
+Uma lista mantida pela comunidade de projetos e recursos feitos com e para o BR-OpenSpec (e compatíveis com a [página de Comunidade do OpenSpec](https://openspec.dev/docs/community)). Ferramentas, integrações, fluxos de trabalho e materiais de aprendizado são bem-vindos. Quem participa cresce e mantém esta vitrine por pull requests.
 
 Os projetos listados são mantidos de forma independente. A inclusão não implica suporte oficial nem endosso do BR-OpenSpec. Consulte a documentação e o rastreador de issues de cada projeto para instalação e suporte.
 

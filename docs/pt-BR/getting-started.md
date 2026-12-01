@@ -14,7 +14,7 @@ Este guia explica como o BR-OpenSpec funciona após você tê-lo instalado e ini
 O loop inteiro, com cada passo marcado pelo lugar onde acontece:
 
 ```text
-TERMINAL     $ npm install -g @dynamicworks/br-openspec@latest
+TERMINAL     $ curl -fsSL https://raw.githubusercontent.com/dynamicworks-com-br/BR-OpenSpec/main/scripts/binary/install.sh | sh
 TERMINAL     $ cd seu-projeto && openspec init
 CHAT DA IA   /opsx:explore                    (opcional: pense primeiro)
 CHAT DA IA   /opsx:propose add-dark-mode      (IA elabora o plano; você revisa)
@@ -22,7 +22,7 @@ CHAT DA IA   /opsx:apply                      (IA constrói)
 CHAT DA IA   /opsx:archive                    (specs atualizadas, mudança arquivada)
 ```
 
-Dois passos no terminal para configurar, depois você vive no chat. O resto deste guia desempacota o que cada passo faz e o que você verá.
+Dois passos no terminal para configurar, depois você vive no chat. (Windows, npm e outras formas de instalar estão em [Instalação](installation.md).) O resto deste guia desempacota o que cada passo faz e o que você verá.
 
 **Não quer fazer a parte do terminal você mesmo?** Cole o [prompt de setup](installation.md#instale-com-seu-assistente-de-ia) no seu assistente e ele cuida das duas linhas, depois reporta o que criou.
 

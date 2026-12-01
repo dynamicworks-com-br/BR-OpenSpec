@@ -136,11 +136,11 @@ Ele coleta estatísticas de uso anônimas: apenas nomes de comandos e versão. S
 
 ### Como faço upgrade?
 
-Dois passos. Atualize o pacote (`npm install -g @dynamicworks/br-openspec@latest`), depois rode `openspec update` dentro de cada projeto para atualizar as skills e comandos gerados.
+Dois passos. Atualize a CLI (`openspec install` para o binário standalone, ou `npm install -g @dynamicworks/br-openspec@latest` para npm), depois rode `openspec update` uma vez para skills globais (ou dentro de cada projeto que mantém skills locais). Vindo da 2.x? Veja [Upgrade para o 3.0](upgrade-to-3.md).
 
 ### Como desinstalo o BR-OpenSpec?
 
-Não há comando de desinstalação, porque ele é apenas um pacote global mais alguns arquivos no seu projeto. Remova o pacote (`npm uninstall -g @dynamicworks/br-openspec`) e, opcionalmente, delete o diretório `openspec/` e os arquivos de ferramentas gerados. O passo a passo, incluindo o que é seguro manter, está em [Instalação: Desinstalando](installation.md#desinstalando).
+Não há comando de desinstalação, porque ele é apenas um programa mais alguns arquivos em disco. Remova o binário standalone (`~/.local/bin/openspec` ou `%LOCALAPPDATA%\Programs\br-openspec`) ou desinstale o pacote npm (`npm uninstall -g @dynamicworks/br-openspec`) e, opcionalmente, exclua o diretório `openspec/` e as skills geradas. O passo a passo, incluindo o que é seguro manter, está em [Instalação: Desinstalando](installation.md#desinstalando).
 
 ## Obtendo ajuda
 
@@ -151,4 +151,4 @@ Não há comando de desinstalação, porque ele é apenas um pacote global mais 
 
 ### Estes docs estão errados ou confusos. O que eu faço?
 
-Conte para nós, ou corrija. PRs de documentação são bem-vindos e valorizados. Abra uma issue ou envie um pull request.
+Conte para nós, ou corrija. Abra uma [issue no GitHub](https://github.com/dynamicworks-com-br/BR-OpenSpec/issues/new/choose) ou envie um pull request — melhorias de documentação estão entre as contribuições mais valiosas que recebemos.

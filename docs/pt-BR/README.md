@@ -45,7 +45,8 @@ A segunda importa mais do que parece. O BR-OpenSpec tem duas metades: uma ferram
 | [Explore Primeiro](explore.md) | Use `/opsx:explore` para pensar uma ideia antes de se comprometer |
 | [Como os Comandos Funcionam](how-commands-work.md) | Onde os slash commands rodam, o que significa "modo interativo", terminal vs chat |
 | [Conceitos Essenciais em Resumo](overview.md) | Todo o modelo mental em uma página: specs, mudanças, deltas, arquivamento |
-| [Instalação](installation.md) | npm, pnpm, yarn, bun, Nix, um prompt que entrega o setup ao seu assistente de IA, e como verificar que funcionou |
+| [Instalação](installation.md) | Binário standalone, npm, pnpm, yarn, bun, Nix, prompt de instalação assistida por IA e verificação |
+| [Upgrade para o 3.0](upgrade-to-3.md) | Migrando dos comandos da 2.x para as skills compartilhadas/globais do 3.0 |
 
 ### Use no dia a dia
 
@@ -89,7 +90,7 @@ A segunda importa mais do que parece. O BR-OpenSpec tem duas metades: uma ferram
 ## A versão de trinta segundos
 
 ```text
-1. Instale        npm install -g @dynamicworks/br-openspec@latest
+1. Instale        curl -fsSL https://raw.githubusercontent.com/dynamicworks-com-br/BR-OpenSpec/main/scripts/binary/install.sh | sh
 2. Inicialize     cd seu-projeto && openspec init
 3. Explore        (no chat da IA)  /opsx:explore           ← opcional, mas um ótimo hábito
 4. Proponha       (no chat da IA)  /opsx:propose add-dark-mode
@@ -97,7 +98,7 @@ A segunda importa mais do que parece. O BR-OpenSpec tem duas metades: uma ferram
 6. Arquive        (no chat da IA)  /opsx:archive
 ```
 
-Os passos 1 e 2 acontecem no seu terminal. O resto acontece no chat do seu assistente de IA. Essa divisão é a única coisa que vale memorizar, e [Como os Comandos Funcionam](how-commands-work.md) explica exatamente por quê. O passo 3 é opcional, mas começar com `/opsx:explore` quando você está em dúvida é o hábito mais valioso a formar.
+Os passos 1 e 2 acontecem no seu terminal (para Windows ou npm, veja [Instalação](installation.md)). O resto acontece no chat do seu assistente de IA. Essa divisão é a única coisa que vale memorizar, e [Como os Comandos Funcionam](how-commands-work.md) explica exatamente por quê. O passo 3 é opcional, mas começar com `/opsx:explore` quando você está em dúvida é o hábito mais valioso a formar.
 
 ## Onde mais obter ajuda
 

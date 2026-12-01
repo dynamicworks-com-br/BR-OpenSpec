@@ -136,11 +136,11 @@ It collects anonymous usage stats: command names and version only. No arguments,
 
 ### How do I upgrade?
 
-Two steps. Upgrade the package (`npm install -g @dynamicworks/br-openspec@latest`), then run `openspec update` inside each project to refresh the generated skills and commands.
+Two steps. Upgrade the CLI (`openspec install` for the standalone binary, or `npm install -g @dynamicworks/br-openspec@latest` for npm), then run `openspec update` once for global skills (or inside each project that keeps project skills). Coming from 2.x? See [Upgrade to 3.0](upgrade-to-3.md).
 
 ### How do I uninstall BR-OpenSpec?
 
-There's no uninstall command, because it's just a global package plus files in your project. Remove the package (`npm uninstall -g @dynamicworks/br-openspec`), and optionally delete the `openspec/` directory and the generated tool files. Step-by-step, including what's safe to keep, is in [Installation: Uninstalling](installation.md#uninstalling).
+There's no uninstall command, because it's just one program plus files on disk. Delete the standalone binary (`~/.local/bin/openspec` or `%LOCALAPPDATA%\Programs\br-openspec`) or uninstall the npm package (`npm uninstall -g @dynamicworks/br-openspec`), and optionally delete the `openspec/` directory and generated skills. Step-by-step, including what's safe to keep, is in [Installation: Uninstalling](installation.md#uninstalling).
 
 ## Getting help
 
@@ -151,4 +151,4 @@ There's no uninstall command, because it's just a global package plus files in y
 
 ### These docs are wrong or confusing. What do I do?
 
-Tell us, or fix it. Documentation PRs are welcome and valued. Open an issue or send a pull request.
+Tell us, or fix it. Open a [GitHub issue](https://github.com/dynamicworks-com-br/BR-OpenSpec/issues/new/choose) or send a pull request — doc fixes are some of the most useful contributions we get.

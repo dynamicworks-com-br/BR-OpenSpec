@@ -45,7 +45,8 @@ That second one matters more than it looks. BR-OpenSpec has two halves: a comman
 | [Explore First](explore.md) | Use `/opsx:explore` to think through an idea before you commit |
 | [How Commands Work](how-commands-work.md) | Where slash commands run, what "interactive mode" means, terminal vs chat |
 | [Core Concepts at a Glance](overview.md) | The whole mental model on one page: specs, changes, deltas, archive |
-| [Installation](installation.md) | npm, pnpm, yarn, bun, Nix, a prompt that hands setup to your AI assistant, and how to verify it worked |
+| [Installation](installation.md) | Standalone binary, npm, pnpm, yarn, bun, Nix, AI-assisted setup prompt, and how to verify it worked |
+| [Upgrade to 3.0](upgrade-to-3.md) | Moving from 2.x commands to 3.0 shared/global skills |
 
 ### Use it day to day
 
@@ -89,7 +90,7 @@ That second one matters more than it looks. BR-OpenSpec has two halves: a comman
 ## The thirty-second version
 
 ```text
-1. Install        npm install -g @dynamicworks/br-openspec@latest
+1. Install        curl -fsSL https://raw.githubusercontent.com/dynamicworks-com-br/BR-OpenSpec/main/scripts/binary/install.sh | sh
 2. Initialize     cd your-project && openspec init
 3. Explore        (in your AI chat)  /opsx:explore           ← optional, but a great habit
 4. Propose        (in your AI chat)  /opsx:propose add-dark-mode
@@ -97,7 +98,7 @@ That second one matters more than it looks. BR-OpenSpec has two halves: a comman
 6. Archive        (in your AI chat)  /opsx:archive
 ```
 
-Steps 1 and 2 happen in your terminal. The rest happen in your AI assistant's chat. That split is the one thing worth memorizing, and [How Commands Work](how-commands-work.md) explains exactly why. Step 3 is optional, but starting with `/opsx:explore` when you're unsure is the habit most worth forming.
+Steps 1 and 2 happen in your terminal (for Windows or npm, see [Installation](installation.md)). The rest happen in your AI assistant's chat. That split is the one thing worth memorizing, and [How Commands Work](how-commands-work.md) explains exactly why. Step 3 is optional, but starting with `/opsx:explore` when you're unsure is the habit most worth forming.
 
 ## Where else to get help
 

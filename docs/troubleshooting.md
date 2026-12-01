@@ -17,15 +17,17 @@ If it installed but still isn't found, your global npm prefix probably isn't on 
 
 If you used the [AI-assisted install](installation.md#install-with-your-ai-assistant), this is the expected hand-off point: that prompt tells your assistant to show you the `PATH` change rather than edit your shell startup files itself.
 
-### "Requires Node.js 20.19.0 or higher"
+### "Requires Node.js 22.20.0 or higher"
 
-BR-OpenSpec runs on Node 20.19.0+. Check your version and upgrade if needed:
+When installed via npm or another Node package manager, BR-OpenSpec requires Node.js 22.20.0+ (Node 20 reached end-of-life in April 2026 and is no longer supported). Check your version and upgrade if needed:
 
 ```bash
 node --version
 ```
 
-If you use bun to install BR-OpenSpec, note that BR-OpenSpec still *runs* on Node, so you need Node 20.19.0+ available on your `PATH` regardless. See [Installation](installation.md).
+If you use bun to install BR-OpenSpec, note that the npm package still *runs* on Node, so you need Node 22.20.0+ available on your `PATH` regardless.
+
+If you can't upgrade Node, install the [standalone binary](installation.md), which runs without Node.js.
 
 ### `openspec init` didn't configure my AI tool
 

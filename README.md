@@ -106,13 +106,19 @@ BR-OpenSpec is built with BR-OpenSpec — browse this repo's live [specs](opensp
 
 ## Quick Start
 
-**Requires Node.js 20.19.0 or higher.**
-
-Install BR-OpenSpec globally:
+Install BR-OpenSpec (no Node.js required). On macOS or Linux, in your terminal:
 
 ```bash
-npm install -g @dynamicworks/br-openspec@latest
+curl -fsSL https://raw.githubusercontent.com/dynamicworks-com-br/BR-OpenSpec/main/scripts/binary/install.sh | sh
 ```
+
+On Windows, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/dynamicworks-com-br/BR-OpenSpec/main/scripts/binary/install.ps1 | iex
+```
+
+Prefer a package manager? `npm install -g @dynamicworks/br-openspec@latest` (requires Node.js 22.20.0 or higher).
 
 Then navigate to your project directory and initialize:
 
@@ -128,14 +134,14 @@ Now talk to your AI:
 - **Not sure what to build yet?** Start with `/opsx:explore`, a no-stakes thinking partner that reads your code, weighs options, and shapes a plan before any code gets written. ([Explore guide](docs/explore.md))
 - **Already know what you want?** Go straight to `/opsx:propose <what-you-want-to-build>`.
 
-Both are in the default profile. If you want the expanded workflow (`/opsx:new`, `/opsx:continue`, `/opsx:ff`, `/opsx:verify`, `/opsx:code-review`, `/opsx:bulk-archive`, `/opsx:onboard`), select it with `openspec config profile` and apply with `openspec update`.
+Both are in the default profile (alongside the `/openspec` router). If you want the expanded workflow (`/opsx:new`, `/opsx:continue`, `/opsx:ff`, `/opsx:verify`, `/opsx:code-review`, `/opsx:bulk-archive`, `/opsx:onboard`), select it with `openspec config profile` and apply with `openspec update`.
 
-`/opsx:propose` is the canonical name; your tool may spell it `/opsx-propose` (Cursor, GitHub Copilot, Codex prompts), `@opsx-propose` (Amazon Q) or `$openspec-propose` (Codex skills). `openspec init` prints the right form for the tools you picked — see [How To Invoke](docs/supported-tools.md#how-to-invoke).
+Coming from 2.x and its `/opsx:*` command files? See [Upgrade to 3.0](docs/upgrade-to-3.md).
 
 > [!NOTE]
-> Not sure if your tool is supported? [View the full list](docs/supported-tools.md) – we support 30+ tools and growing.
+> Not sure if your tool is supported? [View the full list](docs/supported-tools.md) – we support 40+ tools and growing.
 >
-> Also works with pnpm, yarn, bun, and Nix. [See installation options](docs/installation.md).
+> Also works with npm, pnpm, yarn, bun, Deno, and Nix. [See installation options](docs/installation.md).
 
 ## Docs
 
@@ -156,6 +162,7 @@ Both are in the default profile. If you want the expanded workflow (`/opsx:new`,
 → **[Multi-Language](docs/multi-language.md)**: multi-language support<br>
 → **[Customization](docs/customization.md)**: make it yours<br>
 → **[Community Showcase](docs/community.md)**: projects and resources built with and for BR-OpenSpec<br>
+→ **[Upgrade to 3.0](docs/upgrade-to-3.md)**: moving from 2.x commands to 3.0 shared/global skills<br>
 → **[FAQ](docs/faq.md)** · **[Troubleshooting](docs/troubleshooting.md)** · **[Glossary](docs/glossary.md)**: quick help
 
 ## Community schemas
@@ -184,7 +191,9 @@ AI coding assistants are powerful but unpredictable when requirements live only 
 
 ## Updating BR-OpenSpec
 
-**Upgrade the package**
+**Upgrade the CLI**
+
+With the standalone install, run `openspec install`. If you installed with npm:
 
 ```bash
 npm install -g @dynamicworks/br-openspec@latest
@@ -192,7 +201,7 @@ npm install -g @dynamicworks/br-openspec@latest
 
 **Refresh agent instructions**
 
-Run this inside each project to regenerate AI guidance and ensure the latest slash commands are active:
+Run this once to refresh global skills installed on your machine. If your team keeps skills in Git (`--scope project`), run it in each project that commits them:
 
 ```bash
 openspec update

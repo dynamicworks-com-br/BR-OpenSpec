@@ -17,15 +17,17 @@ Se instalou mas ainda não é encontrado, seu prefixo global do npm provavelment
 
 Se você usou a [instalação assistida por IA](installation.md#instale-com-seu-assistente-de-ia), este é o ponto de passagem esperado: aquele prompt manda seu assistente mostrar a mudança de `PATH` em vez de editar seus arquivos de inicialização do shell por conta própria.
 
-### "Requires Node.js 20.19.0 or higher"
+### "Requires Node.js 22.20.0 or higher"
 
-O BR-OpenSpec roda em Node 20.19.0+. Verifique sua versão e atualize se necessário:
+Quando instalado via npm ou outro gerenciador de pacotes Node, o BR-OpenSpec exige Node.js 22.20.0+ (o Node 20 chegou ao fim de vida em abril de 2026 e não é mais suportado). Verifique sua versão e atualize se necessário:
 
 ```bash
 node --version
 ```
 
-Se você usa o bun para instalar o BR-OpenSpec, note que o BR-OpenSpec ainda *roda* sobre o Node, então você precisa do Node 20.19.0+ disponível no seu `PATH` de qualquer forma. Veja [Instalação](installation.md).
+Se você usa o bun para instalar o BR-OpenSpec, note que o pacote npm ainda *roda* sobre o Node, então você precisa do Node 22.20.0+ disponível no seu `PATH` de qualquer forma.
+
+Se você não puder atualizar o Node, instale o [binário standalone](installation.md), que roda sem precisar de Node.js.
 
 ### `openspec init` não configurou minha ferramenta de IA
 

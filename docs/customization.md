@@ -18,7 +18,8 @@ The `openspec/config.yaml` file is the easiest way to customize BR-OpenSpec for 
 - **Inject project context** - AI sees your tech stack, conventions, etc.
 - **Add per-artifact rules** - Custom rules for specific artifacts
 - **Add per-operation guidance** - Advisory preferences for apply and archive work
-- **Remember integration choices** - e.g. the [GitHub Copilot cloud coding agent](supported-tools.md#github-copilot-cloud-coding-agent) opt-in
+- **Configure lifecycle actions** - Declarative checkpoints before or after Create, Apply, and Archive
+- **Remember integration and scope choices** - e.g. `skillsScope: project` or the [GitHub Copilot cloud coding agent](supported-tools.md#github-copilot-cloud-coding-agent) opt-in
 
 ### Quick Setup
 
@@ -149,6 +150,44 @@ write or change move (for bulk archive, before any batch write or move).
 This configuration does not change archive execution phases, user prompts,
 filesystem operations, semantic merge ownership, the direct `openspec archive`
 command, or the structure and output of artifact `rules`.
+
+### Lifecycle Actions (`lifecycle`)
+
+Declare reusable actions under `lifecycle.actions` and bind them to hooks under `lifecycle.triggers` so agents run or suggest project checks at Create, Apply, and Archive checkpoints:
+
+```yaml
+# openspec/config.yaml
+lifecycle:
+  actions:
+    branch-check:
+      title: Confirm feature branch
+      instructions: Verify you are not working directly on main before creating a change.
+    run-tests:
+      title: Run test suite
+      instructions: Run `pnpm test` and confirm all checks pass.
+  triggers:
+    - on: change.create.before
+      action: branch-check
+      mode: suggest
+    - on: change.apply.completed
+      action: run-tests
+      mode: auto
+```
+
+Supported hooks:
+- `change.create.before`, `change.create.completed` (Create — delivered via `openspec instructions create --json`)
+- `change.apply.before`, `change.apply.completed` (Apply — delivered via `openspec instructions apply --json`)
+- `change.archive.before`, `change.archive.completed` (Archive — delivered via `openspec instructions archive --json`)
+
+Modes:
+- `suggest` (default): agent asks the user before carrying out the action
+- `auto`: agent executes the action automatically at the checkpoint
+
+Inspect configured actions without running anything via `openspec lifecycle actions [--at <hook>] [--json]`, and validate the `lifecycle:` block in CI with `openspec validate --all`.
+
+### Project Skills Scope (`skillsScope`)
+
+`skillsScope: project` records that this repository intentionally keeps BR-OpenSpec's skills in `.agents/skills/` rather than using global skills. `openspec update` writes it automatically when you select **Keep in this project** (`Manter neste projeto`). To switch to global skills later, run `openspec init --scope global`. See [Upgrade to 3.0](upgrade-to-3.md).
 
 ### Schema Resolution Order
 

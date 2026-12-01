@@ -18,7 +18,8 @@ O arquivo `openspec/config.yaml` é a maneira mais fácil de personalizar o BR-O
 - **Injetar contexto do projeto** - A IA vê sua stack tecnológica, convenções, etc.
 - **Adicionar regras por artefato** - Regras personalizadas para artefatos específicos
 - **Adicionar orientação por operação** - Preferências consultivas para o trabalho de apply e archive
-- **Lembrar escolhas de integração** - por exemplo, o opt-in do [Copilot coding agent (nuvem) do GitHub](supported-tools.md#copilot-coding-agent-nuvem-do-github)
+- **Configurar ações de lifecycle** - Checkpoints declarativos antes ou depois de Create, Apply e Archive
+- **Lembrar escolhas de integração e escopo** - por exemplo, `skillsScope: project` ou o opt-in do [Copilot coding agent (nuvem) do GitHub](supported-tools.md#copilot-coding-agent-nuvem-do-github)
 
 ### Configuração Rápida
 
@@ -154,6 +155,44 @@ Esta configuração não muda as fases de execução do arquivamento, os prompts
 usuário, as operações de sistema de arquivos, a propriedade da mesclagem
 semântica, o comando direto `openspec archive`, nem a estrutura e a saída das
 `rules` de artefato.
+
+### Ações de Lifecycle (`lifecycle`)
+
+Declare ações reutilizáveis em `lifecycle.actions` e vincule-as a hooks em `lifecycle.triggers` para que os agentes executem ou sugiram verificações do projeto nos checkpoints de Create, Apply e Archive:
+
+```yaml
+# openspec/config.yaml
+lifecycle:
+  actions:
+    branch-check:
+      title: Confirmar branch de trabalho
+      instructions: Verifique se você não está trabalhando diretamente na main antes de criar a mudança.
+    run-tests:
+      title: Executar suíte de testes
+      instructions: Rode `pnpm test` e confirme que todas as verificações passaram.
+  triggers:
+    - on: change.create.before
+      action: branch-check
+      mode: suggest
+    - on: change.apply.completed
+      action: run-tests
+      mode: auto
+```
+
+Hooks suportados:
+- `change.create.before`, `change.create.completed` (Create — entregues por `openspec instructions create --json`)
+- `change.apply.before`, `change.apply.completed` (Apply — entregues por `openspec instructions apply --json`)
+- `change.archive.before`, `change.archive.completed` (Archive — entregues por `openspec instructions archive --json`)
+
+Modos:
+- `suggest` (padrão): o agente pergunta ao usuário antes de executar a ação
+- `auto`: o agente executa a ação automaticamente no checkpoint
+
+Inspecione as ações configuradas sem executar nada com `openspec lifecycle actions [--at <hook>] [--json]` e valide o bloco `lifecycle:` na CI com `openspec validate --all`.
+
+### Escopo de Skills no Projeto (`skillsScope`)
+
+`skillsScope: project` registra que este repositório mantém intencionalmente as skills do BR-OpenSpec em `.agents/skills/` em vez de usar skills globais. O `openspec update` grava essa chave automaticamente quando você escolhe **Manter neste projeto**. Para migrar para skills globais depois, rode `openspec init --scope global`. Veja [Upgrade para o 3.0](upgrade-to-3.md).
 
 ### Ordem de Resolução do Schema
 
