@@ -4,6 +4,7 @@
 Define `/opsx:verify` behavior for assessing implementation completeness, correctness, and coherence against change artifacts.
 
 ## Requirements
+
 ### Requirement: Verify Skill Invocation
 The system SHALL provide an `/opsx:verify` skill that validates implementation against change artifacts.
 
