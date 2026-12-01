@@ -6,6 +6,7 @@
  */
 import type { SkillTemplate, CommandTemplate } from '../types.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
+import { CREATE_PROJECT_CHECK, CREATE_BEFORE_CHECKPOINT, CREATE_COMPLETED_CHECKPOINT } from './create-checkpoint.js';
 
 const SKILL_APPLY_HANDOFF =
   'O plano está pronto para revisão. Quando estiver pronto, peça para eu aplicá-lo.';
@@ -34,11 +35,18 @@ ${PROJECT_ROOT_GUARD}
 
    **IMPORTANTE**: NÃO prossiga sem entender o que o usuário quer construir.
 
-2. **Crie o diretório da change**
+2. **Crie a change se necessário**
+
+   Se o usuário estiver continuando uma change existente, pule para o passo 3.
+
+   ${CREATE_PROJECT_CHECK}
+
+   ${CREATE_BEFORE_CHECKPOINT}
+
    \`\`\`bash
    openspec new change "<nome>"
    \`\`\`
-   Isso cria uma change com scaffold em \`openspec/changes/<nome>/\`.
+   ${CREATE_COMPLETED_CHECKPOINT}
 
 3. **Obtenha a ordem de construção dos artifacts**
    \`\`\`bash
@@ -152,11 +160,18 @@ ${PROJECT_ROOT_GUARD}
 
    **IMPORTANTE**: NÃO prossiga sem entender o que o usuário quer construir.
 
-2. **Crie o diretório da change**
+2. **Crie a change se necessário**
+
+   Se o usuário estiver continuando uma change existente, pule para o passo 3.
+
+   ${CREATE_PROJECT_CHECK}
+
+   ${CREATE_BEFORE_CHECKPOINT}
+
    \`\`\`bash
    openspec new change "<nome>"
    \`\`\`
-   Isso cria uma change com scaffold em \`openspec/changes/<nome>/\`.
+   ${CREATE_COMPLETED_CHECKPOINT}
 
 3. **Obtenha a ordem de construção dos artifacts**
    \`\`\`bash

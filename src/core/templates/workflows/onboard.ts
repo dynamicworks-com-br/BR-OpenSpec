@@ -6,6 +6,7 @@
  */
 import type { SkillTemplate, CommandTemplate } from '../types.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
+import { CREATE_PROJECT_CHECK, CREATE_BEFORE_CHECKPOINT, CREATE_COMPLETED_CHECKPOINT } from './create-checkpoint.js';
 
 /**
  * The tutorial names other workflows throughout. Which of them exist depends
@@ -194,6 +195,8 @@ Agora vamos criar uma change para conter nosso trabalho.
 
 ## Fase 4: Criar a Change
 
+Se o usuário estiver continuando uma change existente, pule esta fase e use o status dela para retomar o tutorial.
+
 **EXPLIQUE:**
 \`\`\`
 ## Criando uma Change
@@ -203,26 +206,18 @@ Uma "change" no BR-OpenSpec é um container para todo o pensamento e planejament
 Deixe-me criar uma para nossa tarefa.
 \`\`\`
 
-**FAÇA:** Crie a change com um nome kebab-case derivado:
+**FAÇA:** ${CREATE_PROJECT_CHECK}
+
+${CREATE_BEFORE_CHECKPOINT}
+
+Crie a change com um nome kebab-case derivado:
 \`\`\`bash
-openspec new change "<nome-derivado>"
+openspec new change "<nome>"
 \`\`\`
 
-**MOSTRE:**
-\`\`\`
-Criado: <changeRoot do JSON de status>
+${CREATE_COMPLETED_CHECKPOINT}
 
-A estrutura de pastas:
-\`\`\`
-<changeRoot>/
-├── proposal.md    ← Por que estamos fazendo isso (vazio, vamos preencher)
-├── design.md      ← Como vamos construir (vazio)
-├── specs/         ← Requisitos detalhados (vazio)
-└── tasks.md       ← Checklist de implementação (vazio)
-\`\`\`
-
-Agora vamos preencher o primeiro artifact - a proposal.
-\`\`\`
+**MOSTRE:** Execute \`openspec status --change "<nome>" --json\`. Mostre ao usuário o novo \`changeRoot\` e seu \`.openspec.yaml\`. Use a lista de artifacts do schema para explicar quais arquivos você criará durante o planejamento.
 
 ---
 
@@ -442,28 +437,11 @@ Depois pergunte:
 Agora implementamos cada tarefa, marcando-as à medida que avançamos. Anunciarei cada uma e ocasionalmente notarei como os specs/design informaram a abordagem.
 \`\`\`
 
-**FAÇA:** Para cada tarefa:
+**FAÇA:** Siga o workflow \`/opsx:apply\` instalado para esta change. Enquanto trabalha, anuncie cada tarefa e aponte brevemente onde uma decisão de spec ou design orienta a implementação.
 
-1. Anuncie: "Trabalhando na tarefa N: [descrição]"
-2. Implemente a mudança na codebase
-3. Referencie specs/design naturalmente: "O spec diz X, então estou fazendo Y"
-4. Marque como concluída em tasks.md: \`- [ ]\` → \`- [x]\`
-5. Breve status: "✓ Tarefa N concluída"
+Se o Apply pausar ou ficar bloqueado, mostre onde parou e aguarde. Se o Apply não estiver disponível, diga ao usuário como habilitá-lo com \`openspec config profile\` e \`openspec update\`, e pause o tutorial aqui.
 
-Mantenha a narração leve - não explique cada linha de código.
-
-Após todas as tarefas:
-
-\`\`\`
-## Implementação Concluída
-
-Todas as tarefas concluídas:
-- [x] Tarefa 1
-- [x] Tarefa 2
-- [x] ...
-
-A change está implementada! Mais um passo - vamos arquivá-la.
-\`\`\`
+Assim que o Apply reportar conclusão, resuma o trabalho e apresente o Archive.
 
 ---
 

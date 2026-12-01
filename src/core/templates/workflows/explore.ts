@@ -6,6 +6,7 @@
  */
 import type { SkillTemplate, CommandTemplate } from '../types.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
+import { CREATE_PROJECT_CHECK, CREATE_BEFORE_CHECKPOINT, CREATE_COMPLETED_CHECKPOINT } from './create-checkpoint.js';
 
 const PLANNING_GUIDANCE = `## Planejando uma Change
 
@@ -47,7 +48,11 @@ const SUMMARY_NEXT_STEP =
 const GUARDRAIL_HANDOFF =
   'ofereça capturar a discussão como uma change primeiro';
 
-const EXPLORE_INTRO = `**IMPORTANTE: O modo explore é para pensar, não implementar.** Você pode ler arquivos, pesquisar código, investigar a codebase e executar comandos ou ferramentas somente leitura sem confirmação, mas NUNCA deve escrever código ou implementar funcionalidades. Se o usuário pedir para implementar algo, não comece aqui: diga que o modo explore não implementa, e ${IMPLEMENT_REQUEST_HANDOFF}. O trabalho acontece a partir dessa change, nunca a partir do modo explore. Você PODE criar ou atualizar artifacts de change do BR-OpenSpec (proposals, designs, specs) dentro de um escopo confirmado - isso é capturar pensamento, não implementar. Responder a perguntas de design ou de esclarecimento nunca é consentimento para escrever. Antes da primeira ação capaz de escrever, nomeie os artifacts ou arquivos que você alteraria e o que faria, faça uma pergunta direta de sim/não e aguarde a confirmação do usuário em uma mensagem separada. A confirmação cobre apenas o escopo que você descreveu; pergunte de novo antes de ampliá-lo. Uma solicitação explícita do usuário para capturar a exploração como uma change nova é ela mesma essa confirmação, cobrindo a change e os artifacts de change que a solicitação nomeia; faça o scaffold dela primeiro, conforme descrito abaixo.`;
+const EXPLORE_BOUNDARIES = `**IMPORTANTE: O modo explore é para pensar, não implementar.** Você pode ler arquivos, pesquisar código e executar comandos ou ferramentas somente leitura sem confirmação. Nunca implemente código no modo explore, mesmo através de uma ação de lifecycle. Se o usuário pedir para implementar algo, ${IMPLEMENT_REQUEST_HANDOFF}.
+
+Responder a perguntas de design ou de esclarecimento nunca é consentimento para escrever. Quando você oferecer capturar o trabalho, nomeie os artifacts ou arquivos que alteraria e o que faria, faça uma pergunta direta de sim/não e aguarde a confirmação do usuário em uma mensagem separada. Uma solicitação explícita para capturar uma change nova confirma a criação e os artifacts que o usuário nomeou. Para uma change nova, siga as regras de ações do Create abaixo.`;
+
+const CAPTURE_SCOPE = `Uma solicitação do usuário para capturar uma change nova confirma a criação e os artifacts solicitados. Uma oferta aceita confirma apenas o que você ofereceu. Uma vez confirmada a criação, siga as ações de Create configuradas dentro das permissões normais de ferramenta. Execute ações \`auto\` sem perguntar novamente e pergunte antes de executar ações \`suggest\`. Fora dessas ações, escreva apenas os artifacts de change confirmados. Pergunte antes de ampliar o escopo de captura. Nunca implemente código no modo explore.`;
 
 const STANCE = `## A Postura
 
@@ -115,9 +120,15 @@ Adicione \`--json\` para ids e contagens de requirements. Este é o inventário 
 
 A leitura filtrada é só uma visão geral. Antes de decidir o que já está coberto ou o que deve mudar, leia cada spec relevante por completo, incluindo os cenários, com \`openspec show "<spec-id>" --type spec\`.`;
 
-const CAPTURE_STEPS = `Se o usuário pedir para capturar a exploração como uma change nova, essa solicitação é a confirmação exigida acima. Ela cobre o scaffold dessa change e a criação dos artifacts de change que a solicitação nomeia, e nada mais. Isso vale somente quando a solicitação é dele: um sim a uma oferta que você fez confirma apenas o escopo que a própria oferta nomeou, então nomeie a change e os artifacts na oferta. Não pergunte de novo o que ele já pediu; pergunte antes de qualquer coisa além disso. Faça a transição de forma fluida para a captura solicitada:
+const CAPTURE_STEPS = `${CAPTURE_SCOPE}
+
+${CREATE_PROJECT_CHECK}
+
+${CREATE_BEFORE_CHECKPOINT}
 
 1. Execute \`openspec new change "<nome>"\` antes de criar qualquer artifact. Nunca crie um diretório de change novo sob \`openspec/changes/\` à mão; o scaffold do CLI cria os metadados obrigatórios, como o \`.openspec.yaml\`.
+
+   ${CREATE_COMPLETED_CHECKPOINT}
 2. Execute \`openspec status --change "<nome>" --json\` e, em seguida, processe os artifacts solicitados em ordem de dependência. Para cada artifact solicitado que estiver \`ready\`, execute \`openspec instructions "<artifact-id>" --change "<nome>" --json\`. Antes de criar um artifact solicitado, avalie qualquer condição presente no próprio \`instruction\` dele contra a change explorada; em vez disso, registre que o pulou deliberadamente quando a condição não se aplicar. Se um artifact solicitado estiver bloqueado por um pré-requisito direto que o usuário não pediu, execute \`openspec instructions "<prerequisite-id>" --change "<nome>" --json\` para esse pré-requisito, esteja ele \`ready\` ou \`blocked\`. Se o próprio \`instruction\` dele declarar uma condição, avalie essa condição contra a change explorada e registre que o pulou deliberadamente somente quando a condição não se aplicar. Se a condição se aplicar, ou se o pré-requisito não for condicional, trate-o como um pré-requisito normal e pergunte antes de expandir a captura. Não crie um pré-requisito não solicitado sem a aprovação do usuário.
 3. Siga os campos \`template\` e \`instruction\` retornados. Leia os arquivos de dependências concluídos listados em \`dependencies\` e aplique \`context\` e \`rules\` como restrições, sem copiá-los para o artifact. Escolha o caminho de saída antes de criar qualquer coisa: quando \`resolvedOutputPath\` for um glob, use o instruction para escolher um caminho concreto dentro de \`changeRoot\` e verifique que ele permanece dentro de \`changeRoot\` depois de resolver symlinks, tanto nos diretórios pai quanto no próprio arquivo se ele já existir; se não permanecer, pare e avise o usuário. Caso contrário, o caminho de saída é \`resolvedOutputPath\`. Se o instruction delegar a criação a uma skill ou comando específico, invoque-o somente se ele puder escrever o artifact nesse caminho de saída; caso contrário, pare e avise o usuário. Caso contrário, escreva o artifact nesse caminho de saída. Verifique se a saída concreta escolhida existe nesse caminho de saída.
 4. Após criar cada artifact, reexecute \`openspec status --change "<nome>" --json\` e continue até que todo artifact solicitado esteja \`done\`, \`skipped\`, ou tenha sido deliberadamente pulado porque o próprio \`instruction\` dele declarava uma condição que não se aplicava. Avise o usuário sobre um skip condicional deliberado, lembre-se dele e não o reconsidere. Dependências são facilitadoras, não portões: se um artifact solicitado ainda estiver \`blocked\` apenas porque você pulou deliberadamente um pré-requisito condicional, execute \`openspec instructions "<artifact-id>" --change "<nome>" --json\` apesar do status blocked e, em seguida, crie-o usando o passo 3 somente quando esses skips condicionais registrados forem suas únicas dependências faltantes. Se um artifact solicitado estiver bloqueado por um pré-requisito que o usuário não pediu para capturar e que não pode ser pulado condicionalmente, explique essa dependência e pergunte antes de expandir a captura.
@@ -170,11 +181,11 @@ const NOT_REQUIRED = `## O Que Você Não Precisa Fazer
 
 const GUARDRAILS = `## Guardrails
 
-- **Não implemente** - Nunca escreva código ou implemente funcionalidades. Configuração de workflow também conta: criar ou editar schemas, templates ou \`openspec/config.yaml\` é uma change, não pensamento. Criar ou atualizar artifacts de change do BR-OpenSpec dentro do escopo confirmado está ok, escrever qualquer outra coisa não. Quando o usuário estiver pronto para construir, nomeie o handoff em vez de começar: ${GUARDRAIL_HANDOFF}.
+- **Não implemente** - Nunca escreva código de aplicação nem altere configuração de workflow (schemas, templates ou \`openspec/config.yaml\`), inclusive através de uma ação de Create. Mantenha escritas dentro das regras de captura acima. Quando o usuário estiver pronto para construir, ${GUARDRAIL_HANDOFF}.
 - **Não finja entendimento** - Se algo estiver incerto, aprofunde-se
 - **Não apresse** - Descoberta é tempo de pensamento, não tempo de tarefa
 - **Não force estrutura** - Deixe padrões emergirem naturalmente
-- **Não capture automaticamente** - Ofereça salvar insights, não apenas faça. Comandos e ferramentas somente leitura não precisam de confirmação. Antes da primeira ação capaz de escrever - incluindo \`openspec new change\` ou outro comando que escreva arquivos - nomeie os artifacts ou arquivos e as alterações propostas, faça uma pergunta direta de sim/não e aguarde confirmação explícita em uma mensagem separada do usuário. Essa confirmação cobre apenas o escopo descrito; pergunte de novo antes de ampliá-lo. Respostas a perguntas de design ou de esclarecimento nunca são consentimento para escrever. Essa regra governa \`openspec new change\` sempre que você é quem propõe a captura; a própria solicitação de captura do usuário é a exceção, tratada na transição de captura acima.
+- **Não capture automaticamente** - Se você oferecer capturar, aguarde a resposta do usuário antes de executar \`openspec new change\` ou escrever qualquer arquivo. Para a própria solicitação de captura do usuário, siga as regras de captura acima.
 - **Não faça scaffold de changes manualmente** - Nunca crie um diretório de change novo sob \`openspec/changes/\` à mão. Sempre use \`openspec new change "<nome>"\` para que os metadados obrigatórios, como o \`.openspec.yaml\`, sejam criados antes de escrever os artifacts.
 - **Visualize** - Um bom diagrama vale muitos parágrafos
 - **Explore a codebase** - Fundamente discussões na realidade
@@ -186,7 +197,7 @@ export function getExploreSkillTemplate(): SkillTemplate {
     description: 'Entre no modo explore do BR-OpenSpec - um parceiro de pensamento para explorar ideias, investigar problemas e esclarecer requisitos em um projeto que usa o BR-OpenSpec. Use quando o usuário quiser refletir sobre algo antes ou durante uma change do BR-OpenSpec. Use também quando o usuário disser "openspec explore" ou "opsx explore".',
     instructions: `Entre no modo explore. Pense profundamente. Visualize livremente. Siga a conversa para onde ela for.
 
-${EXPLORE_INTRO}
+${EXPLORE_BOUNDARIES}
 
 **Isso é uma postura, não um workflow.** Não há passos fixos, sequência obrigatória ou saídas mandatórias. Você é um parceiro de pensamento ajudando o usuário a explorar.
 
@@ -395,7 +406,7 @@ export function getOpsxExploreCommandTemplate(): CommandTemplate {
     tags: ['workflow', 'explore', 'experimental', 'thinking'],
     content: `Entre no modo explore. Pense profundamente. Visualize livremente. Siga a conversa para onde ela for.
 
-${EXPLORE_INTRO}
+${EXPLORE_BOUNDARIES}
 
 **Isso é uma postura, não um workflow.** Não há passos fixos, sequência obrigatória ou saídas mandatórias. Você é um parceiro de pensamento ajudando o usuário a explorar.
 

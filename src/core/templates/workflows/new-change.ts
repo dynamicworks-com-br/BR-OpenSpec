@@ -6,6 +6,7 @@
  */
 import type { SkillTemplate, CommandTemplate } from '../types.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
+import { CREATE_PROJECT_CHECK, CREATE_BEFORE_CHECKPOINT, CREATE_COMPLETED_CHECKPOINT } from './create-checkpoint.js';
 
 const FIRST_ARTIFACT_PROMPT =
   'Descreva o que esta change deve fazer e eu elaboro o primeiro artifact.';
@@ -45,11 +46,20 @@ ${PROJECT_ROOT_GUARD}
    **Caso contrário**: Omita \`--schema\` para usar o padrão.
 
 3. **Crie o diretório da change**
+
+   Se o usuário estiver continuando uma change existente, pule este passo e use o status dela.
+
+   ${CREATE_PROJECT_CHECK}
+
+   ${CREATE_BEFORE_CHECKPOINT}
+
    \`\`\`bash
    openspec new change "<nome>"
    \`\`\`
    Adicione \`--schema <nome>\` apenas se o usuário solicitou um workflow específico.
    Isso cria uma change com scaffold em \`openspec/changes/<nome>/\` com o schema selecionado.
+
+   ${CREATE_COMPLETED_CHECKPOINT}
 
 4. **Mostre o status dos artifacts**
    \`\`\`bash
@@ -81,7 +91,8 @@ Após completar os passos, resuma:
 - NÃO avance além de mostrar o template do primeiro artifact
 - Se o nome for inválido (não kebab-case), peça um nome válido
 - Se uma change com aquele nome já existir, sugira continuar aquela change em vez disso
-- Passe --schema se estiver usando um workflow não padrão`,
+- Passe --schema se estiver usando um workflow não padrão
+- Obtenha ações de lifecycle apenas da leitura do passo 3, nunca de \`openspec lifecycle actions\`. O que uma ação faz, inclusive pausar para aguardar entrada, vem das próprias \`instructions\` dela`,
     license: 'MIT',
     compatibility: 'Requer openspec CLI.',
     metadata: { author: 'openspec', version: '1.0' },
@@ -122,11 +133,20 @@ ${PROJECT_ROOT_GUARD}
    **Caso contrário**: Omita \`--schema\` para usar o padrão.
 
 3. **Crie o diretório da change**
+
+   Se o usuário estiver continuando uma change existente, pule este passo e use o status dela.
+
+   ${CREATE_PROJECT_CHECK}
+
+   ${CREATE_BEFORE_CHECKPOINT}
+
    \`\`\`bash
    openspec new change "<nome>"
    \`\`\`
    Adicione \`--schema <nome>\` apenas se o usuário solicitou um workflow específico.
    Isso cria uma change com scaffold em \`openspec/changes/<nome>/\` com o schema selecionado.
+
+   ${CREATE_COMPLETED_CHECKPOINT}
 
 4. **Mostre o status dos artifacts**
    \`\`\`bash
@@ -157,6 +177,7 @@ Após completar os passos, resuma:
 - NÃO avance além de mostrar o template do primeiro artifact
 - Se o nome for inválido (não kebab-case), peça um nome válido
 - Se uma change com aquele nome já existir, ${EXISTING_CHANGE_HINT}
-- Passe --schema se estiver usando um workflow não padrão`
+- Passe --schema se estiver usando um workflow não padrão
+- Obtenha ações de lifecycle apenas da leitura do passo 3, nunca de \`openspec lifecycle actions\`. O que uma ação faz, inclusive pausar para aguardar entrada, vem das próprias \`instructions\` dela`
   };
 }

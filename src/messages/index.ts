@@ -3072,6 +3072,7 @@ export const CODE_REVIEW_TEMPLATE_MESSAGES = {
 
    Se houver uma change relacionada:
    - Execute \`openspec status --change "<nome>" --json\` e leia apenas os caminhos em \`artifactPaths\` (ou \`contextFiles\` via \`openspec instructions apply\`)
+   - Ignore \`lifecycle\` e \`lifecycleError\` nesta resposta; o code review não executa ações de lifecycle do Apply
    - Não assuma \`proposal.md\`, \`design.md\`, \`tasks.md\` ou delta specs fixos
    - Verifique se o diff preserva a intenção dos artifacts
    - Não transforme esta review em \`/opsx:verify\`; use os artifacts apenas como contexto adicional para revisar o código.

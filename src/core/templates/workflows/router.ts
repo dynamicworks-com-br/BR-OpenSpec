@@ -47,6 +47,14 @@ Use isto quando o usuário perguntar como o BR-OpenSpec funciona ou como configu
 - Ensinar algo sobre este projeto aos agentes: adicione uma linha curta em \`context\` no \`openspec/config.yaml\`. Edite o arquivo somente após o usuário aprovar a redação.
 - Ver ou trocar o workflow de artifacts: \`openspec schemas\` lista os schemas e \`openspec templates\` mostra de onde vem o template de cada artifact.
 
+### Configurar verificações e ações
+
+Configure \`lifecycle\` no \`openspec/config.yaml\` do projeto. Defina cada ação sob \`actions\` com \`instructions\` e, opcionalmente, \`title\` e \`description\`. Sob \`triggers\`, adicione \`on\`, \`action\` (o ID da ação) e \`mode\`.
+
+Escolha \`on\` conforme quando o usuário quer que a ação seja executada. Use \`change.create.before\` ou \`change.create.completed\` para criação, \`change.apply.before\` ou \`change.apply.completed\` para implementação e \`change.archive.before\` ou \`change.archive.completed\` para arquivamento. A criação termina antes do primeiro artifact de planejamento. Use \`auto\` para executar a ação automaticamente ou \`suggest\` para perguntar antes.
+
+Preserve ações e triggers existentes. Confirme a configuração proposta com o usuário antes de editar. Valide com \`openspec lifecycle actions\`.
+
 ## Algo está errado
 
 - Execute \`openspec validate --all\` e leia o que ele reporta.

@@ -52,7 +52,7 @@ ${input}
 
    Isso retorna o diretório da change, \`contextFiles\` (ID do artifact -> array de caminhos de arquivos concretos), \`taskTrackingConfigured\` e os campos de topo \`tasks\` e \`progress\` agregados de cada arquivo concreto legível casado pela configuração \`apply.tracks\` do schema. Leia todos os artifacts disponíveis de \`contextFiles\`.
 
-   Trate \`state\` e \`instruction\` do apply como contexto, não como veredito de verificação. Não implemente tarefas nem arquive a change durante a verificação.
+   Trate \`state\` e \`instruction\` do apply como contexto, não como veredito de verificação. Não implemente tarefas nem arquive a change durante a verificação. Ignore \`lifecycle\` e \`lifecycleError\` nesta resposta. O Verify não executa ações de lifecycle do Apply.
 
 4. **Inicialize a estrutura do relatório de verificação**
 

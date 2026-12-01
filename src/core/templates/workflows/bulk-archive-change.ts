@@ -8,6 +8,10 @@ import type { SkillTemplate, CommandTemplate } from '../types.js';
 import { SYNC_FALLBACK_SAFEGUARDS } from './archive-change.js';
 import { PROJECT_ROOT_GUARD } from './project-root.js';
 
+const BULK_ARCHIVE_BEFORE_CHECKPOINT =
+  'Se `lifecycle.before` estiver presente, trate-o uma vez para cada change, seguindo `lifecycle.handling`, antes que 8a sincronize ou 8c mova aquela change. ' +
+  'Se uma ação before pausar, verifique novamente o destino do archive para esta change antes de escrever. Se agora estiver ocupado, registre esta change como Falha com `O diretório de arquivo já existe` e continue para a próxima change sem sincronizar nem mover esta.';
+
 /**
  * Archiving must merge delta specs into the main specs; the `sync` workflow is
  * how it normally does that. A profile that selects `archive` gets `sync`
@@ -60,11 +64,11 @@ ${PROJECT_ROOT_GUARD}
 
    Escolha uma change selecionada e execute
    \`openspec instructions archive --change "<change-selecionada>" --json\`.
-   Essa consulta é consultiva e opcional: ela só fornece entradas extras de
-   prompt, então nunca deve bloquear o lote. Se falhar ou retornar JSON
-   inválido — por exemplo em um CLI mais antigo que ainda não suporta este
-   comando — continue o lote sem contexto e sem orientação de operação. Não
-   reporte erro e não pare.
+   Essa consulta é consultiva e opcional: uma consulta malsucedida nunca deve
+   bloquear o lote. Se falhar ou retornar JSON inválido — por exemplo em um CLI
+   mais antigo que ainda não suporta este comando — continue o lote sem
+   contexto, sem orientação de operação e sem ações de lifecycle. Não reporte
+   erro e não pare.
 
    Uma resposta válida pode omitir \`context\` e \`operationGuidance\`. Trate
    \`context\` como uma entrada obrigatória em nível de prompt para todo o
@@ -82,6 +86,11 @@ ${PROJECT_ROOT_GUARD}
    ou flags a partir desses campos, e não copie o texto deles verbatim para
    specs, changes ou resumos. Estes são contratos de comportamento em nível de
    prompt, não verificações impostas.
+
+   A resposta também pode incluir \`lifecycle\` (\`before\`, \`completed\`,
+   \`handling\`) ou \`lifecycleError\`. Elas se aplicam a cada change do lote.
+   CLIs mais antigos omitem ambos. Quando ambos estiverem ausentes, pule todos
+   os passos de lifecycle abaixo.
 
 3. **Validação em lote - colete o status de todas as changes selecionadas**
 
@@ -211,6 +220,8 @@ ${PROJECT_ROOT_GUARD}
 
 8. **Execute o arquivamento para cada change confirmada**
 
+   Se \`lifecycleError\` estiver presente: reporte seus \`issues\` e \`fix\`, e pare todo o lote antes de qualquer escrita de spec principal ou movimentação de change. O arquivamento nunca chega a \`lifecycle.completed\` em uma configuração quebrada.
+
    Antes de processar, carregue as decisões registradas no passo 5 (após
    qualquer rederivação do passo 7) em dois conjuntos por delta:
    - \`includedDeltas\`: todos os delta specs sem conflito das changes
@@ -220,7 +231,7 @@ ${PROJECT_ROOT_GUARD}
    - Uma única change pode ter delta specs incluídos e excluídos. Mantenha a
      decisão por delta; não a colapse em uma flag de sync por change.
 
-   Processe as changes na ordem determinada (respeitando a resolução de conflitos):
+   Processe as changes na ordem determinada (respeitando a resolução de conflitos). ${BULK_ARCHIVE_BEFORE_CHECKPOINT}
 
    a. **Sincronize os delta specs incluídos**:
       - ${syncStep} apenas para changes com entradas em \`includedDeltas\`, passando somente os caminhos de delta incluídos e instruindo-o explicitamente a ignorar os \`excludedDeltas\` daquela change. Aguarde a conclusão.
@@ -270,6 +281,8 @@ ${PROJECT_ROOT_GUARD}
       \`\`\`
 
       **Confirme que a movimentação não aninhou:** \`mv\` sai com código 0 mesmo quando o destino apareceu depois da verificação, movendo a change *para dentro* dele. Se \`openspec/changes/archive/<target-name>/<change-directory-name>\` agora existir (o último segmento de caminho de \`changeRoot\`), mova esse diretório de volta para \`changeRoot\` e registre esta change como Falha com \`O diretório de arquivo já existe\`. Nunca a reporte como arquivada.
+
+      **Após uma movimentação bem-sucedida**, se \`lifecycle.completed\` estiver presente, trate-o uma vez para esta change seguindo \`lifecycle.handling\`, quer os specs dela tenham sido sincronizados ou não. A change agora reside no caminho de archive.
 
    d. **Rastreie o resultado** para cada change:
       - Sucesso: arquivado com sucesso
@@ -395,14 +408,15 @@ ${SYNC_FALLBACK_SAFEGUARDS}
 - Nunca arquive uma change enquanto um sync de specs ainda estiver em andamento — execute o sync inline e verifique os specs principais em \`openspec/specs/<capability-path>/spec.md\` antes de mover \`changeRoot\`
 - Obtenha as entradas de arquivamento uma vez antes da inspeção de specs ou movimentações
 - Obtenha todos os snapshots de regras de specs necessários antes da primeira escrita de spec principal ou movimentação do lote
-- Uma consulta de entradas de arquivamento malsucedida nunca bloqueia o lote; ele prossegue sem contexto nem orientação
+- Uma consulta de entradas de arquivamento malsucedida nunca bloqueia o lote; ele prossegue sem contexto, orientação nem ações de lifecycle
 - Uma consulta de instruções de specs malsucedida interrompe todo o lote atomicamente
 - Changes sem \`artifactPaths.specs.existingOutputPaths\` concretos continuam sem sync de specs
 - Aplique o contexto de runtime relevante em todo o lote e reporte conflitos
 - A orientação da operação permanece consultiva; considere cada entrada e explique conselhos rejeitados
 - Mantenha entradas de runtime, análise de conflitos, valores derivados do CLI e regras de artifact separados
 - Regras de artifact restringem apenas os specs escritos
-- Nunca copie texto de entradas de runtime ou de regras de artifact verbatim para arquivos de saída`;
+- Nunca copie texto de entradas de runtime ou de regras de artifact verbatim para arquivos de saída
+- Obtenha ações de lifecycle apenas da leitura de entradas de arquivamento do passo 2, nunca de \`openspec lifecycle actions\`. Trate \`lifecycle.before\` e \`lifecycle.completed\` uma vez por change arquivada. O que uma ação faz, inclusive pausar para aguardar entrada, vem das próprias \`instructions\` dela`;
 }
 
 export function getBulkArchiveChangeSkillTemplate(): SkillTemplate {

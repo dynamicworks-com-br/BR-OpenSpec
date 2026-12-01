@@ -22,7 +22,7 @@ describe('archive target check (#2276)', () => {
       const stop = step.indexOf('já existir, pare antes de escrever qualquer spec principal');
       const firstSync = step.indexOf('"Sincronizar agora');
       const recheck = step.indexOf('Verifique o destino do archive novamente agora.');
-      const syncWrites = step.indexOf('Antes que um sync selecionado escreva qualquer spec principal');
+      const syncWrites = step.indexOf('**Somente se o sync tiver sido selecionado**');
 
       expect(check, label).toBeGreaterThanOrEqual(0);
       expect(stop, label).toBeGreaterThan(check);

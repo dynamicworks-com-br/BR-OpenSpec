@@ -228,56 +228,53 @@ describe('propose project context', () => {
     );
   }
 
-  it('reads the resolved root before loading project config', () => {
+  it('reads the resolved root from the create read without store flags', () => {
     for (const [label, body] of proposeBodies) {
       const section = contextSection(body);
-      expect(section, label).toContain('`openspec context --json`');
+      expect(section, label).toContain('`openspec instructions create --json`');
       expect(section, label).not.toContain('--store');
       expect(section, label).toContain('`root.path` retornado');
-      expect(section, label).toContain('`<root.path>/openspec/config.yaml`');
-      expect(section, label).toContain('Somente quando o contexto devolver um `root.path` resolvido');
     }
   });
 
-  it('matches config precedence and field validation', () => {
+  it('takes project context from the CLI instead of reading config by hand', () => {
     for (const [label, body] of proposeBodies) {
       const section = contextSection(body);
-      expect(section, label).toContain('Use `config.yml` somente quando `config.yaml` não existir');
-      expect(section, label).toContain('Se nenhum dos dois existir, continue sem contexto de projeto');
-      expect(section, label).toContain(
-        'Não volte para `config.yml` se `config.yaml` estiver ilegível ou inválido'
-      );
-      expect(section, label).toContain('fizer parse como um objeto YAML');
-      expect(section, label).toContain('campo `context` for uma string');
-      expect(section, label).toContain(
-        `no máximo ${MAX_CONTEXT_SIZE.toLocaleString('pt-BR')} bytes em UTF-8`
-      );
-      expect(section, label).toContain('aplique esse campo');
-      expect(section, label).toContain(
-        'Se o arquivo não puder ser lido ou analisado, ou se o campo context for inválido ou grande demais, continue sem contexto de projeto'
-      );
+      expect(section, label).toContain('`context`: background do projeto');
+      expect(section, label).not.toContain('config.yaml');
+      expect(section, label).not.toContain('config.yml');
+      expect(body, label).not.toContain(`${MAX_CONTEXT_SIZE.toLocaleString('pt-BR')} bytes`);
+    }
+  });
+
+  it('falls back to openspec list on a CLI without instructions create', () => {
+    for (const [label, body] of proposeBodies) {
+      const section = contextSection(body);
+      expect(section, label).toContain('Se o JSON não tiver o campo `root`, o CLI é anterior ao `instructions create`');
+      expect(section, label).toContain('Execute `openspec list --json` da mesma forma');
+      expect(section, label).toContain('continue sem contexto inicial do projeto nem ações de lifecycle');
     }
   });
 
   it('stops without writing and offers initialization when no root is resolved', () => {
     for (const [label, body] of proposeBodies) {
       const section = contextSection(body);
-      expect(section, label).toContain('contexto reportar `no_openspec_root`');
+      expect(section, label).toContain('Se ele reportar `no_openspec_root`');
       expect(section, label).toContain('pare sem criar ou alterar arquivos');
       expect(section, label).toContain('Ofereça `openspec init`');
       expect(section, label).toContain('aguarde o usuário pedir a inicialização');
       expect(section, label).toContain('Não inicialize automaticamente nem execute `openspec new change`');
       expect(section, label).toContain(
-        'Depois da inicialização, execute de novo esta checagem de contexto antes de continuar'
+        'Depois da inicialização, execute de novo esta checagem antes de continuar'
       );
       expect(body, label).not.toContain('resolve the implicit root');
     }
   });
 
-  it('stops on other context failures instead of falling back to the working directory', () => {
+  it('stops on other root failures instead of falling back to the working directory', () => {
     for (const [label, body] of proposeBodies) {
       const section = contextSection(body);
-      expect(section, label).toContain('Para qualquer outra falha de contexto, pare');
+      expect(section, label).toContain('Para qualquer outra falha de raiz, pare');
       expect(section, label).toContain('não volte ao diretório atual');
       expect(section, label).not.toContain('--store');
     }
@@ -480,7 +477,7 @@ describe('propose schema selection', () => {
         'Caso contrário, omita `--schema` para preservar o padrão configurado'
       );
       expect(schemaSection, label).toContain(
-        'Se o contexto falhar, pare como descrito no passo de carregamento do contexto'
+        'Se a checagem de raiz falhar, pare como descrito no passo de carregamento do contexto'
       );
       expect(schemaSection, label).toContain('não volte ao diretório atual');
       expect(schemaSection, label).not.toContain('--store');

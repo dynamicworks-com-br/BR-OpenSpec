@@ -64,12 +64,13 @@ ${PROJECT_ROOT_GUARD}
    - \`context\` opcional: entrada de instrução de projeto obrigatória, lida da configuração atual
    - \`operationGuidance\` opcional: orientação consultiva atual para o apply
    - \`missingArtifacts\` (quando presente): ids de artifacts obrigatórios sem saída
+   - \`lifecycle\` (\`before\`, \`completed\`, \`handling\`) ou \`lifecycleError\` opcionais: ações de lifecycle do projeto para esta execução. CLIs mais antigos omitem ambos. Quando ambos estiverem ausentes, pule todos os passos de lifecycle abaixo.
 
    **Trate os estados:**
-   - Se \`state: "blocked"\`: exiba a mensagem e pause a implementação.
+   - Se \`state: "blocked"\`: exiba a mensagem e pause a implementação. Pule as ações de lifecycle.
      - Se \`missingArtifacts\` não estiver vazio: ${BLOCKED_STATE_HANDOFF}
      - Caso contrário, siga a instrução do CLI para criar ou reparar o arquivo de rastreamento configurado pelo schema a partir dos artifacts de planejamento existentes. Não assuma que outro artifact está pronto nem comece a implementação enquanto estiver bloqueado.
-   - Se \`state: "all_done"\`: informe que todas as tarefas rastreadas estão concluídas e sugira revisão ou verificação, conforme couber, antes de arquivar
+   - Se \`state: "all_done"\`: informe que todas as tarefas rastreadas estão concluídas e sugira revisão ou verificação, conforme couber, antes de arquivar. Pule \`lifecycle.before\`. Se \`lifecycle.completed\` estiver presente, leia cada caminho de \`contextFiles\` primeiro e depois trate-o seguindo \`lifecycle.handling\`. Se \`lifecycleError\` estiver presente, reporte-o e finalize.
    - Caso contrário: prossiga para a implementação
 
    Trate \`context\` como uma entrada obrigatória em nível de prompt. Leia e considere
@@ -99,6 +100,10 @@ ${PROJECT_ROOT_GUARD}
    implementação ou artifacts de planejamento, a menos que o usuário peça
    separadamente por esse conteúdo.
 
+   Quando pronto para implementar, uma vez por início ou retomada e antes de qualquer edição:
+   - Se \`lifecycleError\` estiver presente: reporte seus \`issues\` e \`fix\`, e pare antes de editar qualquer arquivo.
+   - Se \`lifecycle.before\` estiver presente: trate-o seguindo \`lifecycle.handling\`.
+
 5. **Mostre o progresso atual**
 
    Exiba:
@@ -118,6 +123,8 @@ ${PROJECT_ROOT_GUARD}
    - Execute de novo as instruções de apply e confirme que a tarefa agora está concluída e que o progresso mudou
    - Continue para a próxima tarefa
 
+   Ignore \`lifecycle\` e \`lifecycleError\` nessas reexecuções. As ações de lifecycle vêm apenas da leitura do Passo 3.
+
    **Pare se:**
    - A tarefa estiver incerta → peça esclarecimento
    - A implementação revelar um problema de design → sugira atualizar artifacts
@@ -130,8 +137,8 @@ ${PROJECT_ROOT_GUARD}
    Exiba:
    - Tarefas concluídas nesta sessão
    - Progresso geral: "N/M tarefas concluídas"
-   - Se tudo concluído: informe que as tarefas rastreadas estão concluídas e sugira revisão ou verificação, conforme couber, antes de arquivar
-   - Se pausado: explique o porquê e aguarde orientação
+   - Se tudo concluído (a última resposta de apply tiver \`state: "all_done"\` em schemas com rastreamento, ou a implementação tiver terminado sem pausar em schemas sem rastreamento de tarefas): informe a conclusão e sugira revisão ou verificação, conforme couber, antes de arquivar. Em seguida, se \`lifecycle.completed\` do Passo 3 estiver presente, trate-o uma vez seguindo \`lifecycle.handling\`. Se \`lifecycleError\` estiver presente, reporte-o e finalize.
+   - Se pausado: explique o porquê e aguarde orientação. Não trate \`lifecycle.completed\`.
 
 **Saída Durante a Implementação**
 
@@ -202,6 +209,9 @@ O que você gostaria de fazer?
 - Considere cada entrada de orientação; explique qualquer conselho inaplicável ou conflitante
 - Não copie contexto de runtime ou orientação da operação para arquivos de implementação ou artifacts de planejamento
 - Preserve o comportamento de estado blocked/ready/all_done controlado pelo CLI e os critérios de conclusão
+- Obtenha ações de lifecycle apenas da leitura do Passo 3, nunca de \`openspec lifecycle actions\`
+- Trate \`lifecycle.before\` uma vez antes das edições e \`lifecycle.completed\` uma vez quando o Apply terminar de implementar (\`state: "all_done"\` em schemas com rastreamento, ou após terminar sem pausar em schemas sem rastreamento de tarefas), nunca quando bloqueado ou pausado
+- O que uma ação faz, inclusive pausar para aguardar entrada, vem das próprias \`instructions\` dela
 
 **Integração com Fluxo Fluido**
 
