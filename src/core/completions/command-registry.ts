@@ -69,7 +69,20 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
     description: CLI_DESCRIPTIONS.update,
     acceptsPositional: true,
     positionalType: 'path',
-    flags: [],
+    flags: [
+      {
+        name: 'force',
+        description: CLI_DESCRIPTIONS.updateForce,
+      },
+      {
+        name: 'dry-run',
+        description: CLI_DESCRIPTIONS.updateDryRun,
+      },
+      {
+        name: 'json',
+        description: CLI_DESCRIPTIONS.updateJson,
+      },
+    ],
   },
   {
     name: 'version',

@@ -79,3 +79,32 @@ confirmar a paridade dos skills gerados.
 ## pack-version-check.mjs
 
 Validates package version consistency before publishing.
+
+## capture-released-fingerprints.mjs
+
+Registra um fingerprint de cada arquivo gerado por cada versão publicada do
+OpenSpec ou do BR-OpenSpec e todos os caminhos relativos de pasta de ferramenta
+gravados por essas versões, em
+`src/core/shared/released-generated-fingerprints.ts` (upstream) ou
+`src/core/shared/released-generated-fingerprints-br.ts` (fork). O `openspec update`
+usa essas listas para distinguir um arquivo intocado de uma release anterior
+(seguro para remover quando não é mais necessário) de um arquivo editado pelo
+usuário (sempre preservado).
+
+**Quando usar**: Após cada publicação no npm, para que a próxima versão reconheça
+a saída da release anterior. Uma versão ausente da lista não torna o update
+inseguro: seus arquivos intocados apenas ficam mantidos como se tivessem sido
+editados.
+
+**Uso**:
+```bash
+pnpm build
+node scripts/capture-released-fingerprints.mjs --package @dynamicworks/br-openspec [--cache DIR] [--only 2.3.0]
+pnpm build
+```
+
+O script instala cada release do npm na pasta de cache, executa
+`init --tools all` em projetos temporários com um `HOME` descartável (uma vez por
+perfil, conjunto anterior de workflows padrão e modo de entrega suportados) e
+reescreve o arquivo de destino. Releases anteriores à 0.12 sem `init`
+não-interativo são ignoradas.

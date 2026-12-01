@@ -57,7 +57,6 @@ import {
 } from './command-generation/index.js';
 import {
   removeOpenSpecSkillDirs,
-  removeOpenSpecCommandFiles,
 } from './tools-manager.js';
 import {
   detectLegacyArtifacts,
@@ -83,6 +82,7 @@ import {
   toolSupportsSkills,
   type ToolSkillStatus,
 } from './shared/index.js';
+import { reconcileCommandFiles, formatKeptCommandFiles } from './shared/command-reconcile.js';
 import { getGlobalConfig, type Delivery, type Profile } from './global-config.js';
 import { getProfileWorkflows, withRouter } from './profiles.js';
 import { formatOptionalWorkflowsNote } from './onboarding-commands.js';
@@ -940,6 +940,7 @@ export class InitCommand {
     commandsSkipped: string[];
     skillsInvocableCommandSkips: string[];
     removedCommandCount: number;
+    leftCommandFiles: { kept: string[]; unchecked: string[] };
     removedSkillCount: number;
   }> {
     const createdTools: typeof tools = [];
@@ -948,6 +949,7 @@ export class InitCommand {
     const commandsSkipped: string[] = [];
     const skillsInvocableCommandSkips: string[] = [];
     let removedCommandCount = 0;
+    const leftCommandFiles = { kept: [] as string[], unchecked: [] as string[] };
     let removedSkillCount = 0;
 
     // Read global config for profile and delivery settings (use --profile override if set)
@@ -1022,7 +1024,10 @@ export class InitCommand {
           }
         }
         if (shouldReconcileCommandFilesForTool(tool.value, delivery)) {
-          removedCommandCount += await this.removeCommandFiles(projectPath, tool.value);
+          const reconciled = await reconcileCommandFiles(projectPath, tool.value, workflows);
+          removedCommandCount += reconciled.removed.length;
+          leftCommandFiles.kept.push(...reconciled.kept);
+          leftCommandFiles.unchecked.push(...reconciled.unchecked);
         }
         if (tool.value === 'github-copilot' && writeCopilotCloud) {
           await writeCopilotCloudFiles(projectPath);
@@ -1062,6 +1067,7 @@ export class InitCommand {
       commandsSkipped,
       skillsInvocableCommandSkips,
       removedCommandCount,
+      leftCommandFiles,
       removedSkillCount,
     };
   }
@@ -1170,6 +1176,7 @@ export class InitCommand {
       commandsSkipped: string[];
       skillsInvocableCommandSkips: string[];
       removedCommandCount: number;
+      leftCommandFiles: { kept: string[]; unchecked: string[] };
       removedSkillCount: number;
     },
     configStatus: 'created' | 'exists' | 'skipped',
@@ -1282,6 +1289,12 @@ export class InitCommand {
     }
     if (results.removedCommandCount > 0) {
       console.log(chalk.dim(INIT_MESSAGES.removedCommands(results.removedCommandCount)));
+    }
+    for (const [headline, ...detail] of formatKeptCommandFiles(results.leftCommandFiles)) {
+      console.log(chalk.yellow(headline));
+      for (const line of detail) {
+        console.log(chalk.dim(line));
+      }
     }
     if (results.removedSkillCount > 0) {
       console.log(chalk.dim(INIT_MESSAGES.removedSkills(results.removedSkillCount)));
@@ -1463,9 +1476,5 @@ export class InitCommand {
 
   private async removeSkillDirs(skillsRoot: string, skillsDir: string): Promise<number> {
     return removeOpenSpecSkillDirs(skillsRoot, skillsDir);
-  }
-
-  private async removeCommandFiles(projectPath: string, toolId: string): Promise<number> {
-    return removeOpenSpecCommandFiles(projectPath, toolId);
   }
 }

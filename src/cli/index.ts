@@ -310,9 +310,36 @@ program
   .command('update [path]')
   .description(CLI_DESCRIPTIONS.update)
   .option('--force', CLI_DESCRIPTIONS.updateForce)
-  .action(async (targetPath = '.', options?: { force?: boolean }) => {
-    try {
-      const resolvedPath = path.resolve(targetPath);
+  .option('--dry-run', CLI_DESCRIPTIONS.updateDryRun)
+  .option('--json', CLI_DESCRIPTIONS.updateJson)
+  .action(
+    async (
+      targetPath = '.',
+      options?: { force?: boolean; dryRun?: boolean; json?: boolean }
+    ) => {
+      try {
+        if (options?.json && !options?.dryRun) {
+          console.error(CLI_DESCRIPTIONS.jsonRequiresDryRun);
+          process.exitCode = 1;
+          return;
+        }
+
+        // A dry run reports the plan and nothing else: no network check, no
+        // upgrade prompt, no output that would break --json.
+        if (options?.dryRun) {
+          const [{ UpdateCommand }, { formatUpdatePlan }] = await Promise.all([
+            import('../core/update.js'),
+            import('../core/update-plan.js'),
+          ]);
+          const plan = await new UpdateCommand({
+            force: options?.force,
+            dryRun: true,
+          }).plan(targetPath);
+          console.log(options?.json ? JSON.stringify(plan, null, 2) : formatUpdatePlan(plan));
+          return;
+        }
+
+        const resolvedPath = path.resolve(targetPath);
       const installDir = getInstallDir();
       // Running from a clone: the version is whatever the branch says, so any
       // upgrade advice would be noise. Decided before the request, so a
@@ -367,11 +394,29 @@ program
         displayCliUpdateNote(latestVersion, resolvedPath);
       }
     } catch (error) {
+      if (options?.dryRun && options?.json) {
+        const message = error instanceof Error ? error.message : String(error);
+        console.log(
+          JSON.stringify(
+            {
+              changes: [],
+              notes: [],
+              failures: [],
+              status: [{ severity: 'error', code: 'update_error', message }],
+            },
+            null,
+            2
+          )
+        );
+        process.exitCode = 1;
+        return;
+      }
       console.log(); // Empty line for spacing
       ora().fail(CLI_MESSAGES.error((error as Error).message));
       process.exit(1);
     }
-  });
+    }
+  );
 
 program
   .command('list')

@@ -87,6 +87,9 @@ export const CLI_DESCRIPTIONS = {
 
   // Opções — update
   updateForce: 'Força atualização mesmo quando as ferramentas estão atualizadas',
+  updateDryRun: 'Informa o que a atualização alteraria sem gravar nada',
+  updateJson: 'Com --dry-run, imprime as alterações planejadas em JSON',
+  jsonRequiresDryRun: '--json só está disponível com --dry-run.',
 
   // Opções — list
   listSpecs: 'Lista especificações em vez de alterações',
@@ -1351,6 +1354,47 @@ export const UPDATE_MESSAGES = {
     surface === 'commands'
       ? 'Reinicie sua IDE para que os novos comandos tenham efeito.'
       : 'Reinicie sua IDE para que as novas skills tenham efeito.',
+  removedOldFromLegacyRoot: (description: string, from: string) =>
+    `Removidos ${description} antigos de ${from}`,
+  couldNotRemoveStaleFile: (rel: string, message: string) =>
+    `Não foi possível remover ${rel}: ${message}`,
+  removedStaleReleasedFiles: (count: number) =>
+    `Removido${count === 1 ? '' : 's'} ${count} arquivo${count === 1 ? '' : 's'} inalterado${count === 1 ? '' : 's'} que uma release anterior do BR-OpenSpec deixou onde nenhuma ferramenta os lê mais.`,
+  unchangedLegacyAutoRemoved:
+    'Estes são arquivos inalterados de uma release anterior do BR-OpenSpec, portanto o update os remove.',
+  keptLegacyAfterSetupFailure:
+    '⚠ Os arquivos da release anterior foram mantidos porque uma ferramenta falhou ao ser configurada. Corrija o problema e execute o update novamente.',
+  leftGlobalPromptsInHome: (count: number) =>
+    `Mantido${count === 1 ? '' : 's'} ${count} arquivo${count === 1 ? '' : 's'} de prompt do BR-OpenSpec na sua pasta pessoal: outros projetos ainda podem usá-los. Execute "openspec update --force" para removê-los.`,
+};
+
+// ═══════════════════════════════════════════════════════════
+// Core — Plano de atualização / --dry-run (src/core/update-plan.ts)
+// ═══════════════════════════════════════════════════════════
+
+export const UPDATE_PLAN_MESSAGES = {
+  noChanges: 'Nenhuma alteração: skills e comandos estão atualizados.',
+  wouldChange: (count: number) => `${count} arquivo(s) seriam alterados:`,
+  note: (message: string) => `Nota: ${message}`,
+  wouldFail: (tool: string, error: string) => `Falharia: ${tool} (${error})`,
+  planRequiresDryRun: 'plan() exige que o comando update seja construído com dryRun: true',
+  legacyToolDirectoriesNote:
+    'Movimentações de um diretório de ferramenta renomeado são listadas como uma atualização não interativa as faria. No terminal, o update pergunta primeiro, e recusar mantém esses arquivos onde estão.',
+  legacyArtifactsNote:
+    'Foram encontrados artefatos legados do BR-OpenSpec. O update só os limpa com --force ou quando você confirma no terminal, portanto este plano os deixa intactos; --dry-run --force lista essa limpeza.',
+};
+
+// ═══════════════════════════════════════════════════════════
+// Core — Reconciliação de arquivos de comando (src/core/shared/command-reconcile.ts)
+// ═══════════════════════════════════════════════════════════
+
+export const COMMAND_RECONCILE_MESSAGES = {
+  keptHeadline: (count: number) =>
+    `Mantido${count === 1 ? '' : 's'} ${count} ${count === 1 ? 'arquivo de comando que não corresponde' : 'arquivos de comando que não correspondem'} ao que o BR-OpenSpec gerou (provavelmente editado${count === 1 ? '' : 's'}):`,
+  keptAdvice: 'Mova o que quiser manter para a skill e depois exclua manualmente.',
+  uncheckedHeadline: (count: number) =>
+    `Mantido${count === 1 ? '' : 's'} ${count} ${count === 1 ? 'arquivo de comando no lugar porque não pôde ser lido ou removido' : 'arquivos de comando no lugar porque não puderam ser lidos ou removidos'}:`,
+  uncheckedAdvice: 'Verifique as permissões dos arquivos ou links simbólicos e depois exclua manualmente.',
 };
 
 // ═══════════════════════════════════════════════════════════

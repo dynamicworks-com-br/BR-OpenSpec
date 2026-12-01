@@ -5,6 +5,7 @@ import type { Delivery } from './global-config.js';
 import { ALL_WORKFLOWS, SKILL_WORKFLOWS, withRouter } from './profiles.js';
 import { CommandAdapterRegistry } from './command-generation/index.js';
 import { getConfiguredTools } from './shared/index.js';
+import { classifyCommandFiles } from './shared/command-reconcile.js';
 import {
   shouldGenerateCommandsForTool,
   shouldGenerateSkillsForTool,
@@ -13,7 +14,8 @@ import {
 } from './command-surface.js';
 import { readSharedSkillTarget } from './shared-skill-target.js';
 import { FileSystemUtils } from '../utils/file-system.js';
-import { isLegacyCodexSkillEquivalentToCurrent } from './shared/skill-content-equivalence.js';
+import { DISK_VIEW, type FileView } from './file-view.js';
+import { isRedundantLegacyCopy } from './shared/skill-content-equivalence.js';
 import {
   hasGlobalSkillTarget,
   resolveToolSkillsDir,
@@ -61,8 +63,11 @@ function toKnownCommandWorkflows(workflows: readonly string[]): CommandWorkflowI
 /**
  * Returns tools that are configured via either skills or commands.
  */
-export function getConfiguredToolsForProfileSync(projectPath: string): string[] {
-  return getConfiguredTools(projectPath);
+export function getConfiguredToolsForProfileSync(
+  projectPath: string,
+  view: FileView = DISK_VIEW
+): string[] {
+  return getConfiguredTools(projectPath, view);
 }
 
 /**
@@ -77,7 +82,8 @@ export function hasToolProfileOrDeliveryDrift(
   projectPath: string,
   toolId: string,
   desiredWorkflows: readonly string[],
-  delivery: Delivery
+  delivery: Delivery,
+  view: FileView = DISK_VIEW
 ): boolean {
   const tool = AI_TOOLS.find((t) => t.value === toolId);
   if (!tool || !toolSupportsSkills(tool)) return false;
@@ -92,16 +98,16 @@ export function hasToolProfileOrDeliveryDrift(
   const shouldGenerateCommands = shouldGenerateCommandsForTool(toolId, delivery);
 
   const sharedTarget = tool.skillsDir
-    ? readSharedSkillTarget(projectPath, tool.skillsDir)
+    ? readSharedSkillTarget(projectPath, tool.skillsDir, view)
     : undefined;
   for (const root of tool.legacySkillsDirs ?? []) {
     for (const workflow of knownDesiredWorkflows) {
       const dirName = WORKFLOW_TO_SKILL_DIR[workflow];
       const legacySkill = path.join(projectPath, root, 'skills', dirName, 'SKILL.md');
-      if (!fs.existsSync(legacySkill)) continue;
+      if (!view.exists(legacySkill)) continue;
 
       const currentSkill = path.join(skillsDir, dirName, 'SKILL.md');
-      if (!fs.existsSync(currentSkill) || sharedTarget !== toolId) {
+      if (!view.exists(currentSkill) || sharedTarget !== toolId) {
         return true;
       }
       try {
@@ -111,16 +117,11 @@ export function hasToolProfileOrDeliveryDrift(
         ) {
           continue;
         }
-        // Equivalent generated copies are actionable: migration can safely
-        // remove the redundant legacy file even when version, line endings,
-        // or supported invocation syntax changed. Materially divergent copies
-        // stay in place without forcing an update on every run.
-        if (
-          isLegacyCodexSkillEquivalentToCurrent(
-            fs.readFileSync(legacySkill, 'utf-8'),
-            fs.readFileSync(currentSkill, 'utf-8')
-          )
-        ) {
+        // Redundant copies are actionable: migration can safely remove a
+        // legacy file that matches the current one, or that is untouched
+        // output of an older release. Copies holding user edits stay in place
+        // without forcing an update on every run.
+        if (isRedundantLegacyCopy(view.read(legacySkill), view.read(currentSkill), true)) {
           return true;
         }
       } catch {
@@ -133,7 +134,7 @@ export function hasToolProfileOrDeliveryDrift(
     for (const workflow of knownDesiredWorkflows) {
       const dirName = WORKFLOW_TO_SKILL_DIR[workflow];
       const skillFile = path.join(skillsDir, dirName, 'SKILL.md');
-      if (!fs.existsSync(skillFile)) {
+      if (!view.exists(skillFile)) {
         return true;
       }
     }
@@ -143,7 +144,7 @@ export function hasToolProfileOrDeliveryDrift(
       if (desiredWorkflowSet.has(workflow)) continue;
       const dirName = WORKFLOW_TO_SKILL_DIR[workflow];
       const skillDir = path.join(skillsDir, dirName);
-      if (fs.existsSync(skillDir)) {
+      if (view.exists(skillDir)) {
         return true;
       }
     }
@@ -151,7 +152,7 @@ export function hasToolProfileOrDeliveryDrift(
     for (const workflow of SKILL_WORKFLOWS) {
       const dirName = WORKFLOW_TO_SKILL_DIR[workflow];
       const skillDir = path.join(skillsDir, dirName);
-      if (fs.existsSync(skillDir)) {
+      if (view.exists(skillDir)) {
         return true;
       }
     }
@@ -161,7 +162,7 @@ export function hasToolProfileOrDeliveryDrift(
     for (const workflow of knownDesiredCommandWorkflows) {
       const cmdPath = adapter.getFilePath(workflow);
       const fullPath = path.isAbsolute(cmdPath) ? cmdPath : path.join(projectPath, cmdPath);
-      if (!fs.existsSync(fullPath)) {
+      if (!view.exists(fullPath)) {
         return true;
       }
     }
@@ -171,17 +172,16 @@ export function hasToolProfileOrDeliveryDrift(
       if (desiredCommandWorkflowSet.has(workflow)) continue;
       const cmdPath = adapter.getFilePath(workflow);
       const fullPath = path.isAbsolute(cmdPath) ? cmdPath : path.join(projectPath, cmdPath);
-      if (fs.existsSync(fullPath)) {
+      if (view.exists(fullPath)) {
         return true;
       }
     }
   } else if (shouldReconcileCommandFilesForTool(toolId, delivery) && adapter) {
-    for (const workflow of ALL_WORKFLOWS) {
-      const cmdPath = adapter.getFilePath(workflow);
-      const fullPath = path.isAbsolute(cmdPath) ? cmdPath : path.join(projectPath, cmdPath);
-      if (fs.existsSync(fullPath)) {
-        return true;
-      }
+    // Only generated output is drift. Files cleanup keeps (edits, older
+    // versions, unreadable entries) stay on disk by design; counting them would
+    // re-sync on every update.
+    if (classifyCommandFiles(projectPath, toolId, knownDesiredCommandWorkflows, view).generated.length > 0) {
+      return true;
     }
   }
 
@@ -195,11 +195,14 @@ export function getToolsNeedingProfileSync(
   projectPath: string,
   desiredWorkflows: readonly string[],
   delivery: Delivery,
-  configuredTools?: readonly string[]
+  configuredTools?: readonly string[],
+  view: FileView = DISK_VIEW
 ): string[] {
-  const tools = configuredTools ? [...new Set(configuredTools)] : getConfiguredToolsForProfileSync(projectPath);
+  const tools = configuredTools
+    ? [...new Set(configuredTools)]
+    : getConfiguredToolsForProfileSync(projectPath, view);
   return tools.filter((toolId) =>
-    hasToolProfileOrDeliveryDrift(projectPath, toolId, desiredWorkflows, delivery)
+    hasToolProfileOrDeliveryDrift(projectPath, toolId, desiredWorkflows, delivery, view)
   );
 }
 
