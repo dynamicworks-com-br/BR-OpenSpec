@@ -30,7 +30,7 @@ import {
   readProjectConfig,
   type ProjectConfig,
 } from '../../core/project-config.js';
-import { parseTaskLines, type ParsedTask } from '../../utils/task-progress.js';
+import { parseLocatedTaskLines, type ParsedTask } from '../../utils/task-progress.js';
 import { WORKFLOW_MESSAGES } from '../../messages/index.js';
 import { FileSystemUtils } from '../../utils/file-system.js';
 
@@ -269,14 +269,7 @@ interface LocatedTask extends ParsedTask {
 
 /** Acrescenta a localização (caminho e linha, base 1) sem mudar o parser de tarefas. */
 function parseLocatedTasks(content: string, sourcePath: string): LocatedTask[] {
-  const tasks: LocatedTask[] = [];
-
-  for (const [index, line] of content.split('\n').entries()) {
-    const [task] = parseTaskLines(line);
-    if (task) tasks.push({ ...task, sourcePath, line: index + 1 });
-  }
-
-  return tasks;
+  return parseLocatedTaskLines(content).map((task) => ({ ...task, sourcePath }));
 }
 
 function toTaskItems(parsed: LocatedTask[]): TaskItem[] {
