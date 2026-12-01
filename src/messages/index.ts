@@ -1454,6 +1454,7 @@ export const VERSION_CHECK_MESSAGES = {
   runningFrom: (installDir: string) => `  Executando a partir de: ${installDir}`,
   updateProjectDependency: (packageName: string) =>
     `  Atualize a dependência ${packageName} neste projeto.`,
+  nixUpdate: '  Atualize o BR-OpenSpec pelo Nix, da forma como você o instalou.',
   rerunUpdateHint: '  Depois execute "openspec update" novamente para aplicar os novos fluxos de trabalho.',
   upgradePrompt: (latest: string) => `Atualizar para v${latest} agora?`,
   upgradeIncompleteLine1: 'A atualização não foi concluída. Uma instalação global pode precisar de',
