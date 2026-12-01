@@ -20,8 +20,34 @@ const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 // risco de injeção a partir dos valores do marcador ou da saída do git.
 const git = (args) => execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8' }).trim();
 
-// Caminhos que pertencem ao subsistema workspace beta (adiado nas sincronizações).
-const WORKSPACE_RE = /workspace|context-store|context_store|initiative|planning-home|open-surface|legacy-state|foundation|registry|collections/i;
+// Caminhos ancorados que pertencem ao subsistema workspace/stores beta ou
+// superfícies adiadas nas sincronizações (website, docs-lab).
+const DEFERRED_PATH_PATTERNS = [
+  /^src\/core\/store\//,
+  /^src\/core\/(root-selection|file-state|change-status-policy|planning-home|worksets)\.ts$/,
+  /^src\/(cli\/)?commands\/(store|workset|doctor)\b/,
+  /^src\/core\/templates\/workflows\/store-selection\.ts$/,
+  /^test\/.*\/(store|workset)([-.]|$)/,
+  /^test\/.*\/root-selection\b/,
+  /^test\/cli-e2e\/store-/,
+  /^docs-lab\//,
+  /^website\//,
+];
+
+// Caminhos explicitamente permitidos (evitam falsos positivos históricos como
+// pnpm-workspace.yaml, command-registry.ts e .changeset/*).
+const ALLOWED_PATH_PATTERNS = [
+  /^pnpm-workspace\.yaml$/,
+  /^src\/core\/completions\/command-registry\.ts$/,
+  /^\.changeset\//,
+];
+
+function isDeferredPath(filePath) {
+  if (ALLOWED_PATH_PATTERNS.some((re) => re.test(filePath))) {
+    return false;
+  }
+  return DEFERRED_PATH_PATTERNS.some((re) => re.test(filePath));
+}
 
 function loadMarker() {
   try {
@@ -40,8 +66,19 @@ function main() {
   const ref = `${remote}/${branch}`;
 
   if (!process.argv.includes('--no-fetch')) {
-    process.stdout.write(`→ git fetch ${remote} --tags ...\n`);
-    try { git(['fetch', remote, '--tags']); } catch {
+    process.stdout.write(`→ git fetch ${remote} --no-tags (+refs/tags/* -> refs/tags/${remote}/*) ...\n`);
+    try {
+      git([
+        'fetch',
+        remote,
+        '--no-tags',
+        `+refs/heads/${branch}:refs/remotes/${remote}/${branch}`,
+        `+refs/tags/*:refs/tags/${remote}/*`,
+      ]);
+      // Evita que fetches futuros do remote upstream importem tags no namespace
+      // global local e colidam com tags do próprio fork (ex.: v2.0.0).
+      git(['config', `remote.${remote}.tagOpt`, '--no-tags']);
+    } catch {
       console.error(`✖ Falha ao buscar o remote "${remote}". Configure-o com:`);
       console.error(`  git remote add ${remote} https://github.com/${marker.upstreamRepo}.git`);
       process.exit(1);
@@ -49,7 +86,13 @@ function main() {
   }
 
   const tip = git(['rev-parse', ref]);
-  const tipTag = git(['tag', '--points-at', ref]).split('\n').filter(Boolean).join(', ') || '(sem tag)';
+  const upstreamTagPrefix = `refs/tags/${remote}/`;
+  const tipTag =
+    git(['for-each-ref', '--points-at', ref, '--format=%(refname)', upstreamTagPrefix])
+      .split('\n')
+      .filter(Boolean)
+      .map((name) => name.slice(upstreamTagPrefix.length))
+      .join(', ') || '(sem tag)';
 
   console.log('\n══════════════════════════════════════════════════════════════');
   console.log(` Status de sincronização — ${marker.upstreamRepo}`);
@@ -65,25 +108,39 @@ function main() {
   const commits = git(['rev-list', '--reverse', `${from}..${ref}`]).split('\n').filter(Boolean);
   const rows = commits.map((sha) => {
     const subject = git(['show', '-s', '--format=%s', sha]);
-    const files = git(['show', '--name-only', '--format=', sha]);
-    const isWorkspace = files.split('\n').some((f) => f && WORKSPACE_RE.test(f));
-    return { sha: sha.slice(0, 8), subject, kind: isWorkspace ? 'WORKSPACE' : 'STABLE' };
+    const files = git(['show', '--name-only', '--format=', sha]).split('\n').filter(Boolean);
+    const deferredFiles = files.filter(isDeferredPath);
+    const stableFiles = files.filter((f) => !isDeferredPath(f));
+    let kind = 'STABLE';
+    if (deferredFiles.length > 0 && stableFiles.length === 0) {
+      kind = 'WORKSPACE';
+    } else if (deferredFiles.length > 0 && stableFiles.length > 0) {
+      kind = 'MIXED';
+    }
+    return { sha: sha.slice(0, 8), subject, kind, deferredFiles };
   });
 
   const stable = rows.filter((r) => r.kind === 'STABLE');
+  const mixed = rows.filter((r) => r.kind === 'MIXED');
   const workspace = rows.filter((r) => r.kind === 'WORKSPACE');
 
-  console.log(`\n ${commits.length} commit(s) novo(s): ${stable.length} STABLE · ${workspace.length} WORKSPACE (beta, adiado)\n`);
+  console.log(
+    `\n ${commits.length} commit(s) novo(s): ${stable.length} STABLE · ${mixed.length} MIXED (recortar) · ${workspace.length} WORKSPACE (adiado)\n`
+  );
   for (const r of rows) {
-    const tag = r.kind === 'STABLE' ? '  STABLE   ' : '  workspace';
+    const tag =
+      r.kind === 'STABLE' ? '  STABLE   ' : r.kind === 'MIXED' ? '  MIXED    ' : '  workspace';
     console.log(` ${tag} ${r.sha}  ${r.subject}`);
+    if (r.kind === 'MIXED') {
+      console.log(`             ↳ adiados: ${r.deferredFiles.join(', ')}`);
+    }
   }
 
   console.log('\n──────────────────────────────────────────────────────────────');
-  console.log(' Próximo passo: portar e traduzir os commits STABLE (Bloco A),');
-  console.log(' commit a commit por tema. NÃO faça `git merge`. Os WORKSPACE');
-  console.log(' ficam adiados (ver §9 do plano de sync). Ao terminar, atualize');
-  console.log(' .upstream-sync.json e crie a tag synced/upstream-<versão>.');
+  console.log(' Próximo passo: portar e traduzir o estado líquido dos commits');
+  console.log(' STABLE e a parte estável dos MIXED, commit a commit por tema.');
+  console.log(' NÃO faça `git merge`. Os WORKSPACE ficam adiados. Ao terminar,');
+  console.log(' atualize .upstream-sync.json e crie a tag synced/upstream-<versão>.');
   console.log('──────────────────────────────────────────────────────────────\n');
 }
 
