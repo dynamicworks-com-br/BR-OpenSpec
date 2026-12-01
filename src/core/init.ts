@@ -11,6 +11,7 @@ import ora from 'ora';
 import * as fs from 'fs';
 import { createRequire } from 'module';
 import { FileSystemUtils } from '../utils/file-system.js';
+import { forgetProjectSkills } from './project-skills-scope.js';
 import {
   getSkillReferenceTransformer,
   transformToSkillReferences,
@@ -67,7 +68,7 @@ import {
   toolSupportsSkills,
   type ToolSkillStatus,
 } from './shared/index.js';
-import { reconcileCommandFiles, formatKeptCommandFiles } from './shared/command-reconcile.js';
+import { classifyCommandFiles, reconcileCommandFiles, formatKeptCommandFiles } from './shared/command-reconcile.js';
 import {
   cleanUpRetiredTools,
   findRetiredTool,
@@ -76,14 +77,27 @@ import {
 } from './retired-tools.js';
 import { pruneEmptyParents } from './released-output-sweep.js';
 import { getGlobalConfig, type Delivery, type Profile } from './global-config.js';
+import {
+  SKILL_SCOPES,
+  describeRemovedSkills,
+  describeSkillsError,
+  installGlobalSkills,
+  isHomeFolder,
+  projectHasOwnSkills,
+  readGlobalSkills,
+  supportsGlobalSkills,
+  type SkillScope,
+} from './global-skills.js';
 import { getProfileWorkflows, withRouter } from './profiles.js';
 import { formatOptionalWorkflowsNote } from './onboarding-commands.js';
 import { getAvailableTools } from './available-tools.js';
 import { usesSharedSkills } from './shared/skill-paths.js';
 import { installSharedSkills } from './shared/shared-skill-install.js';
-import { realFileOps } from './update-plan.js';
+import { realFileOps, UpdatePlanRecorder } from './update-plan.js';
 import { DISK_VIEW } from './file-view.js';
+import { rememberProject } from './known-projects.js';
 import {
+  computeProfileMigration,
   migrateIfNeeded,
   migrateLegacyToolDirs,
   describeLegacyMigration,
@@ -166,6 +180,8 @@ type InitCommandOptions = {
    * leaves the decision to config, migration, or an interactive prompt.
    */
   copilotCloud?: boolean;
+  /** `--scope`: keep the skills for this machine (`global`) or in the project (`project`). */
+  scope?: string;
 };
 
 type ValidatedInitTool = {
@@ -194,6 +210,11 @@ export class InitCommand {
   private readonly profileOverride?: string;
   private readonly animation: boolean;
   private readonly copilotCloudOption?: boolean;
+  private readonly scopeOption?: SkillScope;
+  /** True when no flag, environment variable or saved setting chose the scope. */
+  private scopeIsDefault = false;
+  /** What the tool picker returned, kept so a second step does not ask again. */
+  private pickedTools?: string[];
 
   constructor(options: InitCommandOptions = {}) {
     this.toolsArg = options.tools;
@@ -203,6 +224,10 @@ export class InitCommand {
     this.profileOverride = options.profile;
     this.animation = options.animation ?? true;
     this.copilotCloudOption = options.copilotCloud;
+    if (options.scope !== undefined && !(SKILL_SCOPES as readonly string[]).includes(options.scope)) {
+      throw new Error(INIT_MESSAGES.invalidScope(options.scope));
+    }
+    this.scopeOption = options.scope as SkillScope | undefined;
   }
 
   async execute(targetPath: string): Promise<void> {
@@ -217,20 +242,7 @@ export class InitCommand {
     // migrar diretórios ou gerar skills se o idioma não puder ser aplicado.
     await this.assertLanguageCanBeApplied(projectPath, openspecPath);
 
-    // Check for legacy artifacts and handle cleanup
-    const deferredLegacyCleanup = await this.handleLegacyCleanup(projectPath, extendMode);
-
-    // Migrate OpenSpec-managed skills left in renamed tool directories
-    // (e.g. .kimi -> .kimi-code) before detection so they stay recognized.
-    migrateLegacyToolDirs(projectPath);
-
-    // Detect available tools in the project (task 7.1)
     const detectedTools = getAvailableTools(projectPath);
-
-    // Migration check: migrate existing projects to profile system (task 7.3)
-    if (extendMode) {
-      migrateIfNeeded(projectPath, detectedTools);
-    }
 
     // Validate profile override early so invalid values fail before tool setup.
     // The resolved value is consumed later when generation reads effective config.
@@ -238,8 +250,33 @@ export class InitCommand {
     // the user press Enter before seeing the error.
     this.resolveProfileOverride();
 
-    // Show animated welcome screen (interactive mode only)
     const canPrompt = this.canPromptInteractively();
+    if ((await this.resolveSkillScope(projectPath, detectedTools)) === 'global') {
+      const done = await this.setUpWithGlobalSkills(projectPath, openspecPath, {
+        extendMode,
+        toolStates: getToolStates(projectPath),
+        detectedTools,
+      });
+      if (done) {
+        rememberProject(projectPath);
+        return;
+      }
+      // The tools picked need project scope, and nobody asked for global: set up the project.
+    }
+
+    // Check for legacy artifacts and handle cleanup
+    const deferredLegacyCleanup = await this.handleLegacyCleanup(projectPath, extendMode);
+
+    // Migrate OpenSpec-managed skills left in renamed tool directories
+    // (e.g. .kimi -> .kimi-code) before detection so they stay recognized.
+    migrateLegacyToolDirs(projectPath);
+
+    // Migration check: migrate existing projects to profile system (task 7.3)
+    if (extendMode) {
+      migrateIfNeeded(projectPath, getAvailableTools(projectPath));
+    }
+
+    // Show animated welcome screen (interactive mode only)
     if (canPrompt) {
       const { showWelcomeScreen } = await import('../ui/welcome-screen.js');
       await showWelcomeScreen(this.getActiveWorkflows(), { animate: this.animation });
@@ -329,6 +366,8 @@ export class InitCommand {
     const copilotPresent = wroteCloud ? await listManagedCloudFiles(projectPath) : [];
     const copilotCollisions = wroteCloud ? await findUnmanagedCloudFiles(projectPath) : [];
 
+    rememberProject(projectPath);
+
     // Display success message
     this.displaySuccessMessage(projectPath, validatedTools, results, configStatus, {
       write: copilotDecision.write,
@@ -347,6 +386,198 @@ export class InitCommand {
   // ═══════════════════════════════════════════════════════════
   // VALIDATION & SETUP
   // ═══════════════════════════════════════════════════════════
+
+  private async resolveSkillScope(
+    projectPath: string,
+    detectedTools: readonly AIToolOption[]
+  ): Promise<SkillScope> {
+    if (this.toolsArg?.trim().toLowerCase() === 'none') return 'project';
+    if (this.scopeOption) return this.scopeOption;
+    if (projectHasOwnSkills(projectPath)) return 'project';
+    const fromEnv = process.env.OPENSPEC_SKILLS_SCOPE?.trim();
+    if (fromEnv) {
+      if (!(SKILL_SCOPES as readonly string[]).includes(fromEnv)) {
+        throw new Error(INIT_MESSAGES.invalidScopeEnv(fromEnv));
+      }
+      return fromEnv as SkillScope;
+    }
+    const saved = getGlobalConfig().skillsScope;
+    if (saved) return saved;
+    if (
+      this.copilotCloudOption ||
+      (this.toolsArg?.trim().toLowerCase() !== 'all' &&
+        (this.resolveToolsArg() ?? detectedTools.map((tool) => tool.value)).some(
+          (id) => !supportsGlobalSkills(id)
+        ))
+    ) {
+      return 'project';
+    }
+    // Nobody chose this: it can still give way to what the tool picker returns.
+    this.scopeIsDefault = true;
+    return 'global';
+  }
+
+  /**
+   * Set up a project that uses the skills installed for this machine: the
+   * project gets its openspec/ folder, the skills go to the home folder.
+   */
+  private async setUpWithGlobalSkills(
+    projectPath: string,
+    openspecPath: string,
+    context: {
+      extendMode: boolean;
+      toolStates: Map<string, ToolSkillStatus>;
+      detectedTools: AIToolOption[];
+    }
+  ): Promise<boolean> {
+    if (this.copilotCloudOption === true) {
+      throw new Error(INIT_MESSAGES.copilotCloudNeedsProjectScope);
+    }
+    if (isHomeFolder(projectPath)) {
+      throw new Error(INIT_MESSAGES.homeFolderRefused);
+    }
+    let installed: Awaited<ReturnType<typeof readGlobalSkills>>;
+    try {
+      installed = await readGlobalSkills();
+    } catch (error) {
+      throw new Error(INIT_MESSAGES.couldNotReadGlobalSkills(describeSkillsError(error)));
+    }
+    const movesProject = projectHasOwnSkills(projectPath);
+    const configured = movesProject ? getConfiguredTools(projectPath) : [];
+    const selected =
+      this.toolsArg !== undefined || (!installed.skills.length && !movesProject)
+        ? await this.getSelectedTools(context.toolStates, context.extendMode, context.detectedTools, projectPath)
+        : configured;
+    const tools = this.validateTools(selected, context.toolStates);
+    const supported = tools.filter((tool) => supportsGlobalSkills(tool.value));
+    const unsupported = tools.filter((tool) => !supportsGlobalSkills(tool.value));
+    // A default scope follows the tools, as it does for --tools: a tool picked
+    // at the prompt that needs project scope gets a project install.
+    if (this.scopeIsDefault && this.toolsArg === undefined && !movesProject && unsupported.length > 0) {
+      this.pickedTools = selected;
+      return false;
+    }
+    if (unsupported.length > 0 && this.toolsArg?.trim().toLowerCase() !== 'all') {
+      console.log(
+        chalk.yellow(
+          INIT_MESSAGES.toolsNotCoveredByGlobal(
+            unsupported.map((tool) => tool.name).join(', '),
+            unsupported.map((tool) => tool.value).join(','),
+            unsupported.length === 1
+          )
+        )
+      );
+    }
+    // Even with the global skills on this machine: a tool asked for by name was not set up.
+    if (tools.length > 0 && supported.length === 0 && (installed.skills.length === 0 || this.toolsArg !== undefined)) {
+      throw new Error(
+        INIT_MESSAGES.noneSelectedCoveredByGlobal(tools.map((tool) => tool.value).join(','))
+      );
+    }
+
+    // Moving a project: check first, and remove its copies only once the global ones are in place.
+    if (movesProject) {
+      // A tool the global skills don't cover would be left with no skills at all.
+      const uncovered = AI_TOOLS.filter(
+        (tool) => configured.includes(tool.value) && usesSharedSkills(tool) && !supportsGlobalSkills(tool.value)
+      );
+      if (uncovered.length > 0) {
+        throw new Error(
+          INIT_MESSAGES.projectToolsNotCoveredByGlobal(uncovered.map((tool) => tool.name).join(', '))
+        );
+      }
+      // The GitHub-hosted Copilot agent only sees skills kept in the project.
+      const cloudIsOn =
+        this.copilotCloudOption !== false &&
+        (readCopilotCloudOptIn(projectPath) ?? (await hasExistingManagedCloudFiles(projectPath)));
+      if (cloudIsOn) {
+        throw new Error(INIT_MESSAGES.projectHasCopilotCloudCannotMove);
+      }
+      await this.removeProjectSkills(projectPath, { checkOnly: true });
+    }
+    // A project that moves brings its tools along, so each keeps its skills.
+    const movedTools = movesProject
+      ? getConfiguredTools(projectPath).filter((id) => supportsGlobalSkills(id))
+      : [];
+    const migration =
+      movesProject && !this.resolveProfileOverride()
+        ? computeProfileMigration(projectPath, context.detectedTools)
+        : null;
+    let globalSkills: { count: number } | undefined;
+    if (installed.skills.length || supported.length || movedTools.length) {
+      const result = await installGlobalSkills({
+        toolIds: [...new Set([...supported.map((tool) => tool.value), ...movedTools])],
+        workflows: migration?.workflows ?? this.getActiveWorkflows(),
+        version: OPENSPEC_VERSION,
+      });
+      globalSkills = { count: result.skills.length };
+      const removed = describeRemovedSkills(result.removedSkills);
+      if (removed) console.log(chalk.dim(removed));
+    }
+    if (movesProject) {
+      if (!globalSkills?.count) throw new Error(INIT_MESSAGES.noGlobalSkillsInstalled);
+      if (migration) migrateIfNeeded(projectPath, context.detectedTools);
+      if (this.copilotCloudOption === false) {
+        await removeCopilotCloudFiles(projectPath, undefined, () => persistCopilotCloudOptIn(projectPath, false, true));
+      }
+      await this.removeProjectSkills(projectPath);
+      console.log(INIT_MESSAGES.commitRemovedFilesHint);
+    }
+    await this.createDirectoryStructure(openspecPath, context.extendMode);
+    const configStatus = await this.createConfig(openspecPath, context.extendMode);
+    this.displaySuccessMessage(
+      projectPath,
+      supported,
+      {
+        createdTools: supported,
+        refreshedTools: [],
+        failedTools: [],
+        removedCommandCount: 0,
+        leftCommandFiles: { kept: [], unchecked: [] },
+        removedSkillCount: 0,
+      },
+      configStatus,
+      { write: false, skippedUndecided: false, present: [], collisions: [], removed: 0 },
+      globalSkills
+    );
+    return true;
+  }
+
+  /**
+   * Take BR-OpenSpec's skills, and the command files 1.x/2.x wrote, out of the
+   * project for a switch to the global skills. A file with the user's own
+   * changes stops the switch before anything is removed.
+   */
+  private async removeProjectSkills(projectPath: string, options: { checkOnly?: boolean } = {}): Promise<void> {
+    const configured = getConfiguredTools(projectPath);
+    const commandTools = configured.filter((id) => shouldReconcileCommandFilesForTool(id));
+    const input = {
+      projectPath,
+      tools: AI_TOOLS.filter((tool) => configured.includes(tool.value)),
+      version: OPENSPEC_VERSION,
+      workflowsFor: () => [],
+      view: DISK_VIEW,
+    };
+    // A dry pass first: what would stay behind because the user changed it.
+    const plan = await installSharedSkills({ ...input, ops: new UpdatePlanRecorder(projectPath), writesToDisk: false });
+    for (const error of plan.toolFailures.values()) throw error;
+    const commands = commandTools.map((id) => classifyCommandFiles(projectPath, id, [], DISK_VIEW, true));
+    const kept = commands.flatMap((files) => [...files.kept, ...files.unchecked]).map(FileSystemUtils.toPosixPath);
+    if (kept.length) {
+      throw new Error(INIT_MESSAGES.filesHaveOwnChanges(kept.join(', ')));
+    }
+    if (options.checkOnly) return;
+    const paths = new Set(commands.flatMap((files) => files.generated.map((file) => file.cmdPath)));
+    for (const file of paths) {
+      await realFileOps.removeFile(FileSystemUtils.resolveProjectArtifactPath(projectPath, file), 'openspec');
+    }
+    await pruneEmptyParents(projectPath, [...paths].map(FileSystemUtils.toPosixPath));
+    const cleanup = await installSharedSkills({ ...input, ops: realFileOps, writesToDisk: true });
+    for (const error of cleanup.toolFailures.values()) throw error;
+    // The skills are gone from the repo, so a saved "keep them here" no longer holds.
+    await forgetProjectSkills(projectPath).catch(() => {});
+    console.log(chalk.dim(INIT_MESSAGES.removedProjectOwnSkills));
+  }
 
   private async validate(
     projectPath: string,
@@ -591,8 +822,9 @@ export class InitCommand {
     toolStates: Map<string, ToolSkillStatus>,
     extendMode: boolean,
     detectedTools: AIToolOption[],
-    _projectPath: string
+    projectPath: string
   ): Promise<string[]> {
+    if (this.pickedTools) return this.pickedTools;
     // Check for --tools flag first
     const nonInteractiveSelection = this.resolveToolsArg();
     if (nonInteractiveSelection !== null) {
@@ -624,6 +856,13 @@ export class InitCommand {
 
     if (validTools.length === 0) {
       throw new Error(INIT_MESSAGES.noToolsAvailable);
+    }
+
+    const { detectAgents } = await import('skills');
+    const machineAgents = new Set((await detectAgents({ cwd: projectPath })).agents.map((agent) => agent.id));
+    for (const tool of AI_TOOLS) {
+      const agent = installerAgent(tool.value);
+      if (agent.id !== 'universal' && machineAgents.has(agent.id)) detectedToolIds.add(tool.value);
     }
 
     // Interactive mode: show searchable multi-select
@@ -1097,7 +1336,8 @@ export class InitCommand {
       present: string[];
       collisions: string[];
       removed: number;
-    }
+    },
+    globalSkills?: { count: number }
   ): void {
     console.log();
     console.log(
@@ -1119,7 +1359,9 @@ export class InitCommand {
 
     // Show counts (respecting profile filter)
     const successfulTools = [...results.createdTools, ...results.refreshedTools];
-    if (successfulTools.length > 0) {
+    if (globalSkills) {
+      console.log(INIT_MESSAGES.globalSkillsSummary(globalSkills.count));
+    } else if (successfulTools.length > 0) {
       const globalConfig = getGlobalConfig();
       const profile: Profile = (this.profileOverride as Profile) ?? globalConfig.profile ?? 'core';
       const workflows = withRouter(getProfileWorkflows(profile, globalConfig.workflows));
@@ -1166,7 +1408,7 @@ export class InitCommand {
     }
 
     // Show manual setup notes for tools that need extra configuration
-    for (const tool of successfulTools) {
+    for (const tool of successfulTools.filter((tool) => !globalSkills || installerAgent(tool.value).id === 'universal')) {
       const setupNote = AI_TOOLS.find((t) => t.value === tool.value)?.setupNote;
       if (setupNote) {
         console.log(chalk.yellow(UPDATE_MESSAGES.setupRequiredFor(tool.name, setupNote)));

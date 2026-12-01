@@ -88,7 +88,7 @@ describe('openspec CLI e2e basics', () => {
       .join(', ');
     const normalizedOutput = result.stdout.replace(/\s+/g, ' ').trim();
     expect(normalizedOutput).toContain(
-      `Configura ferramentas de IA não interativamente. Use "all", "none" ou uma lista separada por vírgula: ${expectedTools}`
+      `Use "all", "none" ou uma lista separada por vírgula: ${expectedTools}`
     );
     expect(normalizedOutput).toContain('--language <language>');
   });

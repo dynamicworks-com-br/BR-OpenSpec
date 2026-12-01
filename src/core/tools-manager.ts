@@ -42,6 +42,13 @@ import { realFileOps } from './update-plan.js';
 import { DISK_VIEW } from './file-view.js';
 import { getGlobalConfig, type Profile } from './global-config.js';
 import { getProfileWorkflows, ALL_WORKFLOWS, withRouter } from './profiles.js';
+import {
+  installGlobalSkills,
+  projectHasOwnSkills,
+  readGlobalSkills,
+  supportsGlobalSkills,
+} from './global-skills.js';
+import { keepsProjectSkills } from './project-skills-scope.js';
 
 const require = createRequire(import.meta.url);
 const { version: OPENSPEC_VERSION } = require('../../package.json');
@@ -67,6 +74,20 @@ export async function addTool(
   const globalConfig = getGlobalConfig();
   const profile: Profile = globalConfig.profile ?? 'core';
   const workflows = withRouter(getProfileWorkflows(profile, globalConfig.workflows));
+
+  if (
+    !projectHasOwnSkills(resolvedProject) &&
+    !keepsProjectSkills(resolvedProject) &&
+    supportsGlobalSkills(tool.value) &&
+    (await readGlobalSkills()).skills.length > 0
+  ) {
+    await installGlobalSkills({
+      toolIds: [tool.value],
+      workflows,
+      version: OPENSPEC_VERSION,
+    });
+    return;
+  }
 
   const existingIds = getConfiguredTools(resolvedProject);
   const targetToolIds = [...new Set([...existingIds, tool.value])];

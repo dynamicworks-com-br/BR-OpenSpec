@@ -12,9 +12,10 @@ import { getCommandContents } from '../../src/core/shared/skill-generation.js';
 import { CommandAdapterRegistry, generateCommands } from '../../src/core/command-generation/index.js';
 import { releasedCodexPrompt } from '../helpers/released-codex-prompt.js';
 
-const { confirmMock, selectMock, showWelcomeScreenMock, searchableMultiSelectMock } = vi.hoisted(() => ({
+const { confirmMock, selectMock, installGlobalSkillsMock, showWelcomeScreenMock, searchableMultiSelectMock } = vi.hoisted(() => ({
   confirmMock: vi.fn(),
   selectMock: vi.fn(),
+  installGlobalSkillsMock: vi.fn(),
   showWelcomeScreenMock: vi.fn().mockResolvedValue(undefined),
   searchableMultiSelectMock: vi.fn(),
 }));
@@ -22,6 +23,13 @@ const { confirmMock, selectMock, showWelcomeScreenMock, searchableMultiSelectMoc
 vi.mock('@inquirer/prompts', () => ({
   confirm: confirmMock,
   select: selectMock,
+}));
+
+// The real install writes to the home folder through the `skills` package, which
+// test/core/global-skills.test.ts covers by running the CLI. Here only the call is checked.
+vi.mock('../../src/core/global-skills.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/core/global-skills.js')>()),
+  installGlobalSkills: installGlobalSkillsMock,
 }));
 
 vi.mock('../../src/ui/welcome-screen.js', () => ({
@@ -54,6 +62,8 @@ describe('InitCommand', () => {
     // The one-time "where should skills go" question: these tests cover project installs.
     selectMock.mockReset();
     selectMock.mockResolvedValue('project');
+    installGlobalSkillsMock.mockReset();
+    installGlobalSkillsMock.mockResolvedValue({ skills: ['openspec-propose'], removedSkills: [], unchanged: false });
     showWelcomeScreenMock.mockClear();
     searchableMultiSelectMock.mockReset();
   });
@@ -1808,6 +1818,8 @@ describe('InitCommand - profile and detection features', () => {
     // The one-time "where should skills go" question: these tests cover project installs.
     selectMock.mockReset();
     selectMock.mockResolvedValue('project');
+    installGlobalSkillsMock.mockReset();
+    installGlobalSkillsMock.mockResolvedValue({ skills: ['openspec-propose'], removedSkills: [], unchanged: false });
     showWelcomeScreenMock.mockClear();
     searchableMultiSelectMock.mockReset();
   });
@@ -2131,6 +2143,71 @@ describe('InitCommand - profile and detection features', () => {
     expect(await directoryExists(path.join(testDir, '.github', 'prompts'))).toBe(false);
     const config = await fs.readFile(path.join(testDir, 'openspec', 'config.yaml'), 'utf8');
     expect(config).toContain('cloudAgent: false');
+  });
+
+  it('interactive init installs for the machine when that is the answer, and writes no project skills', async () => {
+    // The suite pins project installs; this test is about the question itself.
+    delete process.env.OPENSPEC_SKILLS_SCOPE;
+    selectMock.mockResolvedValue('global');
+    searchableMultiSelectMock.mockResolvedValue(['claude']);
+
+    const initCommand = new InitCommand({});
+    vi.spyOn(initCommand as any, 'canPromptInteractively').mockReturnValue(true);
+    await initCommand.execute(testDir);
+
+    expect(installGlobalSkillsMock).toHaveBeenCalledTimes(1);
+    expect(installGlobalSkillsMock).toHaveBeenCalledWith(expect.objectContaining({ toolIds: ['claude'] }));
+    expect((await fs.readdir(testDir)).sort()).toEqual(['openspec']);
+    expect(selectMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['one that needs project scope', ['eve']],
+    ['a mix that includes one', ['claude', 'eve']],
+  ])('interactive init keeps the skills in the project when the tools picked are %s', async (_label, picked) => {
+    // No flag, no environment variable, no saved setting: the default follows the tools, as it does for --tools.
+    delete process.env.OPENSPEC_SKILLS_SCOPE;
+    searchableMultiSelectMock.mockResolvedValue(picked);
+
+    const initCommand = new InitCommand({});
+    vi.spyOn(initCommand as any, 'canPromptInteractively').mockReturnValue(true);
+    await initCommand.execute(testDir);
+
+    expect(installGlobalSkillsMock).not.toHaveBeenCalled();
+    expect(searchableMultiSelectMock).toHaveBeenCalledTimes(1);
+    expect(await fileExists(path.join(testDir, '.agents', 'skills', 'openspec-propose', 'SKILL.md'))).toBe(true);
+  });
+
+  it('interactive init still refuses a tool that needs project scope when global was asked for', async () => {
+    delete process.env.OPENSPEC_SKILLS_SCOPE;
+    searchableMultiSelectMock.mockResolvedValue(['eve']);
+
+    const initCommand = new InitCommand({ scope: 'global' });
+    vi.spyOn(initCommand as any, 'canPromptInteractively').mockReturnValue(true);
+
+    await expect(initCommand.execute(testDir)).rejects.toThrow('Nenhuma das ferramentas selecionadas é coberta pelas skills globais');
+    expect(await fileExists(path.join(testDir, '.agents', 'skills', 'openspec-propose', 'SKILL.md'))).toBe(false);
+  });
+
+  it('reports a failed global install and exits with an error', async () => {
+    installGlobalSkillsMock.mockRejectedValue(new Error('disk is full'));
+
+    await expect(new InitCommand({ tools: 'claude', scope: 'global' }).execute(testDir)).rejects.toThrow(
+      'disk is full'
+    );
+    expect(await fileExists(path.join(testDir, '.agents'))).toBe(false);
+  });
+
+  it('never asks a scripted init, or a project that already has its own skills', async () => {
+    await new InitCommand({ tools: 'claude' }).execute(testDir);
+    expect(selectMock).not.toHaveBeenCalled();
+
+    searchableMultiSelectMock.mockResolvedValue(['claude']);
+    const again = new InitCommand({});
+    vi.spyOn(again as any, 'canPromptInteractively').mockReturnValue(true);
+    await again.execute(testDir);
+
+    expect(selectMock).not.toHaveBeenCalled();
   });
 
   it('re-init with --no-copilot-cloud removes previously generated managed cloud files', async () => {

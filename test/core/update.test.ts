@@ -1,7 +1,9 @@
+import * as globalSkills from '../../src/core/global-skills.js';
 import * as skillInstaller from '../../src/core/skill-installer.js';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { UpdateCommand, scanInstalledWorkflows } from '../../src/core/update.js';
 import { InitCommand } from '../../src/core/init.js';
+import { rememberProjectSkills } from '../../src/core/project-skills-scope.js';
 import { getConfiguredToolsForProfileSync } from '../../src/core/profile-sync-drift.js';
 import { ALL_WORKFLOWS } from '../../src/core/profiles.js';
 import { FileSystemUtils } from '../../src/utils/file-system.js';
@@ -17,6 +19,8 @@ import { releasedCodexPrompt } from '../helpers/released-codex-prompt.js';
 import path from 'path';
 import fs from 'fs/promises';
 import os from 'os';
+import { execFileSync } from 'node:child_process';
+import { isolatedGitEnv } from '../helpers/isolated-git-env.js';
 
 const { selectMock, confirmMock, searchableMultiSelectMock, interactiveState } = vi.hoisted(() => ({
   selectMock: vi.fn(),
@@ -170,6 +174,74 @@ describe('UpdateCommand', () => {
 
     // Clean up test directory
     await fs.rm(testDir, { recursive: true, force: true });
+  });
+
+  it('remembers Keep across checkouts and still allows an explicit switch', async () => {
+    await new InitCommand({ scope: 'project', tools: 'claude,cursor' }).execute(testDir);
+    interactiveState.value = true;
+    const install = vi.spyOn(globalSkills, 'installGlobalSkills').mockResolvedValue({
+      skills: ['openspec-propose'], removedSkills: [], unchanged: false,
+    });
+    await updateCommand.execute(testDir);
+    expect(selectMock).toHaveBeenCalledWith(expect.objectContaining({
+      message: 'Onde o BR-OpenSpec deve manter as skills deste projeto?', default: 'project',
+    }));
+    const skill = path.join(testDir, '.agents/skills/openspec-propose/SKILL.md');
+    expect(await FileSystemUtils.fileExists(skill)).toBe(true);
+    expect(install).not.toHaveBeenCalled();
+    // The choice sits with the project's other settings, and the tool list stays a list of tools.
+    expect(await fs.readFile(path.join(testDir, 'openspec/config.yaml'), 'utf8')).toMatch(/^skillsScope: project$/m);
+    expect(await fs.readFile(path.join(testDir, '.agents/skills/.openspec-target'), 'utf8')).toBe('claude own-files\ncursor\n');
+    const checkout = path.join(testDir, 'second-checkout');
+    const env = { ...process.env, ...isolatedGitEnv(testDir) };
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: testDir, env, stdio: 'pipe' });
+    git('init', '--quiet');
+    git('add', 'openspec', '.agents', '.claude');
+    git('commit', '-qm', 'Keep skills in the project');
+    git('clone', '--quiet', testDir, checkout);
+
+    selectMock.mockClear();
+    delete process.env.OPENSPEC_SKILLS_SCOPE;
+    // Refreshing an edited skill also rewrites the tool list if it needs repair.
+    await fs.appendFile(path.join(checkout, '.agents/skills/openspec-propose/SKILL.md'), 'edited');
+    await new UpdateCommand().execute(checkout);
+    await new UpdateCommand().execute(checkout);
+    expect(selectMock).not.toHaveBeenCalled();
+    expect(confirmMock).not.toHaveBeenCalled();
+    expect(install).not.toHaveBeenCalled();
+
+    await new InitCommand({ scope: 'global' }).execute(testDir);
+    expect(install).toHaveBeenCalledWith(expect.objectContaining({ toolIds: ['claude', 'cursor'] }));
+    expect(await FileSystemUtils.fileExists(skill)).toBe(false);
+  });
+
+  it('switches to global when the developer chooses it during update', async () => {
+    await new InitCommand({ scope: 'project', tools: 'claude' }).execute(testDir);
+    interactiveState.value = true;
+    selectMock.mockResolvedValue('global');
+    const install = vi.spyOn(globalSkills, 'installGlobalSkills').mockResolvedValue({
+      skills: ['openspec-propose'], removedSkills: [], unchanged: false,
+    });
+    await updateCommand.execute(testDir);
+    expect(install).toHaveBeenCalledWith(expect.objectContaining({ toolIds: ['claude'] }));
+    expect(await FileSystemUtils.directoryExists(path.join(testDir, '.agents', 'skills'))).toBe(false);
+  });
+
+  it('lets a teammate skip local skills or choose tools after pulling the removals', async () => {
+    delete process.env.OPENSPEC_SKILLS_SCOPE;
+    interactiveState.value = true;
+    const install = vi.spyOn(globalSkills, 'installGlobalSkills').mockResolvedValue({
+      skills: ['openspec-propose'], removedSkills: [], unchanged: false,
+    });
+    confirmMock.mockResolvedValueOnce(false);
+    await updateCommand.execute(testDir);
+    expect(install).not.toHaveBeenCalled();
+    expect(searchableMultiSelectMock).not.toHaveBeenCalled();
+    confirmMock.mockResolvedValueOnce(true);
+    searchableMultiSelectMock.mockResolvedValue(['aider-desk']);
+    await updateCommand.execute(testDir);
+    expect(install).toHaveBeenCalledWith(expect.objectContaining({ toolIds: ['aider-desk'] }));
+    expect(await FileSystemUtils.directoryExists(path.join(testDir, '.agents'))).toBe(false);
   });
 
   describe('basic validation', () => {
@@ -1885,6 +1957,7 @@ metadata:
       setMockConfig({ featureFlags: {}, profile: 'core', delivery: 'commands' });
       await new InitCommand({ tools: 'cursor', force: true }).execute(testDir);
 
+      await rememberProjectSkills(testDir);
       await createLegacyCodexPrompt();
 
       interactiveState.value = true;

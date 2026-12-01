@@ -71,6 +71,14 @@ export const ProjectConfigSchema = z.object({
     })
     .optional()
     .describe(PROJECT_CONFIG_MESSAGES.githubCopilotFieldDescribe),
+
+  // Optional: `project` records that the team chose to keep BR-OpenSpec's skills
+  // in this repository, so `openspec update` stops offering the move to the
+  // skills installed on each machine.
+  skillsScope: z
+    .enum(['project', 'global'])
+    .optional()
+    .describe(PROJECT_CONFIG_MESSAGES.skillsScopeFieldDescribe),
 });
 
 export type ProjectConfig = z.infer<typeof ProjectConfigSchema>;
@@ -340,6 +348,15 @@ export function readProjectConfig(projectRoot: string): ProjectConfig | null {
         }
       } else {
         console.warn(PROJECT_CONFIG_MESSAGES.invalidGithubCopilotField);
+      }
+    }
+
+    // Parse skillsScope: the team's choice of where this project's skills live.
+    if (raw.skillsScope !== undefined) {
+      if (raw.skillsScope === 'project' || raw.skillsScope === 'global') {
+        config.skillsScope = raw.skillsScope;
+      } else {
+        console.warn(PROJECT_CONFIG_MESSAGES.invalidSkillsScope);
       }
     }
 

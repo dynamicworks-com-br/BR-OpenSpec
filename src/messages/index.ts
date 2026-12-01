@@ -65,8 +65,11 @@ export const CLI_DESCRIPTIONS = {
   newChange: 'Cria um novo diretório de alteração',
   // Opções globais
   noColor: 'Desativa cores na saída',
-  tools: (availableToolIds: string, toolAliasNote: string) => `Configura ferramentas de IA não interativamente. Use "all", "none" ou uma lista separada por vírgula: ${availableToolIds}. Também aceito: ${toolAliasNote}`,
+  toolsShort: 'Configura "all", "none" ou uma lista de IDs de ferramentas separada por vírgula',
+  toolsAfterHelp: (ids: string, aliases: string) =>
+    `\nUse "all", "none" ou uma lista separada por vírgula: ${ids}. Também aceitos: ${aliases}.`,
   toolAlias: (retired: string, current: string) => `${retired} (agora ${current})`,
+  scope: 'Onde as skills ficam: global (esta máquina, para todos os projetos) ou project',
   // Idioma dos artefatos gerados (`openspec init --language`). Usada tanto no
   // help do commander quanto no registry de completions, como no upstream.
   language: 'Escreve os novos artefatos do BR-OpenSpec neste idioma',
@@ -670,6 +673,30 @@ export const INIT_MESSAGES = {
   detectedToolsLabel: (names: string, label: string) => `Diretórios de ferramentas detectados: ${names} (${label})`,
   preselectedFirstTime: 'pré-selecionado para configuração inicial',
   notPreselected: 'não pré-selecionado',
+  invalidScope: (scope: string) => `--scope "${scope}" inválido. Use global ou project.`,
+  invalidScopeEnv: (scope: string) => `OPENSPEC_SKILLS_SCOPE "${scope}" inválido. Use global ou project.`,
+  copilotCloudNeedsProjectScope:
+    '--copilot-cloud configura o agente hospedado no GitHub, que só enxerga skills mantidas no projeto. Adicione --scope project.',
+  homeFolderRefused:
+    'Esta é a sua pasta pessoal, onde as skills globais ficam. Execute openspec init dentro de um projeto.',
+  couldNotReadGlobalSkills: (error: string) =>
+    `Não foi possível ler as skills instaladas para esta máquina: ${error}`,
+  toolsNotCoveredByGlobal: (names: string, ids: string, single: boolean) =>
+    `${names} não ${single ? 'é coberta' : 'são cobertas'} pelas skills globais. Onde você usar ${single ? 'esta ferramenta' : 'estas ferramentas'}, execute: openspec init --scope project --tools ${ids}`,
+  noneSelectedCoveredByGlobal: (ids: string) =>
+    `Nenhuma das ferramentas selecionadas é coberta pelas skills globais, portanto nada foi configurado. Execute: openspec init --scope project --tools ${ids}`,
+  projectToolsNotCoveredByGlobal: (names: string) =>
+    `Este projeto está configurado para ${names}, que as skills globais não cobrem, portanto ele mantém suas próprias skills. Nada foi alterado.`,
+  projectHasCopilotCloudCannotMove:
+    'Este projeto tem os arquivos do Copilot coding agent (nuvem) configurados, e esse agente só enxerga skills mantidas no projeto, portanto ele mantém suas próprias skills. Nada foi alterado. Para mudar mesmo assim e desativar os arquivos de nuvem, adicione --no-copilot-cloud.',
+  noGlobalSkillsInstalled: 'Nenhuma skill global foi instalada. Este projeto mantém suas próprias skills.',
+  commitRemovedFilesHint:
+    'Faça commit dos arquivos removidos. Depois de fazer pull desse commit, cada pessoa do time executa openspec update no terminal e responde Sim para configurar suas ferramentas, ou executa openspec init --tools <ids> em um script.',
+  filesHaveOwnChanges: (files: string) =>
+    `Estes arquivos têm alterações suas, portanto o projeto mantém a cópia local: ${files}. Nada foi removido. Exclua-os ou mova suas alterações para uma skill com outro nome e execute novamente.`,
+  removedProjectOwnSkills: 'Skills próprias do BR-OpenSpec removidas deste projeto',
+  globalSkillsSummary: (count: number) =>
+    `${count} skills em ~/.agents/skills/ para todos os projetos nesta máquina`,
 };
 
 // ═══════════════════════════════════════════════════════════
@@ -1327,6 +1354,29 @@ export const UPDATE_MESSAGES = {
   keptEditedGlobalPromptsHeadline: (count: number) =>
     `Mantido${count === 1 ? '' : 's'} ${count} arquivo${count === 1 ? '' : 's'} de prompt na sua pasta pessoal que ${count === 1 ? 'difere' : 'diferem'} do que o BR-OpenSpec gerou (provavelmente editado${count === 1 ? '' : 's'}):`,
   keptEditedGlobalPromptsAdvice: 'Mova o que quiser manter para a skill e depois exclua manualmente.',
+  scopePromptMessage: 'Onde o BR-OpenSpec deve manter as skills deste projeto?',
+  scopeKeepInProject: 'Manter neste projeto   Mantém as skills neste repositório.',
+  scopeSwitchToGlobal: 'Mudar para global      Instala as skills globalmente, para todos os projetos nesta máquina.',
+  commitConfigChoiceHint: (relPath: string) =>
+    `Faça commit de ${relPath} para manter esta escolha para o time.`,
+  couldNotSaveScopeChoice:
+    'Não foi possível salvar esta escolha em openspec/config.yaml. Adicione "skillsScope: project" manualmente para não perguntar novamente.',
+  turnOffCopilotCloudConfirm:
+    'Desativar o Copilot hospedado neste repositório para mudar para skills globais?',
+  setupGlobalSkillsConfirm:
+    'Configurar as skills do BR-OpenSpec para suas ferramentas de codificação nesta máquina?',
+  globalSkillsDryRunNote:
+    'O update também atualizará as skills do BR-OpenSpec instaladas para esta máquina em ~/.agents/skills.',
+  staleGlobalSkillsHint:
+    'As skills globais estão desatualizadas. Execute openspec update fora deste projeto para atualizá-las.',
+  globalSkillsUpToDate: (count: number, version: string) =>
+    `✓ As ${count} skills desta máquina estão atualizadas (v${version})`,
+  globalSkillsUpdated: (count: number, version: string) =>
+    `✓ Atualizadas as ${count} skills desta máquina em ~/.agents/skills (v${version})`,
+  globalSkillsRemovedEmptyProfile:
+    'Skills desta máquina removidas: seu perfil não tem fluxos de trabalho.',
+  couldNotUpdateGlobalSkills: (error: string) =>
+    `Não foi possível atualizar as skills desta máquina: ${error}`,
 };
 
 // ═══════════════════════════════════════════════════════════
@@ -1741,11 +1791,13 @@ export const PROJECT_CONFIG_MESSAGES = {
   emptyGuidanceForOperation: (operationId: string) => `Algumas orientações da operação '${operationId}' são strings vazias, ignorando-as`,
   invalidGithubCopilotCloudAgentField: "Campo 'githubCopilot.cloudAgent' inválido na configuração (deve ser booleano)",
   invalidGithubCopilotField: "Campo 'githubCopilot' inválido na configuração (deve ser um objeto)",
+  invalidSkillsScope: "Campo 'skillsScope' inválido na configuração (deve ser \"project\" ou \"global\")",
   schemaFieldDescribe: 'Esquema de fluxo de trabalho a usar (ex.: "spec-driven")',
   contextFieldDescribe: 'Contexto do projeto injetado em todas as instruções de artefato',
   rulesFieldDescribe: 'Regras por artefato, indexadas pelo ID do artefato',
   operationsFieldDescribe: 'Orientação consultiva por operação',
   githubCopilotFieldDescribe: 'Preferências de integração do GitHub Copilot',
+  skillsScopeFieldDescribe: 'Onde este projeto mantém suas skills do BR-OpenSpec',
   rulesFieldIs: (artifactId: string, yamlType: string) => `rules.${artifactId} é ${yamlType}`,
   rulesItemIs: (artifactId: string, index: number, yamlType: string) =>
     `rules.${artifactId}[${index}] é ${yamlType}`,
@@ -3442,6 +3494,19 @@ export const SKILL_INSTALLER_MESSAGES = {
     `${agent} ignorou ${skill}: ${reason}`,
   agentDidNotInstall: (agent: string, skill: string) =>
     `${agent} não instalou ${skill}`,
+};
+
+// ═══════════════════════════════════════════════════════════
+// Core — Skills globais (src/core/global-skills.ts)
+// ═══════════════════════════════════════════════════════════
+
+export const GLOBAL_SKILLS_MESSAGES = {
+  couldNotRemove: (paths: string, single: boolean) =>
+    `Não foi possível remover ${paths}. Remova-${single ? 'o' : 'os'} manualmente e execute openspec update novamente.`,
+  lockBusy: (lockPath: string) =>
+    `Outra execução do openspec ainda está alterando as skills desta máquina. Execute novamente quando ela terminar. Se nenhuma outra execução estiver rodando, exclua ${lockPath}`,
+  removedSkillsNotInProfile: (count: number, names: string, done: boolean) =>
+    `${done ? (count === 1 ? 'Removida' : 'Removidas') : 'O update removerá'} ${count} skill${count === 1 ? '' : 's'} que seu perfil de fluxo de trabalho não inclui: ${names}. Para mantê-${count === 1 ? 'la' : 'las'}, adicione ${count === 1 ? 'o fluxo de trabalho dela' : 'os fluxos de trabalho delas'} com: openspec config profile`,
 };
 
 // ═══════════════════════════════════════════════════════════

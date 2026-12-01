@@ -35,6 +35,7 @@ export const GlobalConfigSchema = z
     // Gerenciado em runtime (como telemetry.noticeSeen); não configurável via
     // `config set`.
     completionTipSeen: z.boolean().optional(),
+    skillsScope: z.enum(['global', 'project']).optional(),
   })
   .passthrough();
 
@@ -53,6 +54,7 @@ const KNOWN_TOP_LEVEL_KEYS = new Set([
   ...Object.keys(DEFAULT_CONFIG),
   'workflows',
   'telemetry',
+  'skillsScope',
 ]);
 
 /** Nested keys users may set under `telemetry` via the CLI. */

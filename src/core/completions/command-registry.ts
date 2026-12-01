@@ -62,6 +62,12 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
         name: 'no-copilot-cloud',
         description: CLI_DESCRIPTIONS.noCopilotCloudCompletion,
       },
+      {
+        name: 'scope',
+        description: CLI_DESCRIPTIONS.scope,
+        takesValue: true,
+        values: ['global', 'project'],
+      },
     ],
   },
   {

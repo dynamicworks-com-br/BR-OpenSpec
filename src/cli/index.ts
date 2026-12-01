@@ -4,7 +4,6 @@ import ora from 'ora';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { promises as fs } from 'fs';
-import { AI_TOOLS, TOOL_ID_ALIASES } from '../core/config.js';
 import { CLI_DESCRIPTIONS, CLI_MESSAGES, CONFIG_MESSAGES } from '../messages/index.js';
 import { UpdateCommand } from '../core/update.js';
 import {
@@ -229,24 +228,28 @@ program.hook('postAction', async (_thisCommand, actionCommand) => {
   }
 });
 
-const availableToolIds = AI_TOOLS
-  .filter((tool) => tool.skillsDir || tool.globalSkillsDir)
-  .map((tool) => tool.value);
-const toolAliasNote = Object.entries(TOOL_ID_ALIASES)
-  .map(([retired, current]) => CLI_DESCRIPTIONS.toolAlias(retired, current))
-  .join(', ');
+function initToolsHelp(): string {
+  const { AI_TOOLS, TOOL_ID_ALIASES } = require('../core/config.js') as typeof import('../core/config.js');
+  const ids = AI_TOOLS.filter((tool) => tool.available).map((tool) => tool.value).join(', ');
+  const aliases = Object.entries(TOOL_ID_ALIASES)
+    .map(([retired, current]) => CLI_DESCRIPTIONS.toolAlias(retired, current))
+    .join(', ');
+  return CLI_DESCRIPTIONS.toolsAfterHelp(ids, aliases);
+}
 
 program
   .command('init [path]')
   .description(CLI_DESCRIPTIONS.init)
-  .option('--tools <tools>', CLI_DESCRIPTIONS.tools(availableToolIds.join(', '), toolAliasNote))
+  .option('--tools <tools>', CLI_DESCRIPTIONS.toolsShort)
+  .addHelpText('after', initToolsHelp)
   .option('--language <language>', CLI_DESCRIPTIONS.language)
   .option('--force', CLI_DESCRIPTIONS.force)
   .option('--profile <profile>', CLI_DESCRIPTIONS.profile)
   .option('--no-animation', CLI_DESCRIPTIONS.noAnimation)
   .option('--copilot-cloud', CLI_DESCRIPTIONS.copilotCloud)
   .option('--no-copilot-cloud', CLI_DESCRIPTIONS.noCopilotCloud)
-  .action(async (targetPath = '.', options?: { tools?: string; language?: string; force?: boolean; profile?: string; animation?: boolean; copilotCloud?: boolean }) => {
+  .option('--scope <scope>', CLI_DESCRIPTIONS.scope)
+  .action(async (targetPath = '.', options?: { tools?: string; language?: string; force?: boolean; profile?: string; animation?: boolean; copilotCloud?: boolean; scope?: string }) => {
     try {
       // Validate that the path is a valid directory
       const resolvedPath = path.resolve(targetPath);
@@ -275,6 +278,7 @@ program
         profile: options?.profile,
         animation: options?.animation,
         copilotCloud: options?.copilotCloud,
+        scope: options?.scope,
       });
       await initCommand.execute(targetPath);
     } catch (error) {
