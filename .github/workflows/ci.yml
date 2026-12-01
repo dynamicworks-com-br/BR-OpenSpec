@@ -59,23 +59,18 @@ jobs:
           - os: ubuntu-latest
             shell: bash
             label: linux-bash
-            node: '20.19.0'
+            node: '22.12.0'
             vitest_workers: 4
           - os: macos-latest
             shell: bash
             label: macos-bash
-            node: '20.19.0'
+            node: '22.12.0'
             vitest_workers: 4
           - os: windows-latest
             shell: pwsh
             label: windows-pwsh
-            node: '20.19.0'
+            node: '22.12.0'
             vitest_workers: 2
-          - os: ubuntu-latest
-            shell: bash
-            label: linux-bash-node22
-            node: '22'
-            vitest_workers: 4
           - os: ubuntu-latest
             shell: bash
             label: linux-bash-node24
@@ -117,7 +112,7 @@ jobs:
         run: pnpm test
 
       - name: Upload test coverage
-        if: matrix.os == 'ubuntu-latest' && matrix.node == '20.19.0'
+        if: matrix.os == 'ubuntu-latest' && matrix.node == '22.12.0'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: coverage-report-${{ github.event_name }}
