@@ -1,53 +1,55 @@
-# Commands
+# Skills (Chat Commands)
 
-This is the reference for BR-OpenSpec's slash commands. These commands are invoked in your AI coding assistant's chat interface (e.g., Claude Code, Cursor, Devin Desktop).
+This is the reference for BR-OpenSpec's skills, invoked in your AI coding assistant's chat interface (e.g., Claude Code, Cursor, Codex, Devin).
 
-For workflow patterns and when to use each command, see [Workflows](workflows.md). For CLI commands, see [CLI](cli.md).
+For workflow patterns and when to use each skill, see [Workflows](workflows.md). For CLI commands, see [CLI](cli.md).
 
-These pages use `/opsx:<command>` as the canonical name. Some tools spell it
-differently — Cursor and GitHub Copilot register `/opsx-propose`, Amazon Q
-answers to `@opsx-propose`, Codex skills are `$openspec-propose` — so check
-[How To Invoke](supported-tools.md#how-to-invoke) for your tool. The files
-BR-OpenSpec generates already use the right form.
+Starting in BR-OpenSpec 3.0, every workflow ships as a skill under `.agents/skills/` (or `~/.agents/skills/` for the default global install). Most tools invoke skills with `/openspec-<name>`; Codex uses `$openspec-<name>` and Kimi Code uses `/skill:openspec-<name>`. You can also use the `/openspec` router skill and describe what you want in plain language. Check [How To Invoke](supported-tools.md#how-to-invoke) for your tool, or see [Upgrade to 3.0](upgrade-to-3.md) if you are coming from 2.x command files.
 
 ## Quick Reference
 
+### Router Skill (installed with every profile)
+
+| Skill | Purpose |
+|-------|---------|
+| `/openspec` | Route plain-language requests to the right BR-OpenSpec skill (including `openspec-code-review`) |
+
 ### Default Quick Path (`core` profile)
 
-| Command | Purpose |
-|---------|---------|
-| `/opsx:propose` | Create a change and generate planning artifacts in one step |
-| `/opsx:explore` | Think through ideas before committing to a change |
-| `/opsx:apply` | Implement tasks from the change |
-| `/opsx:update` | Revise a change's planning artifacts and keep them coherent |
-| `/opsx:sync` | Merge delta specs into main specs |
-| `/opsx:archive` | Archive a completed change |
+| Skill | Purpose |
+|-------|---------|
+| `/openspec-propose` | Create a change and generate planning artifacts in one step |
+| `/openspec-explore` | Think through ideas before committing to a change |
+| `/openspec-apply-change` | Implement tasks from the change |
+| `/openspec-update-change` | Revise a change's planning artifacts and keep them coherent |
+| `/openspec-sync-specs` | Merge delta specs into main specs |
+| `/openspec-archive-change` | Archive a completed change |
 
-### Expanded Workflow Commands (custom workflow selection)
+### Expanded Workflow Skills (custom workflow selection)
 
-| Command | Purpose |
-|---------|---------|
-| `/opsx:new` | Start a new change scaffold |
-| `/opsx:continue` | Create the next artifact based on dependencies |
-| `/opsx:ff` | Fast-forward: create all planning artifacts at once |
-| `/opsx:verify` | Validate implementation matches artifacts |
-| `/opsx:code-review` | Review diffs, branches, PRs, or files with project context |
-| `/opsx:bulk-archive` | Archive multiple changes at once |
-| `/opsx:onboard` | Guided tutorial through the complete workflow |
+| Skill | Purpose |
+|-------|---------|
+| `/openspec-new-change` | Start a new change scaffold |
+| `/openspec-continue-change` | Create the next artifact based on dependencies |
+| `/openspec-ff-change` | Fast-forward: create all planning artifacts at once |
+| `/openspec-verify-change` | Validate implementation matches artifacts |
+| `/openspec-code-review` | Review diffs, branches, PRs, or files with project context |
+| `/openspec-bulk-archive-change` | Archive multiple changes at once |
+| `/openspec-onboard` | Guided tutorial through the complete workflow |
 
-The default global profile is `core`. To enable expanded workflow commands, run `openspec config profile`, select workflows, then run `openspec update` in your project.
+The default global profile is `core`. To enable expanded workflow skills, run `openspec config profile`, select workflows, then run `openspec update`.
 
 ---
 
 ## Command Reference
 
-### `/opsx:propose`
+### `/openspec-propose`
 
 Create a new change and generate planning artifacts in one step. This is the default start command in the `core` profile.
 
 **Syntax:**
 ```text
-/opsx:propose [change-name-or-description]
+/openspec-propose [change-name-or-description]
 ```
 
 **Arguments:**
@@ -58,27 +60,27 @@ Create a new change and generate planning artifacts in one step. This is the def
 **What it does:**
 - Creates `openspec/changes/<change-name>/`
 - Generates artifacts needed before implementation (for `spec-driven`: proposal, specs, design, tasks)
-- Stops when the change is ready for `/opsx:apply`
+- Stops when the change is ready for `/openspec-apply-change`
 
 **Example:**
 ```text
-You: /opsx:propose add-dark-mode
+You: /openspec-propose add-dark-mode
 
 AI:  Created openspec/changes/add-dark-mode/
      ✓ proposal.md
      ✓ specs/ui/spec.md
      ✓ design.md
      ✓ tasks.md
-     Ready for implementation. Run /opsx:apply.
+     Ready for implementation. Run /openspec-apply-change.
 ```
 
 **Tips:**
 - Use this for the fastest end-to-end path
-- If you want step-by-step artifact control, enable expanded workflows and use `/opsx:new` + `/opsx:continue`
+- If you want step-by-step artifact control, enable expanded workflows and use `/openspec-new-change` + `/openspec-continue-change`
 
 ---
 
-### `/opsx:explore`
+### `/openspec-explore`
 
 > **Start here when you're unsure.** Explore is a no-stakes thinking partner: it reads your codebase, compares options, and sharpens a fuzzy idea into a concrete plan before any code gets written. It ships in the default profile. For the full case and more examples, see the [Explore First](explore.md) guide.
 
@@ -86,7 +88,7 @@ Think through ideas, investigate problems, and clarify requirements before commi
 
 **Syntax:**
 ```
-/opsx:explore [topic]
+/openspec-explore [topic]
 ```
 
 **Arguments:**
@@ -100,11 +102,11 @@ Think through ideas, investigate problems, and clarify requirements before commi
 - Compares options and approaches
 - Creates visual diagrams to clarify thinking
 - Captures the exploration when you ask, or when you say yes to its offer: scaffolds a change with `openspec new change` and writes the planning artifacts you name, or updates an existing change's artifacts
-- Can transition to `/opsx:propose` (default) or `/opsx:new` (expanded workflow) when insights crystallize
+- Can transition to `/openspec-propose` (default) or `/openspec-new-change` (expanded workflow) when insights crystallize
 
 **Example:**
 ```text
-You: /opsx:explore
+You: /openspec-explore
 
 AI:  What would you like to explore?
 
@@ -141,15 +143,15 @@ AI:  Started openspec/changes/add-jwt-auth/. Say the word and I'll
 
 ---
 
-### `/opsx:new`
+### `/openspec-new-change`
 
-Start a new change scaffold. Creates the change folder and waits for you to generate artifacts with `/opsx:continue` or `/opsx:ff`.
+Start a new change scaffold. Creates the change folder and waits for you to generate artifacts with `/openspec-continue-change` or `/openspec-ff-change`.
 
 This command is part of the expanded workflow set (not included in the default `core` profile).
 
 **Syntax:**
 ```
-/opsx:new [change-name] [--schema <schema-name>]
+/openspec-new-change [change-name] [--schema <schema-name>]
 ```
 
 **Arguments:**
@@ -172,13 +174,13 @@ openspec/changes/<change-name>/
 
 **Example:**
 ```
-You: /opsx:new add-dark-mode
+You: /openspec-new-change add-dark-mode
 
 AI:  Created openspec/changes/add-dark-mode/
      Schema: spec-driven
 
      Ready to create: proposal
-     Use /opsx:continue to create it, or /opsx:ff to create all artifacts.
+     Use /openspec-continue-change to create it, or /openspec-ff-change to create all artifacts.
 ```
 
 **Tips:**
@@ -188,13 +190,13 @@ AI:  Created openspec/changes/add-dark-mode/
 
 ---
 
-### `/opsx:continue`
+### `/openspec-continue-change`
 
 Create the next artifact in the dependency chain. Creates one artifact at a time for incremental progress.
 
 **Syntax:**
 ```
-/opsx:continue [change-name]
+/openspec-continue-change [change-name]
 ```
 
 **Arguments:**
@@ -211,7 +213,7 @@ Create the next artifact in the dependency chain. Creates one artifact at a time
 
 **Example:**
 ```
-You: /opsx:continue
+You: /openspec-continue-change
 
 AI:  Change: add-dark-mode
 
@@ -228,7 +230,7 @@ AI:  Change: add-dark-mode
      ✓ Created openspec/changes/add-dark-mode/specs/ui/spec.md
 
      Now available: design
-     Run /opsx:continue to create the next artifact.
+     Run /openspec-continue-change to create the next artifact.
 ```
 
 **Tips:**
@@ -239,13 +241,13 @@ AI:  Change: add-dark-mode
 
 ---
 
-### `/opsx:ff`
+### `/openspec-ff-change`
 
 Fast-forward through artifact creation. Creates all planning artifacts at once.
 
 **Syntax:**
 ```
-/opsx:ff [change-name]
+/openspec-ff-change [change-name]
 ```
 
 **Arguments:**
@@ -261,7 +263,7 @@ Fast-forward through artifact creation. Creates all planning artifacts at once.
 
 **Example:**
 ```
-You: /opsx:ff add-dark-mode
+You: /openspec-ff-change add-dark-mode
 
 AI:  Fast-forwarding add-dark-mode...
 
@@ -271,24 +273,24 @@ AI:  Fast-forwarding add-dark-mode...
      ✓ Creating tasks.md
 
      All planning artifacts complete!
-     Ready for implementation. Run /opsx:apply to begin.
+     Ready for implementation. Run /openspec-apply-change to begin.
 ```
 
 **Tips:**
 - Use when you have a clear picture of what you're building
-- Faster than `/opsx:continue` for straightforward changes
+- Faster than `/openspec-continue-change` for straightforward changes
 - You can still edit artifacts afterward
 - Good for small to medium features
 
 ---
 
-### `/opsx:apply`
+### `/openspec-apply-change`
 
 Implement tasks from the change. Works through the task list, writing code and checking off items.
 
 **Syntax:**
 ```
-/opsx:apply [change-name]
+/openspec-apply-change [change-name]
 ```
 
 **Arguments:**
@@ -304,7 +306,7 @@ Implement tasks from the change. Works through the task list, writing code and c
 
 **Example:**
 ```
-You: /opsx:apply
+You: /openspec-apply-change
 
 AI:  Implementing add-dark-mode...
 
@@ -332,13 +334,13 @@ AI:  Implementing add-dark-mode...
 
 ---
 
-### `/opsx:update`
+### `/openspec-update-change`
 
 Revise a change's existing planning artifacts and keep them coherent with one another. Planning artifacts only - it never edits code.
 
 **Syntax:**
 ```
-/opsx:update [change-name]
+/openspec-update-change [change-name]
 ```
 
 **Arguments:**
@@ -351,17 +353,17 @@ Revise a change's existing planning artifacts and keep them coherent with one an
 - Applies your requested revision, or reviews the artifacts for contradictions if you didn't name one
 - Reconciles the other existing artifacts in any direction (a design edit may ripple back to the proposal)
 - Confirms every edit with you before writing, one artifact at a time
-- Ends by recommending the next step: `/opsx:continue` (unstarted artifacts), `/opsx:apply` (carry a revised plan into code), or `/opsx:archive` (all done)
+- Ends by recommending the next step: `/openspec-continue-change` (unstarted artifacts), `/openspec-apply-change` (carry a revised plan into code), or `/openspec-archive-change` (all done)
 
 **Missing files:**
 
 - For a glob artifact such as `specs/**/*.md` with at least one existing file, update can propose a missing companion file. It uses the schema's instructions and asks you to confirm the concrete path before creating it.
-- Artifacts with no files yet remain with `/opsx:continue`. Intentionally skipped artifacts stay untouched.
+- Artifacts with no files yet remain with `/openspec-continue-change`. Intentionally skipped artifacts stay untouched.
 - New files must stay inside the change directory. If a file appears at the confirmed path before creation, update stops instead of overwriting it.
 
 **Example:**
 ```
-You: /opsx:update add-dark-mode - we're storing the theme in a cookie now, not localStorage
+You: /openspec-update-change add-dark-mode - we're storing the theme in a cookie now, not localStorage
 
 AI:  Reading add-dark-mode artifacts...
 
@@ -376,19 +378,19 @@ AI:  Reading add-dark-mode artifacts...
 ```
 
 **Tips:**
-- It won't start an artifact with no existing files. Enable `/opsx:continue` for that, or use `openspec status` and `openspec instructions` if that optional workflow isn't installed.
-- If the change was already implemented, follow up with `/opsx:apply` so the code matches the revised plan
+- It won't start an artifact with no existing files. Enable `/openspec-continue-change` for that, or use `openspec status` and `openspec instructions` if that optional workflow isn't installed.
+- If the change was already implemented, follow up with `/openspec-apply-change` so the code matches the revised plan
 - If your revision changes the *intent* of the change, start fresh with a new change instead (see [When to Update vs. Start Fresh](opsx.md#when-to-update-vs-start-fresh))
 
 ---
 
-### `/opsx:verify`
+### `/openspec-verify-change`
 
 Validate that implementation matches your change artifacts. Checks completeness, correctness, and coherence.
 
 **Syntax:**
 ```
-/opsx:verify [change-name]
+/openspec-verify-change [change-name]
 ```
 
 **Arguments:**
@@ -412,7 +414,7 @@ Validate that implementation matches your change artifacts. Checks completeness,
 
 **Example:**
 ```
-You: /opsx:verify
+You: /openspec-verify-change
 
 AI:  Verifying add-dark-mode...
 
@@ -450,13 +452,13 @@ AI:  Verifying add-dark-mode...
 
 ---
 
-### `/opsx:code-review`
+### `/openspec-code-review`
 
-Review changed code with project-specific context. Unlike `/opsx:verify`, this command can review a working tree, staged diff, branch, PR, or explicit files even when there is no OpenSpec change.
+Review changed code with project-specific context. Unlike `/openspec-verify-change`, this command can review a working tree, staged diff, branch, PR, or explicit files even when there is no OpenSpec change.
 
 **Syntax:**
 ```
-/opsx:code-review [target]
+/openspec-code-review [target]
 ```
 
 **Arguments:**
@@ -473,17 +475,17 @@ Review changed code with project-specific context. Unlike `/opsx:verify`, this c
 
 **Tips:**
 - Use before committing, opening a PR, or merging AI-generated changes
-- Use `/opsx:verify` instead when the goal is specifically to validate a named OpenSpec change against its artifacts
+- Use `/openspec-verify-change` instead when the goal is specifically to validate a named OpenSpec change against its artifacts
 
 ---
 
-### `/opsx:sync`
+### `/openspec-sync-specs`
 
 **Optional command.** Merge delta specs from a change into main specs. Archive will prompt to sync if needed, so you typically don't need to run this manually.
 
 **Syntax:**
 ```
-/opsx:sync [change-name]
+/openspec-sync-specs [change-name]
 ```
 
 **Arguments:**
@@ -500,7 +502,7 @@ Review changed code with project-specific context. Unlike `/opsx:verify`, this c
 
 **Example:**
 ```text
-You: /opsx:sync
+You: /openspec-sync-specs
 
 AI:  Syncing add-dark-mode delta specs...
 
@@ -514,7 +516,7 @@ AI:  Syncing add-dark-mode delta specs...
      Merging...
      ✓ openspec/specs/ui/spec.md updated
 
-     Change remains active. Run /opsx:archive when ready to complete.
+     Change remains active. Run /openspec-archive-change when ready to complete.
 ```
 
 **When to use manually:**
@@ -534,13 +536,13 @@ AI:  Syncing add-dark-mode delta specs...
 
 ---
 
-### `/opsx:archive`
+### `/openspec-archive-change`
 
 Archive a completed change. Finalizes the change and moves it to the archive folder.
 
 **Syntax:**
 ```
-/opsx:archive [change-name]
+/openspec-archive-change [change-name]
 ```
 
 **Arguments:**
@@ -557,7 +559,7 @@ Archive a completed change. Finalizes the change and moves it to the archive fol
 
 **Example:**
 ```text
-You: /opsx:archive
+You: /openspec-archive-change
 
 AI:  Archiving add-dark-mode...
 
@@ -582,17 +584,17 @@ AI:  ✓ Synced specs to openspec/specs/ui/spec.md
 - Archive won't block on incomplete tasks, but will warn
 - Delta specs can be synced during archive or beforehand
 - Archived changes are preserved for history
-- Use `/opsx:verify` first to catch issues
+- Use `/openspec-verify-change` first to catch issues
 
 ---
 
-### `/opsx:bulk-archive`
+### `/openspec-bulk-archive-change`
 
 Archive multiple completed changes at once. Handles spec conflicts between changes.
 
 **Syntax:**
 ```
-/opsx:bulk-archive [change-names...]
+/openspec-bulk-archive-change [change-names...]
 ```
 
 **Arguments:**
@@ -609,7 +611,7 @@ Archive multiple completed changes at once. Handles spec conflicts between chang
 
 **Example:**
 ```
-You: /opsx:bulk-archive
+You: /openspec-bulk-archive-change
 
 AI:  Found 3 completed changes:
      - add-dark-mode (8/8 tasks complete)
@@ -642,13 +644,13 @@ AI:  ✓ Archived add-dark-mode
 
 ---
 
-### `/opsx:onboard`
+### `/openspec-onboard`
 
 Guided onboarding through the complete BR-OpenSpec workflow. An interactive tutorial using your actual codebase.
 
 **Syntax:**
 ```
-/opsx:onboard
+/openspec-onboard
 ```
 
 **What it does:**
@@ -662,19 +664,19 @@ Guided onboarding through the complete BR-OpenSpec workflow. An interactive tuto
 **Phases:**
 1. Welcome and codebase analysis
 2. Finding an improvement opportunity
-3. Creating a change (`/opsx:new`)
+3. Creating a change (`/openspec-new-change`)
 4. Writing the proposal
 5. Creating specs
 6. Writing the design
 7. Creating tasks
-8. Implementing tasks (`/opsx:apply`)
+8. Implementing tasks (`/openspec-apply-change`)
 9. Verifying implementation
 10. Archiving the change
 11. Summary and next steps
 
 **Example:**
 ```
-You: /opsx:onboard
+You: /openspec-onboard
 
 AI:  Welcome to BR-OpenSpec!
 
@@ -702,47 +704,31 @@ AI:  Welcome to BR-OpenSpec!
 
 ---
 
-## Command Syntax by AI Tool
+## Skill Invocation by AI Tool
 
-Different AI tools use slightly different command syntax. Use the format that matches your tool:
+BR-OpenSpec 3.0 installs the same skill directories (`openspec`, `openspec-propose`, `openspec-apply-change`, and so on) for every tool. How you invoke them depends only on your tool's skill syntax:
 
-| Your tool's command file | Syntax example | Example tools |
-|--------------------------|----------------|---------------|
-| `.../commands/opsx/<id>.*` | `/opsx:propose`, `/opsx:apply` | Claude Code, Gemini CLI, Crush |
-| `.../opsx-<id>.*` | `/opsx-propose`, `/opsx-apply` | Cursor, Devin Desktop, Copilot (IDE), Command Code |
-| `.amazonq/prompts/opsx-<id>.md` | `@opsx-propose`, `@opsx-apply` | Amazon Q Developer |
-| none — skills only | `/openspec-propose`, `/openspec-apply-change` | ForgeCode, MiniMax Code, Mistral Vibe, Trae, Zed Agent, shared `.agents` target |
-| none — Kimi Code | `/skill:openspec-propose` | Kimi Code |
-| Codex skills | `$openspec-propose` | Codex |
+| Tool family | Syntax example | Example tools |
+|-------------|----------------|---------------|
+| Standard slash skill | `/openspec-propose`, `/openspec-apply-change`, `/openspec` | Claude Code, Cursor, Devin, GitHub Copilot, Gemini CLI, Windsurf, OpenCode, shared `.agents` target |
+| Codex skills | `$openspec-propose`, `$openspec-apply-change`, `$openspec` | Codex |
+| Kimi Code skills | `/skill:openspec-propose`, `/skill:openspec` | Kimi Code |
 
-> **Devin Desktop vs Devin Local:** the `.devin/workflows/opsx-*.md` files give
-> Devin Desktop `/opsx-propose`. Devin Local has no workflows — use the skills
-> BR-OpenSpec writes to `.devin/skills/`, e.g. `/openspec-propose`, which work on
-> both agents.
+The intent is the same across tools. [How To Invoke](supported-tools.md#how-to-invoke) lists every supported tool and where its skills live.
 
-The intent is the same across tools, but how commands are surfaced can differ by integration. [How To Invoke](supported-tools.md#how-to-invoke) lists every supported tool; this table shows only examples of each shape.
-
-> **Note:** GitHub Copilot commands (`.github/prompts/*.prompt.md`) are only available in IDE extensions (VS Code, JetBrains, Visual Studio). GitHub Copilot CLI does not currently support custom prompt files — see [Supported Tools](supported-tools.md) for details and workarounds.
+> **Coming from 2.x?** The older `/opsx:*` command files were retired in 3.0. Running `openspec update` removes untouched legacy command files and installs the shared skills. See [Upgrade to 3.0](upgrade-to-3.md).
 
 ---
 
 ## Legacy Commands
 
-These commands use the older "all-at-once" workflow. They still work but OPSX commands are recommended.
+These older "all-at-once" commands are retired. Use the BR-OpenSpec skills above (such as `/openspec-propose`, `/openspec-apply-change`, and `/openspec-archive-change`). Existing changes remain compatible.
 
-| Command | What it does |
-|---------|--------------|
-| `/openspec:proposal` | Create all artifacts at once (proposal, specs, design, tasks) |
-| `/openspec:apply` | Implement the change |
-| `/openspec:archive` | Archive the change |
-
-**When to use legacy commands:**
-- Existing projects using the old workflow
-- Simple changes where you don't need incremental artifact creation
-- Preference for the all-or-nothing approach
-
-**Migrating to OPSX:**
-Legacy changes can be continued with OPSX commands. The artifact structure is compatible.
+| Legacy command | Replacement skill |
+|----------------|-------------------|
+| `/openspec:proposal` | `/openspec-propose` |
+| `/openspec:apply` | `/openspec-apply-change` |
+| `/openspec:archive` | `/openspec-archive-change` |
 
 ---
 
@@ -750,10 +736,10 @@ Legacy changes can be continued with OPSX commands. The artifact structure is co
 
 ### "Change not found"
 
-The command couldn't identify which change to work on.
+The skill couldn't identify which change to work on.
 
 **Solutions:**
-- Specify the change name explicitly: `/opsx:apply add-dark-mode`
+- Specify the change name explicitly: `/openspec-apply-change add-dark-mode`
 - Check that the change folder exists: `openspec list`
 - Verify you're in the right project directory
 
@@ -775,14 +761,14 @@ The specified schema doesn't exist.
 - Check spelling of schema name
 - Create the schema if it's custom: `openspec schema init <name>`
 
-### Commands not recognized
+### Skills not recognized
 
-The AI tool doesn't recognize BR-OpenSpec commands.
+The AI tool doesn't recognize BR-OpenSpec skills.
 
 **Solutions:**
 - Ensure BR-OpenSpec is initialized: `openspec init`
 - Regenerate skills: `openspec update`
-- Check that `.claude/skills/` directory exists (for Claude Code)
+- Check that `~/.agents/skills/openspec-*` (global scope) or `.agents/skills/openspec-*` (project scope) exists, and that linked tools (such as `.claude/skills/openspec-*`) point to it
 - Restart your AI tool to pick up new skills
 
 ### Artifacts not generating properly
@@ -793,7 +779,7 @@ The AI creates incomplete or incorrect artifacts.
 - Add project context in `openspec/config.yaml`
 - Add per-artifact rules for specific guidance
 - Provide more detail in your change description
-- Use `/opsx:continue` instead of `/opsx:ff` for more control
+- Use `/openspec-continue-change` instead of `/openspec-ff-change` for more control
 
 ---
 

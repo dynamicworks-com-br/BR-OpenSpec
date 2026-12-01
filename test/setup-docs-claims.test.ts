@@ -3,8 +3,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-import { claudeAdapter } from '../src/core/command-generation/adapters/claude.js';
-import { AI_TOOLS } from '../src/core/config.js';
+import { AI_TOOLS, SKILL_LINKED_TOOL_IDS } from '../src/core/config.js';
 import { formatProjectMdMigrationHint } from '../src/core/legacy-cleanup.js';
 import { CORE_WORKFLOWS } from '../src/core/profiles.js';
 
@@ -38,13 +37,14 @@ describe('setup documentation', () => {
     expect(MIGRATION).toContain('**Exclua o project.md** depois de ter movido tudo o que é útil.');
   });
 
-  it('keeps the Claude Code paths and recovery commands aligned with BR-OpenSpec', () => {
+  it('keeps the Claude Code skill paths and recovery commands aligned with BR-OpenSpec 3.0', () => {
     const claude = AI_TOOLS.find((tool) => tool.value === 'claude');
-    const claudeCommandPath = claudeAdapter.getFilePath('<id>').split(path.sep).join('/');
 
-    expect(claude?.skillsDir).toBeDefined();
-    expect(TOOLS).toContain(`\`${claude?.skillsDir}/skills/openspec-*/SKILL.md\``);
-    expect(TOOLS).toContain(`\`${claudeCommandPath}\``);
+    expect(claude?.skillsDir).toBe('.claude');
+    expect(SKILL_LINKED_TOOL_IDS.has('claude')).toBe(true);
+    expect(TOOLS).toContain('`.claude/skills/openspec-*`');
+    expect(TOOLS).toContain('`.agents/skills/openspec-*`');
+    expect(TOOLS).not.toContain('.claude/commands/opsx/');
     expect(TOOLS).toContain('openspec update');
     expect(TOOLS).toContain('`/openspec-propose`');
   });

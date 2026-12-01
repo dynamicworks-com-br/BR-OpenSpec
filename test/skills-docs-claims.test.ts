@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { getSkillTemplates } from '../src/core/shared/skill-generation.js';
+import { SYNC_FALLBACK_SAFEGUARDS } from '../src/core/templates/workflows/archive-change.js';
 
-// This fork has no docs-lab skills page. Archive's sync handoff lives in the
-// template and is chosen at generation time: with sync installed the agent
-// runs that workflow; without it, the agent merges the delta itself.
+// One text per skill: archive ships the exact same instructions regardless of
+// whether `sync` is installed in the profile. At runtime the agent runs
+// `openspec-sync-specs` if installed, or merges the delta inline following the
+// fallback safeguards.
 function archiveInstructions(workflows: string[]): string {
   const entry = getSkillTemplates(workflows).find((item) => item.workflowId === 'archive');
   expect(entry).toBeDefined();
@@ -12,15 +14,13 @@ function archiveInstructions(workflows: string[]): string {
 }
 
 describe('archive sync handoff', () => {
-  it('runs the sync workflow when it is installed (#1975)', () => {
-    const body = archiveInstructions(['archive', 'sync']);
-    expect(body).toContain('execute o workflow `openspec-sync-specs` inline');
-    expect(body).not.toContain('faça você mesmo a mesclagem do delta para o spec principal inline');
-  });
+  it('ships one skill text covering both openspec-sync-specs and inline fallback', () => {
+    const withSync = archiveInstructions(['archive', 'sync']);
+    const withoutSync = archiveInstructions(['archive']);
 
-  it('merges the delta itself when the sync workflow is not installed (#1975)', () => {
-    const body = archiveInstructions(['archive']);
-    expect(body).toContain('faça você mesmo a mesclagem do delta para o spec principal inline');
-    expect(body).not.toContain('openspec-sync-specs');
+    expect(withSync).toBe(withoutSync);
+    expect(withSync).toContain('execute o workflow `openspec-sync-specs` inline se essa skill estiver instalada');
+    expect(withSync).toContain('faça você mesmo a mesclagem do delta para o spec principal inline');
+    expect(withSync).toContain(SYNC_FALLBACK_SAFEGUARDS);
   });
 });

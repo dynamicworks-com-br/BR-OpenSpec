@@ -16,10 +16,10 @@ $ openspec init          # adiciona openspec/ e os comandos da sua ferramenta de
 Depois, no chat da sua IA:
 
 ```text
-/opsx:explore            # opcional: faça a IA ler a área que você vai tocar
-/opsx:propose <uma mudança real e pequena que você realmente precisa>
-/opsx:apply
-/opsx:archive
+/openspec-explore            # opcional: faça a IA ler a área que você vai tocar
+/openspec-propose <uma mudança real e pequena que você realmente precisa>
+/openspec-apply-change
+/openspec-archive-change
 ```
 
 Suas specs agora descrevem exatamente a parte do sistema que essa mudança tocou, e nada mais. Isso está correto. Você pode parar de se preocupar com as outras 80.000 linhas.
@@ -38,10 +38,10 @@ Se quiser a mecânica mais profunda, veja [Conceitos: Delta Specs](concepts.md#d
 
 Escolha algo pequeno e real. Não um brinquedo, não uma reescrita. Uma mudança que você ia fazer esta semana de qualquer jeito. Primeiras mudanças pequenas ensinam o fluxo de trabalho com apostas baixas.
 
-**Passo 1: Deixe a IA ler a área relevante.** É aqui que `/opsx:explore` mostra seu valor numa base de código grande ou desconhecida. Aponte-o para a parte que você está prestes a tocar e deixe-o mapear como as coisas funcionam antes de propor qualquer coisa.
+**Passo 1: Deixe a IA ler a área relevante.** É aqui que `/openspec-explore` mostra seu valor numa base de código grande ou desconhecida. Aponte-o para a parte que você está prestes a tocar e deixe-o mapear como as coisas funcionam antes de propor qualquer coisa.
 
 ```text
-Você: /opsx:explore
+Você: /openspec-explore
 
 IA:   O que você gostaria de explorar?
 
@@ -61,14 +61,14 @@ Note que a IA agora entende sua estrutura real, então a proposta que ela escrev
 **Passo 2: Proponha a mudança.** A proposta e sua delta spec capturam apenas esta mudança.
 
 ```text
-Você: /opsx:propose add-api-rate-limiting
+Você: /openspec-propose add-api-rate-limiting
 ```
 
-**Passo 3: Construa e arquive** com `/opsx:apply` e `/opsx:archive`, como qualquer mudança. Depois de arquivar, você tem uma spec real para o seu comportamento de rate limiting, nascida de uma mudança que você precisava de qualquer forma.
+**Passo 3: Construa e arquive** com `/openspec-apply-change` e `/openspec-archive-change`, como qualquer mudança. Depois de arquivar, você tem uma spec real para o seu comportamento de rate limiting, nascida de uma mudança que você precisava de qualquer forma.
 
 ## Prefere um tour guiado? Use o onboard
 
-Se você preferir ver o loop inteiro acontecer no seu próprio código com narração, o comando expandido `/opsx:onboard` faz exatamente isso: ele varre sua base de código atrás de uma melhoria pequena e segura, depois guia você por propor, construir e arquivar, explicando cada passo.
+Se você preferir ver o loop inteiro acontecer no seu próprio código com narração, o comando expandido `/openspec-onboard` faz exatamente isso: ele varre sua base de código atrás de uma melhoria pequena e segura, depois guia você por propor, construir e arquivar, explicando cada passo.
 
 Ative os comandos expandidos primeiro:
 
@@ -80,10 +80,10 @@ $ openspec update              # aplique-os a este projeto
 Depois, no chat:
 
 ```text
-/opsx:onboard
+/openspec-onboard
 ```
 
-É a introdução mais suave possível num projeto real, e deixa você com uma mudança genuína (pequena) que pode manter ou descartar. Veja [Comandos: `/opsx:onboard`](commands.md#opsxonboard).
+É a introdução mais suave possível num projeto real, e deixa você com uma mudança genuína (pequena) que pode manter ou descartar. Veja [Comandos: `/openspec-onboard`](commands.md#openspec-onboard).
 
 ## "Mas eu já tenho documentos de requisitos"
 
@@ -94,13 +94,13 @@ Trate os documentos existentes como **material de origem para exploração**, n�
 A razão honesta: as specs do BR-OpenSpec são deliberadamente behavior-first e escopadas a mudanças. Um PRD de 40 páginas é um artefato diferente, com um trabalho diferente. Forçar uma conversão única em massa tende a produzir uma spec grande e desatualizada em que ninguém confia. Deixar as specs crescerem a partir de mudanças reais as mantém precisas.
 
 ```text
-Você: /opsx:explore
+Você: /openspec-explore
 Você: Aqui está a seção do nosso PRD sobre checkout. Vou implementar
       o requisito de "checkout de convidado" em seguida.
       [cole o requisito relevante]
 IA:   [lê, faz perguntas de esclarecimento, depois ajuda a dimensionar
       uma mudança]
-Você: /opsx:propose add-guest-checkout
+Você: /openspec-propose add-guest-checkout
 ```
 
 ## Organizando specs numa base de código grande

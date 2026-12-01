@@ -41,9 +41,9 @@ A lista completa de IDs de ferramentas está em [Ferramentas Suportadas](support
 
 ## Comandos não aparecem
 
-Se `/opsx:propose` (ou o equivalente da sua ferramenta) não aparece ou não faz nada, percorra esta lista. Está ordenada do mais rápido de verificar primeiro.
+Se `/openspec-propose` (ou o equivalente da sua ferramenta) não aparece ou não faz nada, percorra esta lista. Está ordenada do mais rápido de verificar primeiro.
 
-1. **Você pode estar no lugar errado.** Slash commands vão no chat do seu assistente de IA, não no seu terminal. Se você digitou `/opsx:propose` no seu shell, é isso. Veja [Como os Comandos Funcionam](how-commands-work.md).
+1. **Você pode estar no lugar errado.** Slash commands vão no chat do seu assistente de IA, não no seu terminal. Se você digitou `/openspec-propose` no seu shell, é isso. Veja [Como os Comandos Funcionam](how-commands-work.md).
 
 2. **Regenere os arquivos.** Da raiz do seu projeto:
 
@@ -57,11 +57,11 @@ Se `/opsx:propose` (ou o equivalente da sua ferramenta) não aparece ou não faz
 
 3. **Reinicie seu assistente.** A maioria das ferramentas varre skills e comandos na inicialização. Uma janela nova geralmente resolve.
 
-4. **Confirme que os arquivos existem.** Para o Claude Code, verifique que `.claude/skills/` contém pastas `openspec-*`. Outras ferramentas usam seus próprios diretórios, todos listados em [Ferramentas Suportadas](supported-tools.md).
+4. **Confirme que os arquivos existem.** Verifique se `~/.agents/skills/` (escopo global, padrão) ou `.agents/skills/` (escopo de projeto) contém pastas `openspec*` e, para ferramentas vinculadas como o Claude Code, confira `~/.claude/skills/openspec-*` ou `.claude/skills/openspec-*`. O caminho de cada ferramenta está listado em [Ferramentas Suportadas](supported-tools.md).
 
-5. **Verifique que você inicializou este projeto.** Skills são escritas por projeto. Se você clonou um repo ou trocou de pasta, rode `openspec init` (ou `openspec update`) lá.
+5. **Verifique o escopo da instalação.** Por padrão, o BR-OpenSpec 3.0 instala as skills globalmente uma vez por máquina (`~/.agents/skills/`). Se a sua equipe versiona as skills no Git (`--scope project`), rode `openspec init --scope project` (ou `openspec update`) dentro do projeto.
 
-6. **Confirme que sua ferramenta suporta arquivos de comando.** Codex, Kimi Code, ForgeCode, MiniMax Code, Mistral Vibe, Trae, Zed Agent e o alvo `.agents` compartilhado não recebem arquivos de comando `opsx-*` gerados; elas usam invocações baseadas em skills, então `/opsx` nunca vai autocompletar para elas. Digite `$openspec-propose` no Codex, `/skill:openspec-propose` no Kimi Code e `/openspec-propose` nas demais. Para o Codex, confira `.agents/skills/openspec-*`. O alvo `.agents` compartilhado é neutro em relação a fornecedores, então `/openspec-propose` é a forma comum, não uma garantida — se o seu assistente não responder a ela, consulte a documentação dele sobre como invocar uma skill. O Amazon Q recebe arquivos de comando, mas os carrega na sua biblioteca de prompts em vez do menu de barra — digite `@opsx-propose` lá, não `/opsx`. A forma de cada ferramenta está listada em [Como Invocar](supported-tools.md#como-invocar).
+6. **Confirme a sintaxe de skill da sua ferramenta.** A partir do 3.0, o BR-OpenSpec instala apenas skills (os arquivos de comando legados foram aposentados; veja [Upgrade para o 3.0](upgrade-to-3.md)). A maioria das ferramentas invoca skills com `/openspec-propose` (ou a roteadora `/openspec`); digite `$openspec-propose` no Codex e `/skill:openspec-propose` no Kimi Code. O alvo `.agents` compartilhado é neutro em relação a fornecedores, então `/openspec-propose` é a forma comum, não uma garantida — se o seu assistente não responder a ela, consulte a documentação dele sobre como invocar uma skill. A forma de cada ferramenta está listada em [Como Invocar](supported-tools.md#como-invocar).
 
 ## Trabalhando com mudanças
 
@@ -71,7 +71,7 @@ O comando não conseguiu dizer qual mudança você quis dizer. Nomeie-a explicit
 
 ```bash
 openspec list                    # ver mudanças ativas
-/opsx:apply add-dark-mode        # nomeie a mudança no chat
+/openspec-apply-change add-dark-mode        # nomeie a mudança no chat
 ```
 
 Confirme também que você está no diretório de projeto certo.
@@ -114,7 +114,7 @@ A IA não tinha contexto suficiente. Algumas alavancas ajudam:
 - Adicione contexto do projeto em `openspec/config.yaml` para que sua stack e convenções sejam injetadas em cada pedido. Veja [Personalização](customization.md#configuração-do-projeto).
 - Adicione `rules:` por artefato para orientação que só se aplica a, digamos, specs.
 - Dê uma descrição mais detalhada ao propor.
-- Use o `/opsx:continue` expandido para criar um artefato por vez e revisar cada um, em vez de `/opsx:ff` fazendo todos de uma vez.
+- Use o `/openspec-continue-change` expandido para criar um artefato por vez e revisar cada um, em vez de `/openspec-ff-change` fazendo todos de uma vez.
 
 ### O arquivamento não termina, ou avisa sobre tarefas incompletas
 

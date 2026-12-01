@@ -19,17 +19,17 @@ O fluxo de trabalho que funciona bem mapeia uma mudança em uma branch e um pull
 ```
 git switch -c add-dark-mode        comece uma branch, como sempre
    │
-/opsx:propose add-dark-mode        elabore o plano (proposta + specs + tarefas)
+/openspec-propose add-dark-mode        elabore o plano (proposta + specs + tarefas)
    │
 REVISE O PLANO                     você o lê antes de qualquer código — veja Revisando uma Mudança
    │
-/opsx:apply                        construa; artefatos + código mudam juntos
+/openspec-apply-change                        construa; artefatos + código mudam juntos
    │
 git commit && abra um PR           o PR contém o delta de spec E o código
    │
 colega revisa, faz merge
    │
-/opsx:archive                      dobre o delta para dentro de specs/, mova a mudança para archive/
+/openspec-archive-change                      dobre o delta para dentro de specs/, mova a mudança para archive/
 ```
 
 O plano e o código vivem lado a lado na mesma branch, então seus colegas revisam ambos juntos, e seis meses depois a spec arquivada ainda explica por que o código tem a cara que tem.
@@ -53,7 +53,7 @@ Arquivar dobra os deltas de uma mudança para dentro do seu `openspec/specs/` pr
 - **Arquive depois do merge do PR (recomendado).** A branch carrega a mudança ativa; uma vez mergeada na sua branch principal, arquive lá (geralmente um pequeno commit de acompanhamento ou uma faxina agendada). Isso mantém o `specs/` compartilhado avançando apenas com trabalho que realmente foi entregue.
 - **Arquive dentro do PR.** Mais simples para equipes pequenas: o mesmo PR que adiciona o código também sincroniza e arquiva. O trade-off é que seu diff de `specs/` e seu diff de código chegam juntos, o que pode deixar o PR mais barulhento.
 
-Escolha uma e seja consistente. De qualquer forma, `/opsx:archive` verifica que as tarefas estão completas e se oferece para sincronizar primeiro, então nada é mergeado pela metade por acidente.
+Escolha uma e seja consistente. De qualquer forma, `/openspec-archive-change` verifica que as tarefas estão completas e se oferece para sincronizar primeiro, então nada é mergeado pela metade por acidente.
 
 ## Duas pessoas, mudanças em paralelo
 

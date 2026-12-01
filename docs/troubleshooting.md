@@ -41,9 +41,9 @@ The full list of tool IDs is in [Supported Tools](supported-tools.md). Use `--to
 
 ## Commands don't show up
 
-If `/opsx:propose` (or your tool's equivalent) doesn't appear or doesn't do anything, work down this list. They're ordered fastest-to-check first.
+If `/openspec-propose` (or your tool's equivalent) doesn't appear or doesn't do anything, work down this list. They're ordered fastest-to-check first.
 
-1. **You may be in the wrong place.** Slash commands go in your AI assistant's chat, not your terminal. If you typed `/opsx:propose` into your shell, that's the issue. See [How Commands Work](how-commands-work.md).
+1. **You may be in the wrong place.** Slash commands go in your AI assistant's chat, not your terminal. If you typed `/openspec-propose` into your shell, that's the issue. See [How Commands Work](how-commands-work.md).
 
 2. **Regenerate the files.** From your project root:
 
@@ -57,11 +57,11 @@ If `/opsx:propose` (or your tool's equivalent) doesn't appear or doesn't do anyt
 
 3. **Restart your assistant.** Most tools scan for skills and commands at startup. A fresh window often does it.
 
-4. **Confirm the files exist.** For Claude Code, check that `.claude/skills/` contains `openspec-*` folders. Other tools use their own directories, all listed in [Supported Tools](supported-tools.md).
+4. **Confirm the files exist.** Check that `~/.agents/skills/` (global scope, default) or `.agents/skills/` (project scope) contains `openspec*` folders, and for linked tools like Claude Code check `~/.claude/skills/openspec-*` or `.claude/skills/openspec-*`. Every tool's path is listed in [Supported Tools](supported-tools.md).
 
-5. **Check you initialized this project.** Skills are written per project. If you cloned a repo or switched folders, run `openspec init` (or `openspec update`) there.
+5. **Check your install scope.** By default, BR-OpenSpec 3.0 installs skills globally once per machine (`~/.agents/skills/`). If your team keeps skills in Git (`--scope project`), run `openspec init --scope project` (or `openspec update`) inside the project.
 
-6. **Confirm your tool supports command files.** Codex, Kimi Code, ForgeCode, MiniMax Code, Mistral Vibe, Trae, Zed Agent, and the shared `.agents` target don't get generated `opsx-*` command files; they use skill-based invocations instead, so `/opsx` will never autocomplete for them. Type `$openspec-propose` in Codex, `/skill:openspec-propose` in Kimi Code, and `/openspec-propose` in the rest. For Codex, check `.agents/skills/openspec-*`. The shared `.agents` target is vendor-neutral, so `/openspec-propose` is the common form rather than a guaranteed one — if your assistant does not answer to it, check its own docs for how it invokes a skill. Amazon Q does get command files, but loads them into its prompt library rather than its slash menu — type `@opsx-propose` there, not `/opsx`. Every tool's form is listed in [How To Invoke](supported-tools.md#how-to-invoke).
+6. **Confirm your tool's skill syntax.** Starting in 3.0, BR-OpenSpec installs skills only (legacy command files were retired; see [Upgrade to 3.0](upgrade-to-3.md)). Most tools invoke skills with `/openspec-propose` (or the `/openspec` router); type `$openspec-propose` in Codex and `/skill:openspec-propose` in Kimi Code. The shared `.agents` target is vendor-neutral, so `/openspec-propose` is the common form rather than a guaranteed one — if your assistant does not answer to it, check its own docs for how it invokes a skill. Every tool's form is listed in [How To Invoke](supported-tools.md#how-to-invoke).
 
 ## Working with changes
 
@@ -71,7 +71,7 @@ The command couldn't tell which change you meant. Name it explicitly, or check w
 
 ```bash
 openspec list                    # see active changes
-/opsx:apply add-dark-mode        # name the change in chat
+/openspec-apply-change add-dark-mode        # name the change in chat
 ```
 
 Also confirm you're in the right project directory.
@@ -114,7 +114,7 @@ The AI didn't have enough context. A few levers help:
 - Add project context in `openspec/config.yaml` so your stack and conventions are injected into every request. See [Customization](customization.md#project-configuration).
 - Add per-artifact `rules:` for guidance that only applies to, say, specs.
 - Give a more detailed description when you propose.
-- Use the expanded `/opsx:continue` to create one artifact at a time and review each, instead of `/opsx:ff` doing them all at once.
+- Use the expanded `/openspec-continue-change` to create one artifact at a time and review each, instead of `/openspec-ff-change` doing them all at once.
 
 ### Archive won't finish, or warns about incomplete tasks
 

@@ -563,27 +563,27 @@ openspec/
 │                           FLUXO DO OPENSPEC                                  │
 │                                                                              │
 │   ┌────────────────┐                                                         │
-│   │  1. INICIAR    │  /opsx:propose (núcleo) ou /opsx:new (expandido)        │
+│   │  1. INICIAR    │  /openspec-propose (núcleo) ou /openspec-new-change (expandido)        │
 │   │     MUDANÇA    │                                                         │
 │   └───────┬────────┘                                                         │
 │           │                                                                  │
 │           ▼                                                                  │
 │   ┌────────────────┐                                                         │
-│   │  2. CRIAR      │  /opsx:ff ou /opsx:continue (fluxo expandido)           │
+│   │  2. CRIAR      │  /openspec-ff-change ou /openspec-continue-change (fluxo expandido)           │
 │   │     ARTEFATOS  │  Cria proposta → specs → design → tarefas               │
 │   │                │  (com base nas dependências do schema)                  │
 │   └───────┬────────┘                                                         │
 │           │                                                                  │
 │           ▼                                                                  │
 │   ┌────────────────┐                                                         │
-│   │  3. IMPLEMENTAR│  /opsx:apply                                            │
+│   │  3. IMPLEMENTAR│  /openspec-apply-change                                            │
 │   │     TAREFAS    │  Trabalhe nas tarefas, marcando-as como concluídas      │
 │   │                │◄──── Atualize artefatos conforme aprender               │
 │   └───────┬────────┘                                                         │
 │           │                                                                  │
 │           ▼                                                                  │
 │   ┌────────────────┐                                                         │
-│   │  4. VERIFICAR  │  /opsx:verify (opcional)                                │
+│   │  4. VERIFICAR  │  /openspec-verify-change (opcional)                                │
 │   │     TRABALHO   │  Verifique se a implementação corresponde às specs      │
 │   └───────┬────────┘                                                         │
 │           │                                                                  │

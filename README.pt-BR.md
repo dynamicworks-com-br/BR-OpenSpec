@@ -37,18 +37,18 @@ Nossa filosofia:
 > [!TIP]
 > **Novo fluxo de trabalho disponível!** Reconstruímos o BR-OpenSpec com um novo fluxo de trabalho guiado por artefatos.
 >
-> Execute `/opsx:propose "sua ideia"` para começar. → [Saiba mais aqui](docs/pt-BR/opsx.md)
+> Execute `/openspec-propose "sua ideia"` para começar. → [Saiba mais aqui](docs/pt-BR/opsx.md)
 
 <p align="center">
   Siga <a href="https://x.com/0xTab">@0xTab no X</a> para atualizações.
 </p>
 
-<!-- TODO: Add GIF demo of /opsx:propose → /opsx:archive workflow -->
+<!-- TODO: Add GIF demo of /openspec-propose → /openspec-archive-change workflow -->
 
 ## Veja em ação
 
 ```text
-Você: /opsx:explore
+Você: /openspec-explore
 IA:   O que você gostaria de explorar?
 Você: Quero dark mode, mas não sei como fazê-lo de forma limpa.
 IA:   Deixe-me olhar sua configuração de estilos...
@@ -57,7 +57,7 @@ IA:   Deixe-me olhar sua configuração de estilos...
       dependências. Dimensiono?
 Você: Sim, vamos em frente.
 
-Você: /opsx:propose add-dark-mode
+Você: /openspec-propose add-dark-mode
 IA:   Criado openspec/changes/add-dark-mode/
       ✓ proposal.md — por que estamos fazendo isso, o que está mudando
       ✓ specs/       — requisitos e cenários
@@ -65,7 +65,7 @@ IA:   Criado openspec/changes/add-dark-mode/
       ✓ tasks.md     — checklist de implementação
       Pronto para implementação!
 
-Você: /opsx:apply
+Você: /openspec-apply-change
 IA:   Implementando tarefas...
       ✓ 1.1 Adicionar provedor de contexto de tema
       ✓ 1.2 Criar componente de alternância
@@ -73,7 +73,7 @@ IA:   Implementando tarefas...
       ✓ 2.2 Conectar localStorage
       Todas as tarefas concluídas!
 
-Você: /opsx:archive
+Você: /openspec-archive-change
 IA:   Arquivado em openspec/changes/archive/2025-01-23-add-dark-mode/
       Specs atualizadas. Pronto para a próxima funcionalidade.
 ```
@@ -135,10 +135,10 @@ openspec init
 
 Agora fale com a sua IA:
 
-- **Ainda não sabe o que construir?** Comece com `/opsx:explore`, um parceiro de raciocínio sem risco algum que lê seu código, pesa opções e molda um plano antes que qualquer código seja escrito. ([Guia Explore](docs/pt-BR/explore.md))
-- **Já sabe o que quer?** Vá direto para `/opsx:propose <o-que-você-quer-construir>`.
+- **Ainda não sabe o que construir?** Comece com `/openspec-explore`, um parceiro de raciocínio sem risco algum que lê seu código, pesa opções e molda um plano antes que qualquer código seja escrito. ([Guia Explore](docs/pt-BR/explore.md))
+- **Já sabe o que quer?** Vá direto para `/openspec-propose <o-que-você-quer-construir>`.
 
-Ambos estão no perfil padrão (junto com a skill roteadora `/openspec`). Se você quiser o fluxo de trabalho expandido (`/opsx:new`, `/opsx:continue`, `/opsx:ff`, `/opsx:verify`, `/opsx:code-review`, `/opsx:bulk-archive`, `/opsx:onboard`), selecione-o com `openspec config profile` e aplique com `openspec update`.
+Ambos estão no perfil padrão (junto com a skill roteadora `/openspec`). Se você quiser o fluxo de trabalho expandido (`/openspec-new-change`, `/openspec-continue-change`, `/openspec-ff-change`, `/openspec-verify-change`, `/openspec-code-review`, `/openspec-bulk-archive-change`, `/openspec-onboard`), selecione-o com `openspec config profile` e aplique com `openspec update`.
 
 Vindo da 2.x e dos comandos `/opsx:*`? Veja [Upgrade para o 3.0](docs/pt-BR/upgrade-to-3.md).
 
@@ -149,10 +149,10 @@ Vindo da 2.x e dos comandos `/opsx:*`? Veja [Upgrade para o 3.0](docs/pt-BR/upgr
 
 ## Documentação
 
-**Comece aqui:** a **[Home da Documentação](docs/pt-BR/README.md)** mapeia tudo. Novo no BR-OpenSpec? Leia [Primeiros Passos](docs/pt-BR/getting-started.md), depois [Como os Comandos Funcionam](docs/pt-BR/how-commands-work.md) (onde você realmente digita `/opsx:propose`).
+**Comece aqui:** a **[Home da Documentação](docs/pt-BR/README.md)** mapeia tudo. Novo no BR-OpenSpec? Leia [Primeiros Passos](docs/pt-BR/getting-started.md), depois [Como os Comandos Funcionam](docs/pt-BR/how-commands-work.md) (onde você realmente digita `/openspec-propose`).
 
 → **[Primeiros Passos](docs/pt-BR/getting-started.md)**: primeiros passos<br>
-→ **[Explore Primeiro](docs/pt-BR/explore.md)**: pense com `/opsx:explore` antes de se comprometer<br>
+→ **[Explore Primeiro](docs/pt-BR/explore.md)**: pense com `/openspec-explore` antes de se comprometer<br>
 → **[Como os Comandos Funcionam](docs/pt-BR/how-commands-work.md)**: onde os slash commands rodam vs a CLI<br>
 → **[Conceitos Essenciais em Resumo](docs/pt-BR/overview.md)**: todo o modelo mental, uma página<br>
 → **[Exemplos e Receitas](docs/pt-BR/examples.md)**: mudanças reais, do início ao fim<br>

@@ -61,9 +61,9 @@ You're "in planning phase", then "in implementation phase", then "done". But rea
 openspec init
 ```
 
-This creates skills in `.claude/skills/` (or equivalent) that AI coding assistants auto-detect.
+This installs skills in `~/.agents/skills/` by default (global scope) or `.agents/skills/` (`--scope project`), linking tool directories such as `.claude/skills/` when needed so your AI assistant auto-detects them. See [Upgrade to 3.0](upgrade-to-3.md) if you are migrating from 2.x command files.
 
-By default, BR-OpenSpec uses the `core` workflow profile (`propose`, `explore`, `apply`, `update`, `sync`, `archive`). If you want the expanded workflow commands (`new`, `continue`, `ff`, `verify`, `code-review`, `bulk-archive`, `onboard`), configure them with `openspec config profile` and apply with `openspec update`.
+By default, BR-OpenSpec uses the `core` workflow profile (`propose`, `explore`, `apply`, `update`, `sync`, `archive`), plus the `/openspec` router skill. If you want the expanded workflow skills (`new`, `continue`, `ff`, `verify`, `code-review`, `bulk-archive`, `onboard`), configure them with `openspec config profile` and apply with `openspec update`.
 
 During setup, you'll be prompted to create a **project config** (`openspec/config.yaml`). This is optional but recommended.
 
@@ -155,76 +155,76 @@ rules:
 
 | Command | What it does |
 |---------|--------------|
-| `/opsx:propose` | Create a change and generate planning artifacts in one step (default quick path) |
-| `/opsx:explore` | Think through ideas, investigate problems, clarify requirements |
-| `/opsx:new` | Start a new change scaffold (expanded workflow) |
-| `/opsx:continue` | Create the next artifact (expanded workflow) |
-| `/opsx:ff` | Fast-forward planning artifacts (expanded workflow) |
-| `/opsx:apply` | Implement tasks, updating artifacts as needed |
-| `/opsx:update` | Revise a change's planning artifacts and keep them coherent |
-| `/opsx:verify` | Validate implementation against artifacts (expanded workflow) |
-| `/opsx:code-review` | Review diffs, branches, PRs, or files with project context (expanded workflow) |
-| `/opsx:sync` | Merge delta specs into main specs (optional) |
-| `/opsx:archive` | Archive when done |
-| `/opsx:bulk-archive` | Archive multiple completed changes (expanded workflow) |
-| `/opsx:onboard` | Guided walkthrough of an end-to-end change (expanded workflow) |
+| `/openspec-propose` | Create a change and generate planning artifacts in one step (default quick path) |
+| `/openspec-explore` | Think through ideas, investigate problems, clarify requirements |
+| `/openspec-new-change` | Start a new change scaffold (expanded workflow) |
+| `/openspec-continue-change` | Create the next artifact (expanded workflow) |
+| `/openspec-ff-change` | Fast-forward planning artifacts (expanded workflow) |
+| `/openspec-apply-change` | Implement tasks, updating artifacts as needed |
+| `/openspec-update-change` | Revise a change's planning artifacts and keep them coherent |
+| `/openspec-verify-change` | Validate implementation against artifacts (expanded workflow) |
+| `/openspec-code-review` | Review diffs, branches, PRs, or files with project context (expanded workflow) |
+| `/openspec-sync-specs` | Merge delta specs into main specs (optional) |
+| `/openspec-archive-change` | Archive when done |
+| `/openspec-bulk-archive-change` | Archive multiple completed changes (expanded workflow) |
+| `/openspec-onboard` | Guided walkthrough of an end-to-end change (expanded workflow) |
 
 ## Usage
 
 ### Explore an idea
 ```
-/opsx:explore
+/openspec-explore
 ```
-Think through ideas, investigate problems, compare options. No structure required - just a thinking partner. When insights crystallize, transition to `/opsx:propose` (default) or `/opsx:new`/`/opsx:ff` (expanded).
+Think through ideas, investigate problems, compare options. No structure required - just a thinking partner. When insights crystallize, transition to `/openspec-propose` (default) or `/openspec-new-change`/`/openspec-ff-change` (expanded).
 
 ### Start a new change
 ```
-/opsx:propose
+/openspec-propose
 ```
 Creates the change and generates planning artifacts needed before implementation.
 
 If you've enabled expanded workflows, you can instead use:
 
 ```text
-/opsx:new        # scaffold only
-/opsx:continue   # create one artifact at a time
-/opsx:ff         # create all planning artifacts at once
+/openspec-new-change        # scaffold only
+/openspec-continue-change   # create one artifact at a time
+/openspec-ff-change         # create all planning artifacts at once
 ```
 
 ### Create artifacts
 ```
-/opsx:continue
+/openspec-continue-change
 ```
 Shows what's ready to create based on dependencies, then creates one artifact. Use repeatedly to build up your change incrementally.
 
 ```
-/opsx:ff add-dark-mode
+/openspec-ff-change add-dark-mode
 ```
 Creates all planning artifacts at once. Use when you have a clear picture of what you're building.
 
 ### Implement (the fluid part)
 ```
-/opsx:apply
+/openspec-apply-change
 ```
-Works through tasks, checking them off as you go. If you're juggling multiple changes, you can run `/opsx:apply <name>`; otherwise it should infer from the conversation and prompt you to choose if it can't tell.
+Works through tasks, checking them off as you go. If you're juggling multiple changes, you can run `/openspec-apply-change <name>`; otherwise it should infer from the conversation and prompt you to choose if it can't tell.
 
 ### Updating a change
 ```
-/opsx:update add-dark-mode - we're storing the theme in a cookie now
+/openspec-update-change add-dark-mode - we're storing the theme in a cookie now
 ```
-Revises the change's existing planning artifacts and keeps them coherent in any direction (a design edit may ripple back to the proposal). It never edits code. Every edit is confirmed with you first. See [the update reference](commands.md#opsxupdate) for how it handles missing files without starting a new artifact.
+Revises the change's existing planning artifacts and keeps them coherent in any direction (a design edit may ripple back to the proposal). It never edits code. Every edit is confirmed with you first. See [the update reference](commands.md#openspec-update-change) for how it handles missing files without starting a new artifact.
 
-If the change was already implemented, it recommends `/opsx:apply` so the code catches up with the revised plan. If your revision changes the change's *intent*, start fresh instead. See [When to Update vs. Start Fresh](#when-to-update-vs-start-fresh).
+If the change was already implemented, it recommends `/openspec-apply-change` so the code catches up with the revised plan. If your revision changes the change's *intent*, start fresh instead. See [When to Update vs. Start Fresh](#when-to-update-vs-start-fresh).
 
 ### Sync delta specs
 ```text
-/opsx:sync
+/openspec-sync-specs
 ```
 Merges the current change's delta specs into your main `openspec/specs/` without archiving — the change stays active. It applies the whole delta: a requirement under `## REMOVED` is deleted from the main spec and a renamed one is retitled in place, while content the delta doesn't mention is left untouched. Syncing is optional — archive prompts you to sync first if you haven't. Reach for it when you want main specs updated before archiving, when a parallel change needs to build on specs this one just added, or when you want to review the merged main spec before archiving.
 
 ### Finish up
 ```
-/opsx:archive   # Move to archive when done (prompts to sync specs if needed)
+/openspec-archive-change   # Move to archive when done (prompts to sync specs if needed)
 ```
 
 ## When to Update vs. Start Fresh
@@ -315,7 +315,7 @@ Think of it like git branches:
 
 ## What's Different?
 
-| | Legacy (`/openspec:proposal`) | OPSX (`/opsx:*`) |
+| | Legacy (`/openspec:proposal`) | OPSX (`/openspec-*`) |
 |---|---|---|
 | **Structure** | One big proposal document | Discrete artifacts with dependencies |
 | **Workflow** | Linear phases: plan → implement → archive | Fluid actions — do anything anytime |
@@ -498,7 +498,7 @@ Artifacts form a directed acyclic graph (DAG). Dependencies are **enablers**, no
 **OPSX** — agent queries for rich context:
 
 ```
-  User: "/opsx:continue"
+  User: "/openspec-continue-change"
            │
            ▼
   ┌──────────────────────────────────────────────────────────────────────────┐
@@ -556,7 +556,7 @@ Artifacts form a directed acyclic graph (DAG). Dependencies are **enablers**, no
 **OPSX** — natural iteration:
 
 ```
-  /opsx:new ───► /opsx:continue ───► /opsx:apply ───► /opsx:archive
+  /openspec-new-change ───► /openspec-continue-change ───► /openspec-apply-change ───► /openspec-archive-change
       │                │                  │
       │                │                  ├── "The design is wrong"
       │                │                  │
@@ -565,7 +565,7 @@ Artifacts form a directed acyclic graph (DAG). Dependencies are **enablers**, no
       │                │            and continue!
       │                │                  │
       │                │                  ▼
-      │                │         /opsx:apply picks up
+      │                │         /openspec-apply-change picks up
       │                │         where you left off
       │                │
       │                └── Creates ONE artifact, shows what's unlocked
@@ -661,9 +661,9 @@ openspec schema validate my-workflow
 
 ## Tips
 
-- Use `/opsx:explore` to think through an idea before committing to a change
-- `/opsx:ff` when you know what you want, `/opsx:continue` when exploring
-- During `/opsx:apply`, if something's wrong — fix the artifact, then continue
+- Use `/openspec-explore` to think through an idea before committing to a change
+- `/openspec-ff-change` when you know what you want, `/openspec-continue-change` when exploring
+- During `/openspec-apply-change`, if something's wrong — fix the artifact, then continue
 - Tasks track progress via checkboxes in `tasks.md`
 - Check status anytime: `openspec status --change "name"`
 

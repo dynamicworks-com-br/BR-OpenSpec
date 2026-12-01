@@ -36,17 +36,17 @@ revelar algo novo.
 
 ```mermaid
 flowchart TD
-    Idea["Ideia ou problema"] --> Explore["/opsx:explore<br/>(opcional)"]
-    Idea --> Propose["/opsx:propose"]
+    Idea["Ideia ou problema"] --> Explore["/openspec-explore<br/>(opcional)"]
+    Idea --> Propose["/openspec-propose"]
     Explore --> Propose
     Propose --> Review{"Artefatos de planejamento<br/>prontos?"}
-    Review -->|"Refinar"| Update["/opsx:update"]
+    Review -->|"Refinar"| Update["/openspec-update-change"]
     Update --> Review
-    Review -->|"Implementar"| Apply["/opsx:apply"]
+    Review -->|"Implementar"| Apply["/openspec-apply-change"]
     Apply -->|"Plano mudou"| Update
-    Apply --> Archive["/opsx:archive"]
-    Apply --> Verify["/opsx:verify<br/>(opcional, seleção personalizada)"]
-    Apply --> Sync["/opsx:sync<br/>(opcional, antes de arquivar)"]
+    Apply --> Archive["/openspec-archive-change"]
+    Apply --> Verify["/openspec-verify-change<br/>(opcional, seleção personalizada)"]
+    Apply --> Sync["/openspec-sync-specs<br/>(opcional, antes de arquivar)"]
     Verify --> Verified{"Pronto para arquivar?"}
     Verified -->|"Corrigir implementação"| Apply
     Verified -->|"Revisar plano"| Update
@@ -65,7 +65,7 @@ sequenceDiagram
     participant CLI as CLI do BR-OpenSpec
     participant Files as Arquivos de planejamento e implementação
 
-    Human->>Assistant: /opsx:propose "mudança"
+    Human->>Assistant: /openspec-propose "mudança"
     Assistant->>CLI: openspec new change
     CLI->>Files: Cria o scaffold dos metadados da mudança
     Assistant->>CLI: Solicita status e instruções de artefatos
@@ -73,13 +73,13 @@ sequenceDiagram
     Assistant->>Files: Escreve os artefatos de planejamento definidos pelo schema
     Assistant-->>Human: Apresenta os artefatos para revisão
 
-    Human->>Assistant: /opsx:apply
+    Human->>Assistant: /openspec-apply-change
     Assistant->>CLI: Solicita as instruções de apply
     CLI-->>Assistant: Arquivos de contexto e estado das tarefas
     Assistant->>Files: Implementa as tarefas e atualiza os checkboxes
     Assistant-->>Human: Relata o status da implementação
 
-    Human->>Assistant: /opsx:archive
+    Human->>Assistant: /openspec-archive-change
     Assistant->>CLI: Solicita as entradas de arquivamento e o status dos artefatos
     CLI-->>Assistant: Caminhos de planejamento e conclusão dos artefatos
     Assistant->>Files: Lê o estado das tarefas e compara as delta specs
@@ -103,26 +103,26 @@ sequenceDiagram
 ### Caminho Rápido Padrão (perfil `core`)
 
 Novas instalações usam `core` por padrão, que fornece:
-- `/opsx:explore`
-- `/opsx:propose`
-- `/opsx:apply`
-- `/opsx:update`
-- `/opsx:sync`
-- `/opsx:archive`
+- `/openspec-explore`
+- `/openspec-propose`
+- `/openspec-apply-change`
+- `/openspec-update-change`
+- `/openspec-sync-specs`
+- `/openspec-archive-change`
 
 Fluxo típico:
 
 ```text
-/opsx:explore ──► /opsx:propose ──► /opsx:apply ──► /opsx:sync ──► /opsx:archive
+/openspec-explore ──► /openspec-propose ──► /openspec-apply-change ──► /openspec-sync-specs ──► /openspec-archive-change
   (opcional)
 ```
 
 #### Comece explorando (o hábito que vale formar)
 
-`/opsx:explore` faz parte do perfil padrão, não é um extra avançado. É o movimento a fazer sempre que você tem um problema, mas ainda não um plano — o que, com um assistente de IA, é na maior parte do tempo.
+`/openspec-explore` faz parte do perfil padrão, não é um extra avançado. É o movimento a fazer sempre que você tem um problema, mas ainda não um plano — o que, com um assistente de IA, é na maior parte do tempo.
 
 ```text
-Você: /opsx:explore
+Você: /openspec-explore
 
 IA:   O que você gostaria de explorar?
 
@@ -139,14 +139,14 @@ IA:   Deixe-me olhar... [lê o serviço de busca e a camada de cache]
 
 Você: Sim.
 
-Você: /opsx:propose rebuild-search-index-on-write
+Você: /openspec-propose rebuild-search-index-on-write
 ```
 
-O explore não cria artefatos e não escreve código. É uma conversa gratuita e sem risco que transforma uma preocupação vaga numa mudança precisa, de modo que a proposta que segue é afiada. Já sabe exatamente o que quer? Pule e vá direto para `/opsx:propose`. Guia completo: [Explore Primeiro](explore.md).
+O explore não cria artefatos e não escreve código. É uma conversa gratuita e sem risco que transforma uma preocupação vaga numa mudança precisa, de modo que a proposta que segue é afiada. Já sabe exatamente o que quer? Pule e vá direto para `/openspec-propose`. Guia completo: [Explore Primeiro](explore.md).
 
 ### Workflow Expandido/Completo (seleção personalizada)
 
-Se você quiser comandos explícitos de scaffold e construção (`/opsx:new`, `/opsx:continue`, `/opsx:ff`, `/opsx:verify`, `/opsx:code-review`, `/opsx:bulk-archive`, `/opsx:onboard`), habilite-os com:
+Se você quiser comandos explícitos de scaffold e construção (`/openspec-new-change`, `/openspec-continue-change`, `/openspec-ff-change`, `/openspec-verify-change`, `/openspec-code-review`, `/openspec-bulk-archive-change`, `/openspec-onboard`), habilite-os com:
 
 ```bash
 openspec config profile
@@ -160,18 +160,18 @@ openspec update
 Quando você sabe o que quer construir e só precisa executar:
 
 ```text
-/opsx:new ──► /opsx:ff ──► /opsx:apply ──► /opsx:verify ──► /opsx:archive
+/openspec-new-change ──► /openspec-ff-change ──► /openspec-apply-change ──► /openspec-verify-change ──► /openspec-archive-change
 ```
 
 **Exemplo de conversa:**
 
 ```text
-Você: /opsx:new add-logout-button
+Você: /openspec-new-change add-logout-button
 
 IA:   Criado openspec/changes/add-logout-button/
       Pronto para criar: proposta
 
-Você: /opsx:ff
+Você: /openspec-ff-change
 
 IA:   Criando todos os artefatos de planejamento...
       ✓ proposal.md
@@ -180,7 +180,7 @@ IA:   Criando todos os artefatos de planejamento...
       ✓ tasks.md
       Pronto para implementação!
 
-Você: /opsx:apply
+Você: /openspec-apply-change
 
 IA:   Executando as tarefas...
       ✓ Botão de logout adicionado ao cabeçalho
@@ -188,7 +188,7 @@ IA:   Executando as tarefas...
       ✓ Diálogo de confirmação adicionado
       Todas as tarefas concluídas!
 
-Você: /opsx:archive
+Você: /openspec-archive-change
 
 IA:   ✓ Specs mescladas
       ✓ Mudança arquivada
@@ -201,13 +201,13 @@ IA:   ✓ Specs mescladas
 Quando os requisitos não estão claros ou você precisa investigar primeiro:
 
 ```text
-/opsx:explore ──► /opsx:new ──► /opsx:continue ──► ... ──► /opsx:apply
+/openspec-explore ──► /openspec-new-change ──► /openspec-continue-change ──► ... ──► /openspec-apply-change
 ```
 
 **Exemplo de conversa:**
 
 ```text
-Você: /opsx:explore
+Você: /openspec-explore
 
 IA:   O que você gostaria de explorar?
 
@@ -227,11 +227,11 @@ IA:   Deixe-me ajudar a investigar...
 
 Você: Vamos atacar o problema de busca de dados.
 
-Você: /opsx:new optimize-product-list-fetching
+Você: /openspec-new-change optimize-product-list-fetching
 
 IA:   Mudança criada. Pronto para criar: proposta
 
-Você: /opsx:continue
+Você: /openspec-continue-change
 
 IA:   Criando proposta com base na nossa exploração...
       [Escreve a proposta incorporando os insights da investigação]
@@ -239,7 +239,7 @@ IA:   Criando proposta com base na nossa exploração...
       Pronto para criar: specs, design
       Qual você gostaria a seguir?
 
-Você: /opsx:continue
+Você: /openspec-continue-change
 
 IA:   Criando specs...
 ```
@@ -251,11 +251,11 @@ IA:   Criando specs...
 Trabalhe em múltiplas mudanças ao mesmo tempo:
 
 ```text
-Mudança A: /opsx:new ──► /opsx:ff ──► /opsx:apply (em andamento)
+Mudança A: /openspec-new-change ──► /openspec-ff-change ──► /openspec-apply-change (em andamento)
                                           │
                                    troca de contexto
                                           │
-Mudança B: /opsx:new ──► /opsx:ff ──────► /opsx:apply
+Mudança B: /openspec-new-change ──► /openspec-ff-change ──────► /openspec-apply-change
 ```
 
 **Exemplo de conversa:**
@@ -263,27 +263,27 @@ Mudança B: /opsx:new ──► /opsx:ff ──────► /opsx:apply
 ```text
 Você: Estou trabalhando no add-dark-mode, mas fui chamado para corrigir um bug
 
-Você: /opsx:new fix-login-redirect
+Você: /openspec-new-change fix-login-redirect
 
 IA:   Criado openspec/changes/fix-login-redirect/
 
-Você: /opsx:ff
+Você: /openspec-ff-change
 
 IA:   ✓ Artefatos de planejamento criados
 
-Você: /opsx:apply
+Você: /openspec-apply-change
 
 IA:   Trabalhando no fix-login-redirect...
       [Implementa a correção]
       Todas as tarefas concluídas!
 
-Você: /opsx:archive
+Você: /openspec-archive-change
 
 IA:   ✓ fix-login-redirect arquivado
 
 Você: Vamos voltar ao modo escuro
 
-Você: /opsx:apply add-dark-mode
+Você: /openspec-apply-change add-dark-mode
 
 IA:   Retomando add-dark-mode...
       Continuando na tarefa 2.3: Atualizar o Header...
@@ -291,10 +291,10 @@ IA:   Retomando add-dark-mode...
 
 **Ideal para:** Fluxos de trabalho paralelos, interrupções urgentes, colaboração em equipe.
 
-Quando você tiver múltiplas mudanças concluídas, use `/opsx:bulk-archive`:
+Quando você tiver múltiplas mudanças concluídas, use `/openspec-bulk-archive-change`:
 
 ```text
-Você: /opsx:bulk-archive
+Você: /openspec-bulk-archive-change
 
 IA:   Encontradas 3 mudanças concluídas:
       - add-dark-mode (todas as tarefas feitas)
@@ -324,7 +324,7 @@ O bulk archive detecta quando múltiplas mudanças tocam nas mesmas specs e reso
 O fluxo de conclusão recomendado:
 
 ```text
-/opsx:apply ──► /opsx:verify ──► /opsx:archive
+/openspec-apply-change ──► /openspec-verify-change ──► /openspec-archive-change
                     │                 │
               valida a          solicita sync
               implementação     se necessário
@@ -332,10 +332,10 @@ O fluxo de conclusão recomendado:
 
 #### Verify: Verifique seu Trabalho
 
-`/opsx:verify` valida a implementação em relação aos seus artefatos em três dimensões:
+`/openspec-verify-change` valida a implementação em relação aos seus artefatos em três dimensões:
 
 ```text
-Você: /opsx:verify
+Você: /openspec-verify-change
 
 IA:   Verificando add-auth...
 
@@ -377,10 +377,10 @@ O verify não bloqueia o archive, mas evidencia problemas que você pode querer 
 
 #### Archive: Finalizar a Mudança
 
-`/opsx:archive` conclui a mudança e a move para o histórico:
+`/openspec-archive-change` conclui a mudança e a move para o histórico:
 
 ```text
-Você: /opsx:archive
+Você: /openspec-archive-change
 
 IA:   Arquivando add-auth...
 
@@ -405,17 +405,17 @@ O archive solicitará que as specs sejam sincronizadas caso ainda não estejam. 
 
 ## Quando Usar o Quê
 
-### `/opsx:ff` vs `/opsx:continue`
+### `/openspec-ff-change` vs `/openspec-continue-change`
 
 | Situação | Use |
 |----------|-----|
-| Requisitos claros, pronto para construir | `/opsx:ff` |
-| Explorando, quer revisar cada etapa | `/opsx:continue` |
-| Quer iterar na proposta antes das specs | `/opsx:continue` |
-| Pressão de tempo, precisa avançar rápido | `/opsx:ff` |
-| Mudança complexa, quer controle | `/opsx:continue` |
+| Requisitos claros, pronto para construir | `/openspec-ff-change` |
+| Explorando, quer revisar cada etapa | `/openspec-continue-change` |
+| Quer iterar na proposta antes das specs | `/openspec-continue-change` |
+| Pressão de tempo, precisa avançar rápido | `/openspec-ff-change` |
+| Mudança complexa, quer controle | `/openspec-continue-change` |
 
-**Regra geral:** Se você consegue descrever o escopo completo antecipadamente, use `/opsx:ff`. Se está descobrindo à medida que avança, use `/opsx:continue`.
+**Regra geral:** Se você consegue descrever o escopo completo antecipadamente, use `/openspec-ff-change`. Se está descobrindo à medida que avança, use `/openspec-continue-change`.
 
 ### Quando Atualizar vs Começar do Zero
 
@@ -473,12 +473,12 @@ Uma unidade lógica de trabalho por mudança. Se você está fazendo "adicionar 
 - Pode ser entregue de forma independente
 - Rollback mais simples se necessário
 
-### Use `/opsx:explore` para Requisitos Pouco Claros
+### Use `/openspec-explore` para Requisitos Pouco Claros
 
 Antes de se comprometer com uma mudança, explore o espaço do problema:
 
 ```text
-Você: /opsx:explore
+Você: /openspec-explore
 
 IA:   O que você gostaria de explorar?
 
@@ -499,10 +499,10 @@ A exploração clarifica o pensamento antes de você criar os artefatos.
 
 ### Verifique Antes de Arquivar
 
-Use `/opsx:verify` para checar se a implementação corresponde aos artefatos:
+Use `/openspec-verify-change` para checar se a implementação corresponde aos artefatos:
 
 ```text
-Você: /opsx:verify
+Você: /openspec-verify-change
 
 IA:   Verificando add-dark-mode...
 
@@ -533,16 +533,16 @@ Para detalhes completos e opções dos comandos, consulte [Comandos](commands.md
 
 | Comando | Propósito | Quando Usar |
 |---------|-----------|-------------|
-| `/opsx:propose` | Criar mudança + artefatos de planejamento | Caminho rápido padrão (perfil `core`) |
-| `/opsx:explore` | Pensar ideias com a IA | Comece aqui quando estiver em dúvida: requisitos pouco claros, investigação, comparação de opções |
-| `/opsx:new` | Iniciar um scaffold de mudança | Modo expandido, controle explícito de artefatos |
-| `/opsx:continue` | Criar o próximo artefato | Modo expandido, criação de artefatos passo a passo |
-| `/opsx:ff` | Criar todos os artefatos de planejamento | Modo expandido, escopo claro |
-| `/opsx:apply` | Implementar tarefas | Pronto para escrever código |
-| `/opsx:verify` | Validar a implementação | Modo expandido, antes de arquivar |
-| `/opsx:sync` | Mesclar delta specs | Fluxo padrão (perfil `core`), opcional antes de arquivar |
-| `/opsx:archive` | Concluir a mudança | Todo o trabalho finalizado |
-| `/opsx:bulk-archive` | Arquivar múltiplas mudanças | Modo expandido, trabalho paralelo |
+| `/openspec-propose` | Criar mudança + artefatos de planejamento | Caminho rápido padrão (perfil `core`) |
+| `/openspec-explore` | Pensar ideias com a IA | Comece aqui quando estiver em dúvida: requisitos pouco claros, investigação, comparação de opções |
+| `/openspec-new-change` | Iniciar um scaffold de mudança | Modo expandido, controle explícito de artefatos |
+| `/openspec-continue-change` | Criar o próximo artefato | Modo expandido, criação de artefatos passo a passo |
+| `/openspec-ff-change` | Criar todos os artefatos de planejamento | Modo expandido, escopo claro |
+| `/openspec-apply-change` | Implementar tarefas | Pronto para escrever código |
+| `/openspec-verify-change` | Validar a implementação | Modo expandido, antes de arquivar |
+| `/openspec-sync-specs` | Mesclar delta specs | Fluxo padrão (perfil `core`), opcional antes de arquivar |
+| `/openspec-archive-change` | Concluir a mudança | Todo o trabalho finalizado |
+| `/openspec-bulk-archive-change` | Arquivar múltiplas mudanças | Modo expandido, trabalho paralelo |
 
 ## Próximos Passos
 

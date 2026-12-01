@@ -1,6 +1,6 @@
 # Referência da CLI
 
-A CLI do BR-OpenSpec (`openspec`) fornece comandos de terminal para configuração de projetos, validação, inspeção de status e gerenciamento. Esses comandos complementam os comandos AI com barra (como `/opsx:propose`) documentados em [Comandos](commands.md).
+A CLI do BR-OpenSpec (`openspec`) fornece comandos de terminal para configuração de projetos, validação, inspeção de status e gerenciamento. Esses comandos complementam os comandos AI com barra (como `/openspec-propose`) documentados em [Comandos](commands.md).
 
 ## Resumo
 
@@ -1233,7 +1233,7 @@ também fica em silêncio se você já tem completions instaladas. Defina
 
 ## Documentação Relacionada
 
-- [Comandos](commands.md) - Comandos AI com barra (`/opsx:propose`, `/opsx:apply`, etc.)
+- [Comandos](commands.md) - Comandos AI com barra (`/openspec-propose`, `/openspec-apply-change`, etc.)
 - [Fluxos de Trabalho](workflows.md) - Padrões comuns e quando usar cada comando
 - [Personalização](customization.md) - Criar schemas e templates personalizados
 - [Primeiros Passos](getting-started.md) - Guia de configuração inicial

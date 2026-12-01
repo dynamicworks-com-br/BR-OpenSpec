@@ -1,6 +1,6 @@
 # Escrevendo Boas Specs
 
-Você raramente escreve uma spec a partir de uma página em branco. Você descreve uma mudança em linguagem simples, `/opsx:propose` elabora os requisitos e cenários, e então você os torna bons. Esta página é sobre essa última parte — como é "bom", e como direcionar a IA para lá.
+Você raramente escreve uma spec a partir de uma página em branco. Você descreve uma mudança em linguagem simples, `/openspec-propose` elabora os requisitos e cenários, e então você os torna bons. Esta página é sobre essa última parte — como é "bom", e como direcionar a IA para lá.
 
 É a companheira de [Revisando uma Mudança](reviewing-changes.md): revisar é pegar os pontos fracos de um rascunho; escrever é saber do que um rascunho forte é feito.
 
@@ -79,7 +79,7 @@ O oposto também acontece: uma correção de typo de uma linha não precisa de t
 
 ## Como direcionar a IA para um bom rascunho
 
-Como `/opsx:propose` faz o primeiro rascunho, a qualidade do que você recebe acompanha a qualidade do que você dá. Você não precisa escrever requisitos à mão — precisa mirar bem a IA:
+Como `/openspec-propose` faz o primeiro rascunho, a qualidade do que você recebe acompanha a qualidade do que você dá. Você não precisa escrever requisitos à mão — precisa mirar bem a IA:
 
 - **Declare a intenção e o limite.** *"Adicione um botão de dark mode que segue a configuração do SO na primeira carga — não toque na API de temas existente."* A metade fora-de-escopo importa tanto quanto a dentro-do-escopo.
 - **Nomeie os casos com que você se importa.** *"Garanta que haja um cenário para um usuário que já escolheu um tema manualmente."* A IA cobre o que você aponta.

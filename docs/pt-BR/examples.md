@@ -2,9 +2,9 @@
 
 Mudanças reais, do início ao fim. Cada receita mostra os comandos que você digitaria e o que veria de volta, para que você possa casar sua situação com um padrão e copiá-lo. Elas usam os comandos **core** padrão (`propose`, `explore`, `apply`, `update`, `sync`, `archive`); onde o conjunto expandido ajuda, está indicado.
 
-Um lembrete antes de começar: slash commands como `/opsx:propose` vão no **chat do seu assistente de IA**, e comandos `openspec` vão no seu **terminal**. Se isso é novidade, leia [Como os Comandos Funcionam](how-commands-work.md) primeiro. Nas transcrições abaixo, `Você:` e `IA:` são o chat, e linhas começando com `$` são o terminal.
+Um lembrete antes de começar: slash commands como `/openspec-propose` vão no **chat do seu assistente de IA**, e comandos `openspec` vão no seu **terminal**. Se isso é novidade, leia [Como os Comandos Funcionam](how-commands-work.md) primeiro. Nas transcrições abaixo, `Você:` e `IA:` são o chat, e linhas começando com `$` são o terminal.
 
-> **Ainda não sabe o que está construindo?** A maioria destas receitas fica mais afiada se você começar com `/opsx:explore` para pensar primeiro. A [Receita 3](#receita-3-explorando-antes-de-se-comprometer) mostra isso em ação, e o guia [Explore Primeiro](explore.md) apresenta o argumento completo.
+> **Ainda não sabe o que está construindo?** A maioria destas receitas fica mais afiada se você começar com `/openspec-explore` para pensar primeiro. A [Receita 3](#receita-3-explorando-antes-de-se-comprometer) mostra isso em ação, e o guia [Explore Primeiro](explore.md) apresenta o argumento completo.
 
 ## Receita 1: Uma funcionalidade pequena, o caminho rápido
 
@@ -13,20 +13,20 @@ Um lembrete antes de começar: slash commands como `/opsx:propose` vão no **cha
 A coisa toda são três comandos. Propor, construir, arquivar.
 
 ```text
-Você: /opsx:propose add-logout-button
+Você: /openspec-propose add-logout-button
 
 IA:   Criado openspec/changes/add-logout-button/
       ✓ proposal.md — por quê e o quê
       ✓ specs/      — o novo requisito e seus cenários
       ✓ design.md   — abordagem técnica
       ✓ tasks.md    — checklist de implementação
-      Pronto para implementação. Rode /opsx:apply.
+      Pronto para implementação. Rode /openspec-apply-change.
 ```
 
 Agora leia o plano. Abra a proposta e a delta spec. Este é o momento para o qual o BR-OpenSpec foi feito: pegar uma suposição errada enquanto ainda é um parágrafo, não 400 linhas de código. Edite qualquer artefato diretamente se algo estiver fora do lugar, depois continue.
 
 ```text
-Você: /opsx:apply
+Você: /openspec-apply-change
 
 IA:   Trabalhando pelas tarefas...
       ✓ 1.1 Adicionar botão de logout ao cabeçalho
@@ -34,7 +34,7 @@ IA:   Trabalhando pelas tarefas...
       ✓ 1.3 Adicionar diálogo de confirmação
       Todas as tarefas concluídas!
 
-Você: /opsx:archive
+Você: /openspec-archive-change
 
 IA:   Arquivando add-logout-button...
       ✓ Specs mescladas em openspec/specs/auth/spec.md
@@ -51,7 +51,7 @@ IA:   Arquivando add-logout-button...
 Correções de bug funcionam exatamente como funcionalidades. A diferença está em como você enquadra a proposta: descreva o comportamento *correto*, não apenas "corrija o bug".
 
 ```text
-Você: /opsx:propose fix-login-redirect-loop
+Você: /openspec-propose fix-login-redirect-loop
 
 IA:   Criado openspec/changes/fix-login-redirect-loop/
       A proposta captura o comportamento quebrado atual e o
@@ -60,7 +60,7 @@ IA:   Criado openspec/changes/fix-login-redirect-loop/
       Pronto para implementação.
 ```
 
-Como a correção chega como um requisito `MODIFIED` com um cenário novo, a próxima pessoa (ou a próxima sessão de IA) vê não só que você corrigiu, mas o que "correto" significa. Depois `/opsx:apply` e `/opsx:archive` como de costume.
+Como a correção chega como um requisito `MODIFIED` com um cenário novo, a próxima pessoa (ou a próxima sessão de IA) vê não só que você corrigiu, mas o que "correto" significa. Depois `/openspec-apply-change` e `/openspec-archive-change` como de costume.
 
 Dica: para uma correção, um bom cenário é o teste de regressão em prosa. "GIVEN um usuário deslogado, WHEN ele envia credenciais válidas, THEN ele chega ao dashboard e não é redirecionado de novo." Escreva isso, e a implementação tem um alvo claro.
 
@@ -68,10 +68,10 @@ Dica: para uma correção, um bom cenário é o teste de regressão em prosa. "G
 
 **Quando usar:** você tem um problema, mas ainda não um plano. Não tem certeza do que construir, nem de qual abordagem é a certa.
 
-Comece com `/opsx:explore`. É um parceiro de raciocínio sem estrutura e sem artefatos criados. Ele lê sua base de código e ajuda você a decidir.
+Comece com `/openspec-explore`. É um parceiro de raciocínio sem estrutura e sem artefatos criados. Ele lê sua base de código e ajuda você a decidir.
 
 ```text
-Você: /opsx:explore
+Você: /openspec-explore
 
 IA:   O que você gostaria de explorar?
 
@@ -86,7 +86,7 @@ IA:   Deixe-me olhar... Encontrei três suspeitos prováveis:
 
 Você: O da busca de dados.
 
-Você: /opsx:propose optimize-product-list-fetching
+Você: /openspec-propose optimize-product-list-fetching
 
 IA:   Criada a mudança, com uma proposta informada pelo que acabamos
       de descobrir. Pronta para implementação.
@@ -104,30 +104,30 @@ Mudanças são pastas independentes, então trabalho paralelo não conflita. Com
 Você: Estou no meio de add-dark-mode, mas preciso corrigir um bug de
       login agora.
 
-Você: /opsx:propose fix-login-redirect
+Você: /openspec-propose fix-login-redirect
 
 IA:   Criado openspec/changes/fix-login-redirect/. Pronto para
       implementação.
 
-Você: /opsx:apply
+Você: /openspec-apply-change
 
 IA:   Correção implementada. Todas as tarefas concluídas.
 
-Você: /opsx:archive
+Você: /openspec-archive-change
 
 IA:   ✓ Arquivado fix-login-redirect.
 
 Você: De volta ao dark mode.
 
-Você: /opsx:apply add-dark-mode
+Você: /openspec-apply-change add-dark-mode
 
 IA:   Retomando add-dark-mode. Continuando da tarefa 2.3: Atualizar
       Header...
 ```
 
-Nomear a mudança em `/opsx:apply add-dark-mode` é como você aponta a IA para uma mudança específica quando mais de uma está ativa. Como as tarefas acompanham o progresso em `tasks.md`, a IA sabe exatamente onde você parou.
+Nomear a mudança em `/openspec-apply-change add-dark-mode` é como você aponta a IA para uma mudança específica quando mais de uma está ativa. Como as tarefas acompanham o progresso em `tasks.md`, a IA sabe exatamente onde você parou.
 
-Quando várias mudanças terminam ao mesmo tempo, o `/opsx:bulk-archive` expandido as arquiva juntas e resolve conflitos de spec verificando o que está realmente implementado. Veja [Fluxos de Trabalho](workflows.md#mudanças-paralelas).
+Quando várias mudanças terminam ao mesmo tempo, o `/openspec-bulk-archive-change` expandido as arquiva juntas e resolve conflitos de spec verificando o que está realmente implementado. Veja [Fluxos de Trabalho](workflows.md#mudanças-paralelas).
 
 ## Receita 5: Uma refatoração sem mudança de comportamento
 
@@ -136,7 +136,7 @@ Quando várias mudanças terminam ao mesmo tempo, o `/opsx:bulk-archive` expandi
 Este é o caso interessante, porque uma refatoração pura *não tem nada a adicionar às suas specs*. O contrato de comportamento não muda; só a implementação muda. Então o trabalho vive no design e nas tarefas, e o delta de spec fica vazio ou ausente.
 
 ```text
-Você: /opsx:propose refactor-payment-module
+Você: /openspec-propose refactor-payment-module
 
 IA:   Criada a mudança. A proposta declara o objetivo (dividir o
       módulo de pagamento, sem mudança de comportamento) e o design
@@ -165,7 +165,7 @@ A mesma flag é útil para tooling, CI e mudanças só de docs. O princípio: sp
 
 **Quando usar:** uma mudança complexa ou arriscada, em que você quer revisar cada artefato antes de seguir.
 
-O `/opsx:propose` do core elabora tudo de uma vez. Quando você preferir ir um passo por vez, ative os comandos expandidos:
+O `/openspec-propose` do core elabora tudo de uma vez. Quando você preferir ir um passo por vez, ative os comandos expandidos:
 
 ```bash
 $ openspec config profile      # selecione os fluxos de trabalho expandidos
@@ -175,20 +175,20 @@ $ openspec update              # aplique-os a este projeto
 Agora você pode esqueletar e construir incrementalmente:
 
 ```text
-Você: /opsx:new add-2fa
+Você: /openspec-new-change add-2fa
 
 IA:   Criado openspec/changes/add-2fa/. Pronto para criar: proposta.
 
-Você: /opsx:continue
+Você: /openspec-continue-change
 
 IA:   Criado proposal.md. Agora disponíveis: specs, design.
 
-Você: /opsx:continue
+Você: /openspec-continue-change
 
 IA:   Criado specs/auth/spec.md. Agora disponível: design.
 ```
 
-Revise cada artefato conforme ele chega, edite livremente e continue quando estiver satisfeito. Quando quiser o resto elaborado de uma vez, `/opsx:ff` avança pelos artefatos de planejamento restantes. Antes de arquivar, `/opsx:verify` verifica que a implementação realmente corresponde às specs. Veja [Fluxos de Trabalho](workflows.md#opsxff-vs-opsxcontinue).
+Revise cada artefato conforme ele chega, edite livremente e continue quando estiver satisfeito. Quando quiser o resto elaborado de uma vez, `/openspec-ff-change` avança pelos artefatos de planejamento restantes. Antes de arquivar, `/openspec-verify-change` verifica que a implementação realmente corresponde às specs. Veja [Fluxos de Trabalho](workflows.md#openspec-ff-change-vs-openspec-continue-change).
 
 ## Receita 7: Aprendendo o loop inteiro na prática
 
@@ -197,14 +197,14 @@ Revise cada artefato conforme ele chega, edite livremente e continue quando esti
 Ative os comandos expandidos (veja a Receita 6), depois:
 
 ```text
-Você: /opsx:onboard
+Você: /openspec-onboard
 
 IA:   Boas-vindas ao BR-OpenSpec! Vou guiar você por uma mudança
       completa usando sua base de código real. Deixe-me procurar uma
       melhoria pequena e segura que possamos fazer juntos...
 ```
 
-`/opsx:onboard` encontra uma melhoria real (pequena), cria uma mudança para ela, implementa-a e arquiva-a, narrando cada passo. Leva de 15 a 30 minutos e deixa você com uma mudança real que pode manter ou descartar. É a forma mais suave de aprender. Veja [Comandos](commands.md#opsxonboard).
+`/openspec-onboard` encontra uma melhoria real (pequena), cria uma mudança para ela, implementa-a e arquiva-a, narrando cada passo. Leva de 15 a 30 minutos e deixa você com uma mudança real que pode manter ou descartar. É a forma mais suave de aprender. Veja [Comandos](commands.md#openspec-onboard).
 
 ## Verificando seu trabalho pelo terminal
 
