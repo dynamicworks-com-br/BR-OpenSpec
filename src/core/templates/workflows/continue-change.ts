@@ -82,7 +82,7 @@ ${PROJECT_ROOT_GUARD}
    **Se todos os artifacts de planejamento estão completos (\`isPlanningComplete: true\`, ou o legado \`isComplete: true\`)**:
    - Parabenize o usuário
    - Mostre o status final incluindo o schema usado
-   - Sugira: "Planejamento concluído! Agora você pode implementar esta change. Quando a implementação e qualquer trabalho rastreado estiverem concluídos, arquive-a."
+   - Sugira: "Planejamento concluído! ${PLANNING_COMPLETE_HANDOFF}"
    - PARE
 
    ---

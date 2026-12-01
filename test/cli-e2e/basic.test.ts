@@ -93,6 +93,18 @@ describe('openspec CLI e2e basics', () => {
     expect(normalizedOutput).toContain('--language <language>');
   });
 
+  it('shows maintenance-mode guidance in archive help', async () => {
+    const result = await runCLI(['archive', '--help']);
+    expect(result.exitCode).toBe(0);
+    expect(result.stderr).toBe('');
+
+    const normalizedOutput = result.stdout.replace(/\s+/g, ' ').trim();
+    expect(normalizedOutput).toContain('Arquiva uma alteração concluída e atualiza as especificações principais');
+    expect(normalizedOutput).toContain('mesclagem determinística de specs da CLI está em modo de manutenção');
+    expect(normalizedOutput).toContain('Os fluxos de CLI existentes continuam suportados');
+    expect(normalizedOutput).toContain('https://github.com/Fission-AI/OpenSpec/issues/2033');
+  });
+
   it('reports the package version', async () => {
     const pkgRaw = await fs.readFile(path.join(cliProjectRoot, 'package.json'), 'utf-8');
     const pkg = JSON.parse(pkgRaw);
@@ -630,6 +642,7 @@ describe('openspec CLI e2e basics', () => {
       const result = await runCLI(['archive', 'add-greeting', '--yes'], { cwd: projectDir });
 
       expect(result.exitCode).toBe(0);
+      expect(result.stderr).toBe('');
       expect(await fileExists(path.join(projectDir, 'openspec', 'specs', 'greeting', 'spec.md'))).toBe(true);
     });
 

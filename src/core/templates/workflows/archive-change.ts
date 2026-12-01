@@ -129,6 +129,10 @@ ${PROJECT_ROOT_GUARD}
 
 4. **Avalie o estado de sincronização dos delta specs**
 
+   **Verifique primeiro o destino do archive:** Registre o nome de destino como \`<target-name>\`: use o nome da change como está quando ele já começa com um prefixo \`YYYY-MM-DD-\`; caso contrário, prefixe a data atual como \`YYYY-MM-DD-<nome>\`. Nunca empilhe uma segunda data (mesma regra do \`openspec archive\`).
+
+   Se \`openspec/changes/archive/<target-name>\` já existir, pare antes de escrever qualquer spec principal. Reporte a colisão, nomeie quaisquer specs principais que esta execução já tenha sincronizado, deixe \`changeRoot\` onde está e sugira renomear o arquivo existente ou esta change.
+
    Use \`artifactPaths.specs.existingOutputPaths\` do JSON de status como a única
    fonte de delta specs. Se a entrada \`specs\` estiver ausente ou
    \`existingOutputPaths\` estiver vazia, prossiga sem prompt de sync e não infira
@@ -154,6 +158,8 @@ ${PROJECT_ROOT_GUARD}
    - "Arquivar sem sincronizar" ou "Arquivar agora" — prossiga para o arquivamento
    - "Sincronizar agora" ou "Sincronizar mesmo assim" — sincronize, depois verifique (abaixo). Não inicie nenhum sync enquanto uma capability estiver bloqueada para sync; explique o bloqueio e repita as opções disponíveis.
    - Qualquer outra resposta — pergunte novamente em vez de arquivar
+
+   Verifique o destino do archive novamente agora. Se \`openspec/changes/archive/<target-name>\` existir, pare antes de escrever qualquer spec principal, deixe \`changeRoot\` onde está e sugira renomear o arquivo existente ou esta change.
 
    Antes que um sync selecionado escreva qualquer spec principal, execute
    \`openspec instructions specs --change "<nome>" --json\` uma vez. Exija código de
@@ -193,11 +199,11 @@ ${PROJECT_ROOT_GUARD}
    mkdir -p "openspec/changes/archive"
    \`\`\`
 
-   Gere o nome de destino: use o nome da change como está quando ele já começa com um prefixo \`YYYY-MM-DD-\`; caso contrário, prefixe a data atual como \`YYYY-MM-DD-<nome>\`. Nunca empilhe uma segunda data (mesma regra do \`openspec archive\`).
+   Use o \`<target-name>\` registrado no passo 4, sem alterá-lo.
 
-   **Verifique se o destino já existe:**
-   - Se sim: falhe com erro, sugira renomear o arquivo existente ou usar outra data
-   - Se não: mova \`changeRoot\` para o diretório de archive
+   **Verifique novamente imediatamente antes de mover:**
+   - Se o destino agora existir: falhe com erro, deixe \`changeRoot\` onde está, reporte quaisquer specs principais que o passo 4 sincronizou e sugira renomear o arquivo existente ou esta change
+   - Se não existir: mova \`changeRoot\` para o diretório de archive
 
    \`\`\`bash
    mv "<changeRoot>" "openspec/changes/archive/<target-name>"
@@ -343,6 +349,10 @@ ${PROJECT_ROOT_GUARD}
 
 4. **Avalie o estado de sincronização dos delta specs**
 
+   **Verifique primeiro o destino do archive:** Registre o nome de destino como \`<target-name>\`: use o nome da change como está quando ele já começa com um prefixo \`YYYY-MM-DD-\`; caso contrário, prefixe a data atual como \`YYYY-MM-DD-<nome>\`. Nunca empilhe uma segunda data (mesma regra do \`openspec archive\`).
+
+   Se \`openspec/changes/archive/<target-name>\` já existir, pare antes de escrever qualquer spec principal. Reporte a colisão, nomeie quaisquer specs principais que esta execução já tenha sincronizado, deixe \`changeRoot\` onde está e sugira renomear o arquivo existente ou esta change.
+
    Use \`artifactPaths.specs.existingOutputPaths\` do JSON de status como a única
    fonte de delta specs. Se a entrada \`specs\` estiver ausente ou
    \`existingOutputPaths\` estiver vazia, prossiga sem prompt de sync e não infira
@@ -368,6 +378,8 @@ ${PROJECT_ROOT_GUARD}
    - "Arquivar sem sincronizar" ou "Arquivar agora" — prossiga para o arquivamento
    - "Sincronizar agora" ou "Sincronizar mesmo assim" — sincronize, depois verifique (abaixo). Não inicie nenhum sync enquanto uma capability estiver bloqueada para sync; explique o bloqueio e repita as opções disponíveis.
    - Qualquer outra resposta — pergunte novamente em vez de arquivar
+
+   Verifique o destino do archive novamente agora. Se \`openspec/changes/archive/<target-name>\` existir, pare antes de escrever qualquer spec principal, deixe \`changeRoot\` onde está e sugira renomear o arquivo existente ou esta change.
 
    Antes que um sync selecionado escreva qualquer spec principal, execute
    \`openspec instructions specs --change "<nome>" --json\` uma vez. Exija código de
@@ -407,11 +419,11 @@ ${PROJECT_ROOT_GUARD}
    mkdir -p "openspec/changes/archive"
    \`\`\`
 
-   Gere o nome de destino: use o nome da change como está quando ele já começa com um prefixo \`YYYY-MM-DD-\`; caso contrário, prefixe a data atual como \`YYYY-MM-DD-<nome>\`. Nunca empilhe uma segunda data (mesma regra do \`openspec archive\`).
+   Use o \`<target-name>\` registrado no passo 4, sem alterá-lo.
 
-   **Verifique se o destino já existe:**
-   - Se sim: falhe com erro, sugira renomear o arquivo existente ou usar outra data
-   - Se não: mova \`changeRoot\` para o diretório de archive
+   **Verifique novamente imediatamente antes de mover:**
+   - Se o destino agora existir: falhe com erro, deixe \`changeRoot\` onde está, reporte quaisquer specs principais que o passo 4 sincronizou e sugira renomear o arquivo existente ou esta change
+   - Se não existir: mova \`changeRoot\` para o diretório de archive
 
    \`\`\`bash
    mv "<changeRoot>" "openspec/changes/archive/<target-name>"
@@ -483,7 +495,7 @@ O diretório de arquivo de destino já existe.
 **Opções:**
 1. Renomear o arquivo existente
 2. Excluir o arquivo existente se for uma duplicata
-3. Aguardar até uma data diferente para arquivar
+3. Renomear esta change e arquivá-la novamente
 \`\`\`
 
 **Guardrails**

@@ -60,11 +60,8 @@ const APPLY_GUARDRAIL = optionalWorkflow(
   'pare e diga que o plano revisado agora implica mudanças de código; implementá-las é um passo separado'
 );
 
-const ARCHIVE_HANDOFF = optionalWorkflow(
-  'archive',
-  'sugira `/opsx:archive`',
-  'sugira arquivar com `openspec archive "<nome>"`'
-);
+const ARCHIVE_HANDOFF =
+  'Revise o trabalho concluído e peça para arquivar esta change.';
 
 const INTENT_CHANGE_GUARDRAIL = optionalWorkflow(
   'new',
@@ -145,7 +142,7 @@ ${CONTINUE_SCOPE_NOTE}
 6. **Aponte o próximo passo (apenas orientação - NUNCA aja sobre ele)**
    - Artifacts com \`existingOutputPaths\` vazio e status \`ready\` ou \`blocked\` -> ${CONTINUE_NEXT_STEP}.
    - Change já implementada (tarefas marcadas / já aplicada) -> o código pode não corresponder mais ao plano revisado; ${APPLY_DELTA_HANDOFF}.
-   - Tudo pronto e implementado -> ${ARCHIVE_HANDOFF}.
+   - Tudo pronto e implementado -> ${ARCHIVE_HANDOFF}
 
 **Saída**
 
@@ -243,7 +240,7 @@ ${CONTINUE_SCOPE_NOTE}
 6. **Aponte o próximo passo (apenas orientação - NUNCA aja sobre ele)**
    - Artifacts com \`existingOutputPaths\` vazio e status \`ready\` ou \`blocked\` -> ${CONTINUE_NEXT_STEP}.
    - Change já implementada (tarefas marcadas / já aplicada) -> o código pode não corresponder mais ao plano revisado; ${APPLY_DELTA_HANDOFF}.
-   - Tudo pronto e implementado -> ${ARCHIVE_HANDOFF}.
+   - Tudo pronto e implementado -> ${ARCHIVE_HANDOFF}
 
 **Saída**
 

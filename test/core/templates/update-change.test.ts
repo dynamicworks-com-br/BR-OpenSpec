@@ -303,7 +303,10 @@ describe('update-change templates', () => {
       );
       expect(body, label).toContain('sugira `/opsx:continue`');
       expect(body, label).toContain('sugira `/opsx:apply`');
-      expect(body, label).toContain('sugira `/opsx:archive`');
+      expect(body, label).toMatch(
+        /^   - Tudo pronto e implementado -> Revise o trabalho concluído e peça para arquivar esta change\.$/m
+      );
+      expect(body, label).not.toContain('openspec archive');
       expect(body, label).toContain('o código pode não corresponder mais ao plano revisado');
     }
   });

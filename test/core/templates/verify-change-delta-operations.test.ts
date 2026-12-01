@@ -136,9 +136,12 @@ describe('verify checks each requirement by its delta operation', () => {
     expect(removed, label).not.toContain('planningHome');
     expect(removed, label).toContain('O corpo e os cenários dele são a evidência do comportamento que deve ter sumido');
     expect(removed, label).toContain('nunca busque apenas a partir do nome do requisito');
-    // A literal title lookup misses a differently-worded baseline and gets
-    // misread as "the sync already removed it".
-    expect(removed, label).toContain('Case pelo nome normalizado');
+    // Exact normalized name only (#2098): after a sync, a near-named ADDED
+    // replacement must not be read as the removed requirement's baseline.
+    expect(removed, label).toContain('Case pelo nome normalizado exato');
+    expect(removed, label).toContain('comparado diferenciando maiúsculas e minúsculas');
+    expect(removed, label).toContain('Um heading com redação semelhante não é match');
+    expect(removed, label).not.toContain('quase equivalente');
   });
 
   // The baseline read, the history fallback and the search have to stay in

@@ -493,6 +493,7 @@ changeCmd
 program
   .command('archive [change-name]')
   .description(CLI_DESCRIPTIONS.archive)
+  .addHelpText('after', CLI_DESCRIPTIONS.archiveMaintenanceHelp)
   .option('-y, --yes', CLI_DESCRIPTIONS.archiveYes)
   .option('--skip-specs', CLI_DESCRIPTIONS.archiveSkipSpecs)
   .option('--no-validate', CLI_DESCRIPTIONS.archiveNoValidate)

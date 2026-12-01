@@ -117,6 +117,8 @@ export const CLI_DESCRIPTIONS = {
 
   // Opções — archive
   archiveYes: 'Pula confirmações interativas',
+  archiveMaintenanceHelp:
+    '\nAo trabalhar com um agente de IA, use a skill de arquivamento. A mesclagem determinística de specs da CLI está em modo de manutenção. Os fluxos de CLI existentes continuam suportados.\nVeja https://github.com/Fission-AI/OpenSpec/issues/2033.',
 
   // Opções genéricas — yes
   yesSkipConfirm: 'Pula confirmações interativas',
