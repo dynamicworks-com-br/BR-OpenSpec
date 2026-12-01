@@ -149,7 +149,7 @@ function reportEditorFailure(editor: string, outcome: EditorOutcome): void {
   }
 }
 
-type ProfileAction = 'both' | 'delivery' | 'workflows' | 'keep';
+type ProfileAction = 'workflows' | 'keep';
 
 /**
  * A config file that exists but cannot be parsed is still the user's file:
@@ -391,10 +391,9 @@ export function configListCommand(options: { json?: boolean }): void {
 
     // Annotate profile settings
     const profileSource = rawConfig.profile !== undefined ? CONFIG_MESSAGES.explicitSource : CONFIG_MESSAGES.defaultSource;
-    const deliverySource = rawConfig.delivery !== undefined ? CONFIG_MESSAGES.explicitSource : CONFIG_MESSAGES.defaultSource;
     console.log(`\n${CONFIG_MESSAGES.profileSettings}`);
     console.log(CONFIG_MESSAGES.profileLabel(config.profile, profileSource));
-    console.log(CONFIG_MESSAGES.deliveryLabel(config.delivery, deliverySource));
+    console.log(CONFIG_MESSAGES.deliveryRetiredInList(config.delivery));
     if (config.profile === 'core') {
       console.log(CONFIG_MESSAGES.coreWorkflowsNote(CORE_WORKFLOWS.join(', ')));
     } else if (config.workflows && config.workflows.length > 0) {
@@ -463,7 +462,15 @@ export function configSetCommand(key: string, value: string, options: { string?:
   const displayValue =
     typeof coercedValue === 'string' ? `"${coercedValue}"` : String(coercedValue);
   console.log(CONFIG_MESSAGES.setKeyValue(key, displayValue));
+  if (key === 'delivery') {
+    // Still accepted, so `config set delivery skills && openspec update` from
+    // earlier releases keeps working.
+    console.log(DELIVERY_RETIRED_NOTE);
+  }
 }
+
+/** What `delivery` means now that every tool gets skills only. */
+export const DELIVERY_RETIRED_NOTE = CONFIG_MESSAGES.deliveryRetiredNote;
 
 export function configUnsetCommand(key: string): void {
   if (refuseUnreadableConfig()) {
@@ -603,25 +610,13 @@ export async function configProfileCommand(preset?: string): Promise<void> {
     const currentState = resolveCurrentProfileState(config);
 
     console.log(chalk.bold('\n' + CONFIG_MESSAGES.currentProfileSettings));
-    console.log(CONFIG_MESSAGES.deliveryLabel(currentState.delivery));
     console.log(CONFIG_MESSAGES.workflowsLabel(formatWorkflowSummary(currentState.workflows, currentState.profile)));
-    console.log(chalk.dim(CONFIG_MESSAGES.deliveryHelp));
     console.log(chalk.dim(CONFIG_MESSAGES.workflowsHelp));
     console.log();
 
     const action = await select<ProfileAction>({
       message: CONFIG_MESSAGES.whatToConfigure,
       choices: [
-        {
-          value: 'both',
-          name: CONFIG_MESSAGES.deliveryAndWorkflows,
-          description: CONFIG_MESSAGES.deliveryAndWorkflowsDesc,
-        },
-        {
-          value: 'delivery',
-          name: CONFIG_MESSAGES.deliveryOnly,
-          description: CONFIG_MESSAGES.deliveryOnlyDesc,
-        },
         {
           value: 'workflows',
           name: CONFIG_MESSAGES.workflowsOnly,
@@ -648,38 +643,7 @@ export async function configProfileCommand(preset?: string): Promise<void> {
     };
     let workflowSelectionChanged = false;
 
-    if (action === 'both' || action === 'delivery') {
-      const deliveryChoices: { value: Delivery; name: string; description: string }[] = [
-        {
-          value: 'both' as Delivery,
-          name: CONFIG_MESSAGES.bothSkillsAndCommands,
-          description: CONFIG_MESSAGES.bothSkillsAndCommandsDesc,
-        },
-        {
-          value: 'skills' as Delivery,
-          name: CONFIG_MESSAGES.skillsOnly,
-          description: CONFIG_MESSAGES.skillsOnlyDesc,
-        },
-        {
-          value: 'commands' as Delivery,
-          name: CONFIG_MESSAGES.commandsOnly,
-          description: CONFIG_MESSAGES.commandsOnlyDesc,
-        },
-      ];
-      for (const choice of deliveryChoices) {
-        if (choice.value === currentState.delivery) {
-          choice.name += CONFIG_MESSAGES.currentSuffix;
-        }
-      }
-
-      nextState.delivery = await select<Delivery>({
-        message: CONFIG_MESSAGES.deliveryMode,
-        choices: deliveryChoices,
-        default: currentState.delivery,
-      });
-    }
-
-    if (action === 'both' || action === 'workflows') {
+    if (action === 'workflows') {
       const formatWorkflowChoice = (workflow: string) => {
         const metadata = WORKFLOW_PROMPT_META[workflow] ?? {
           name: workflow,

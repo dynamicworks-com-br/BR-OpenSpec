@@ -1,4 +1,5 @@
 import { Command } from 'commander';
+import { CONFIG_MESSAGES } from '../../messages/index.js';
 
 /**
  * Register the config command and all its subcommands.
@@ -8,12 +9,12 @@ import { Command } from 'commander';
 export function registerConfigCommand(program: Command): void {
   const configCmd = program
     .command('config')
-    .description('View and modify global OpenSpec configuration')
-    .option('--scope <scope>', 'Config scope (only "global" supported currently)')
+    .description(CONFIG_MESSAGES.viewAndModify)
+    .option('--scope <scope>', CONFIG_MESSAGES.configScopeOption)
     .hook('preAction', (thisCommand) => {
       const opts = thisCommand.opts();
       if (opts.scope && opts.scope !== 'global') {
-        console.error('Error: Project-local config is not yet implemented');
+        console.error(CONFIG_MESSAGES.projectLocalNotImplemented);
         process.exit(1);
       }
     });
@@ -21,7 +22,7 @@ export function registerConfigCommand(program: Command): void {
   // config path
   configCmd
     .command('path')
-    .description('Show config file location')
+    .description(CONFIG_MESSAGES.showLocation)
     .action(async () => {
       const { configPathCommand } = await import('../../commands/config.js');
       configPathCommand();
@@ -30,8 +31,8 @@ export function registerConfigCommand(program: Command): void {
   // config list
   configCmd
     .command('list')
-    .description('Show all current settings')
-    .option('--json', 'Output as JSON')
+    .description(CONFIG_MESSAGES.showAllSettings)
+    .option('--json', CONFIG_MESSAGES.outputAsJson)
     .action(async (options: { json?: boolean }) => {
       const { configListCommand } = await import('../../commands/config.js');
       configListCommand(options);
@@ -40,7 +41,7 @@ export function registerConfigCommand(program: Command): void {
   // config get
   configCmd
     .command('get <key>')
-    .description('Get a specific value (raw, scriptable)')
+    .description(CONFIG_MESSAGES.getValue)
     .action(async (key: string) => {
       const { configGetCommand } = await import('../../commands/config.js');
       configGetCommand(key);
@@ -49,9 +50,9 @@ export function registerConfigCommand(program: Command): void {
   // config set
   configCmd
     .command('set <key> <value>')
-    .description('Set a value (auto-coerce types)')
-    .option('--string', 'Force value to be stored as string')
-    .option('--allow-unknown', 'Allow setting unknown keys')
+    .description(CONFIG_MESSAGES.setValue)
+    .option('--string', CONFIG_MESSAGES.forceStringOption)
+    .option('--allow-unknown', CONFIG_MESSAGES.allowUnknownOption)
     .action(async (key: string, value: string, options: { string?: boolean; allowUnknown?: boolean }) => {
       const { configSetCommand } = await import('../../commands/config.js');
       configSetCommand(key, value, options);
@@ -60,7 +61,7 @@ export function registerConfigCommand(program: Command): void {
   // config unset
   configCmd
     .command('unset <key>')
-    .description('Remove a key (revert to default)')
+    .description(CONFIG_MESSAGES.removeKey)
     .action(async (key: string) => {
       const { configUnsetCommand } = await import('../../commands/config.js');
       configUnsetCommand(key);
@@ -69,9 +70,9 @@ export function registerConfigCommand(program: Command): void {
   // config reset
   configCmd
     .command('reset')
-    .description('Reset configuration to defaults')
-    .option('--all', 'Reset all configuration (required)')
-    .option('-y, --yes', 'Skip confirmation prompts')
+    .description(CONFIG_MESSAGES.resetConfig)
+    .option('--all', CONFIG_MESSAGES.resetAllOption)
+    .option('-y, --yes', CONFIG_MESSAGES.skipConfirmationOption)
     .action(async (options: { all?: boolean; yes?: boolean }) => {
       const { configResetCommand } = await import('../../commands/config.js');
       await configResetCommand(options);
@@ -80,7 +81,7 @@ export function registerConfigCommand(program: Command): void {
   // config edit
   configCmd
     .command('edit')
-    .description('Open config in $EDITOR')
+    .description(CONFIG_MESSAGES.openInEditor)
     .action(async () => {
       const { configEditCommand } = await import('../../commands/config.js');
       await configEditCommand();
@@ -89,7 +90,7 @@ export function registerConfigCommand(program: Command): void {
   // config profile [preset]
   configCmd
     .command('profile [preset]')
-    .description('Configure workflow profile (interactive picker or preset shortcut)')
+    .description(CONFIG_MESSAGES.configureProfile)
     .action(async (preset?: string) => {
       const { configProfileCommand } = await import('../../commands/config.js');
       await configProfileCommand(preset);

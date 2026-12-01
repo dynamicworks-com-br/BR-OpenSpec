@@ -19,7 +19,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { getSkillTemplates, generateSkillFiles } from '../dist/core/shared/skill-generation.js';
-import { transformToSkillReferences } from '../dist/utils/command-references.js';
+import { transformToSharedSkillReferences } from '../dist/utils/command-references.js';
 import {
   cleanSkillSubdirectories,
   prepareSkillDirectory,
@@ -37,7 +37,7 @@ for (const { template, dirName } of getSkillTemplates()) {
   // skills.sh installs skill folders only — no /opsx:* commands exist in
   // that channel, so references must point at the skills themselves.
   const skillDir = prepareSkillDirectory(outDir, dirName);
-  for (const [file, content] of generateSkillFiles(template, 'skills.sh', transformToSkillReferences)) {
+  for (const [file, content] of generateSkillFiles(template, 'skills.sh', transformToSharedSkillReferences)) {
     mkdirSync(dirname(join(skillDir, file)), { recursive: true });
     writeFileSync(join(skillDir, file), stripVolatileFrontmatter(content), 'utf8');
   }

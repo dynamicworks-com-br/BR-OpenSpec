@@ -2,31 +2,27 @@ import path from 'path';
 import * as fs from 'fs';
 import { AI_TOOLS } from './config.js';
 import type { Delivery } from './global-config.js';
-import { ALL_WORKFLOWS, SKILL_WORKFLOWS, withRouter } from './profiles.js';
+import { SKILL_WORKFLOWS, withRouter } from './profiles.js';
 import { CommandAdapterRegistry } from './command-generation/index.js';
 import { getConfiguredTools } from './shared/index.js';
 import { classifyCommandFiles } from './shared/command-reconcile.js';
-import {
-  shouldGenerateCommandsForTool,
-  shouldGenerateSkillsForTool,
-  shouldReconcileCommandFilesForTool,
-  shouldRemoveSkillsForTool,
-} from './command-surface.js';
-import { readSharedSkillTarget } from './shared-skill-target.js';
+import { shouldReconcileCommandFilesForTool } from './command-surface.js';
+import { isToolListed } from './shared-skill-target.js';
+import { ownSkillFolderNeedsWork } from './shared/shared-skill-install.js';
 import { FileSystemUtils } from '../utils/file-system.js';
 import { DISK_VIEW, type FileView } from './file-view.js';
 import { isRedundantLegacyCopy } from './shared/skill-content-equivalence.js';
 import {
-  hasGlobalSkillTarget,
   resolveToolSkillsDir,
   toolSupportsSkills,
+  usesSharedSkills,
 } from './shared/skill-paths.js';
 
 type WorkflowId = (typeof SKILL_WORKFLOWS)[number];
-type CommandWorkflowId = (typeof ALL_WORKFLOWS)[number];
 
 /**
  * Maps workflow IDs to their skill directory names.
+ * Divergência do fork: inclui `code-review` além dos fluxos do upstream e do roteador.
  */
 export const WORKFLOW_TO_SKILL_DIR: Record<WorkflowId, string> = {
   'explore': 'openspec-explore',
@@ -53,13 +49,6 @@ function toKnownWorkflows(workflows: readonly string[]): WorkflowId[] {
   );
 }
 
-function toKnownCommandWorkflows(workflows: readonly string[]): CommandWorkflowId[] {
-  return workflows.filter(
-    (workflow): workflow is CommandWorkflowId =>
-      (ALL_WORKFLOWS as readonly string[]).includes(workflow)
-  );
-}
-
 /**
  * Returns tools that are configured via either skills or commands.
  */
@@ -75,14 +64,14 @@ export function getConfiguredToolsForProfileSync(
  *
  * This function covers:
  * - required artifacts missing for selected workflows
- * - artifacts that should not exist for the selected delivery mode
+ * - leftover generated command files from earlier releases
  * - artifacts for workflows that were deselected from the current profile
  */
 export function hasToolProfileOrDeliveryDrift(
   projectPath: string,
   toolId: string,
   desiredWorkflows: readonly string[],
-  delivery: Delivery,
+  _delivery: Delivery,
   view: FileView = DISK_VIEW
 ): boolean {
   const tool = AI_TOOLS.find((t) => t.value === toolId);
@@ -90,16 +79,11 @@ export function hasToolProfileOrDeliveryDrift(
 
   const knownDesiredWorkflows = toKnownWorkflows(desiredWorkflows);
   const desiredWorkflowSet = new Set<WorkflowId>(knownDesiredWorkflows);
-  const knownDesiredCommandWorkflows = toKnownCommandWorkflows(desiredWorkflows);
-  const desiredCommandWorkflowSet = new Set<CommandWorkflowId>(knownDesiredCommandWorkflows);
   const skillsDir = resolveToolSkillsDir(projectPath, tool);
   const adapter = CommandAdapterRegistry.get(toolId);
-  const shouldGenerateSkills = shouldGenerateSkillsForTool(toolId, delivery);
-  const shouldGenerateCommands = shouldGenerateCommandsForTool(toolId, delivery);
 
-  const sharedTarget = tool.skillsDir
-    ? readSharedSkillTarget(projectPath, tool.skillsDir, view)
-    : undefined;
+  const shared = usesSharedSkills(tool);
+  const listed = shared && isToolListed(projectPath, toolId, view);
   for (const root of tool.legacySkillsDirs ?? []) {
     for (const workflow of knownDesiredWorkflows) {
       const dirName = WORKFLOW_TO_SKILL_DIR[workflow];
@@ -107,7 +91,7 @@ export function hasToolProfileOrDeliveryDrift(
       if (!view.exists(legacySkill)) continue;
 
       const currentSkill = path.join(skillsDir, dirName, 'SKILL.md');
-      if (!view.exists(currentSkill) || sharedTarget !== toolId) {
+      if (!view.exists(currentSkill) || (shared && !listed)) {
         return true;
       }
       try {
@@ -130,57 +114,38 @@ export function hasToolProfileOrDeliveryDrift(
     }
   }
 
-  if (shouldGenerateSkills) {
-    for (const workflow of knownDesiredWorkflows) {
-      const dirName = WORKFLOW_TO_SKILL_DIR[workflow];
-      const skillFile = path.join(skillsDir, dirName, 'SKILL.md');
-      if (!view.exists(skillFile)) {
-        return true;
-      }
-    }
+  if (shared) {
+    // The shared copy is common to every set-up tool, so only this tool's own
+    // part is checked here: being listed, and its own skills folder.
+    if (!listed) return true;
+    const linked = new Set<string>(
+      knownDesiredWorkflows.map((workflow) => WORKFLOW_TO_SKILL_DIR[workflow])
+    );
+    if (ownSkillFolderNeedsWork(projectPath, tool, linked, view)) return true;
+  }
 
-    // Deselecting workflows in a profile should trigger sync.
-    for (const workflow of SKILL_WORKFLOWS) {
-      if (desiredWorkflowSet.has(workflow)) continue;
-      const dirName = WORKFLOW_TO_SKILL_DIR[workflow];
-      const skillDir = path.join(skillsDir, dirName);
-      if (view.exists(skillDir)) {
-        return true;
-      }
-    }
-  } else if (shouldRemoveSkillsForTool(toolId, delivery) && !hasGlobalSkillTarget(tool)) {
-    for (const workflow of SKILL_WORKFLOWS) {
-      const dirName = WORKFLOW_TO_SKILL_DIR[workflow];
-      const skillDir = path.join(skillsDir, dirName);
-      if (view.exists(skillDir)) {
-        return true;
-      }
+  for (const workflow of knownDesiredWorkflows) {
+    const dirName = WORKFLOW_TO_SKILL_DIR[workflow];
+    const skillFile = path.join(skillsDir, dirName, 'SKILL.md');
+    if (!view.exists(skillFile)) {
+      return true;
     }
   }
 
-  if (shouldGenerateCommands && adapter) {
-    for (const workflow of knownDesiredCommandWorkflows) {
-      const cmdPath = adapter.getFilePath(workflow);
-      const fullPath = path.isAbsolute(cmdPath) ? cmdPath : path.join(projectPath, cmdPath);
-      if (!view.exists(fullPath)) {
-        return true;
-      }
-    }
+  // Deselecting workflows in a profile should trigger sync.
+  for (const workflow of SKILL_WORKFLOWS) {
+    if (desiredWorkflowSet.has(workflow)) continue;
+    const dirName = WORKFLOW_TO_SKILL_DIR[workflow];
+    const skillDir = path.join(skillsDir, dirName);
+    if (!view.exists(path.join(skillDir, 'SKILL.md'))) continue;
+    return true;
+  }
 
-    // Deselecting workflows in a profile should trigger sync.
-    for (const workflow of ALL_WORKFLOWS) {
-      if (desiredCommandWorkflowSet.has(workflow)) continue;
-      const cmdPath = adapter.getFilePath(workflow);
-      const fullPath = path.isAbsolute(cmdPath) ? cmdPath : path.join(projectPath, cmdPath);
-      if (view.exists(fullPath)) {
-        return true;
-      }
-    }
-  } else if (shouldReconcileCommandFilesForTool(toolId, delivery) && adapter) {
+  if (shouldReconcileCommandFilesForTool(toolId) && adapter) {
     // Only generated output is drift. Files cleanup keeps (edits, older
     // versions, unreadable entries) stay on disk by design; counting them would
     // re-sync on every update.
-    if (classifyCommandFiles(projectPath, toolId, knownDesiredCommandWorkflows, view).generated.length > 0) {
+    if (classifyCommandFiles(projectPath, toolId, knownDesiredWorkflows, view).generated.length > 0) {
       return true;
     }
   }
@@ -206,37 +171,17 @@ export function getToolsNeedingProfileSync(
   );
 }
 
-function getInstalledWorkflowsForTool(
-  projectPath: string,
-  toolId: string,
-  options: { includeSkills: boolean; includeCommands: boolean }
-): WorkflowId[] {
+function getInstalledWorkflowsForTool(projectPath: string, toolId: string): WorkflowId[] {
   const tool = AI_TOOLS.find((t) => t.value === toolId);
   if (!tool || !toolSupportsSkills(tool)) return [];
 
   const installed = new Set<WorkflowId>();
   const skillsDir = resolveToolSkillsDir(projectPath, tool);
-
-  if (options.includeSkills) {
-    for (const workflow of SKILL_WORKFLOWS) {
-      const dirName = WORKFLOW_TO_SKILL_DIR[workflow];
-      const skillFile = path.join(skillsDir, dirName, 'SKILL.md');
-      if (fs.existsSync(skillFile)) {
-        installed.add(workflow);
-      }
-    }
-  }
-
-  if (options.includeCommands) {
-    const adapter = CommandAdapterRegistry.get(toolId);
-    if (adapter) {
-      for (const workflow of ALL_WORKFLOWS) {
-        const cmdPath = adapter.getFilePath(workflow);
-        const fullPath = path.isAbsolute(cmdPath) ? cmdPath : path.join(projectPath, cmdPath);
-        if (fs.existsSync(fullPath)) {
-          installed.add(workflow);
-        }
-      }
+  for (const workflow of SKILL_WORKFLOWS) {
+    const dirName = WORKFLOW_TO_SKILL_DIR[workflow];
+    const skillFile = path.join(skillsDir, dirName, 'SKILL.md');
+    if (fs.existsSync(skillFile)) {
+      installed.add(workflow);
     }
   }
 
@@ -259,9 +204,7 @@ export function hasProjectConfigDrift(
   const desiredSet = new Set(toKnownWorkflows(desiredWorkflows));
 
   for (const toolId of configuredTools) {
-    const includeSkills = shouldGenerateSkillsForTool(toolId, delivery);
-    const includeCommands = shouldGenerateCommandsForTool(toolId, delivery);
-    const installed = getInstalledWorkflowsForTool(projectPath, toolId, { includeSkills, includeCommands });
+    const installed = getInstalledWorkflowsForTool(projectPath, toolId);
     if (installed.some((workflow) => !desiredSet.has(workflow))) {
       return true;
     }

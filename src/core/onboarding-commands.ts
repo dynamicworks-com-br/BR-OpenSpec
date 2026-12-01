@@ -2,11 +2,11 @@
  * Onboarding command hints.
  *
  * The commands shown to a user after setup must be limited to the workflows
- * their profile actually installs, otherwise we advertise slash commands that
- * were correctly never generated.
+ * their profile actually installs, otherwise we advertise skills that were
+ * correctly never generated.
  *
  * This module decides WHICH hints to show. How each one is spelled for a given
- * tool — command, skill, or a tool-specific skill prefix — is decided by
+ * tool — skill or a tool-specific skill prefix — is decided by
  * src/utils/command-references.ts at the call site.
  */
 
@@ -15,7 +15,10 @@ import { ONBOARDING_MESSAGES } from '../messages/index.js';
 
 export type OnboardingCommand = {
   workflow: WorkflowId;
+  /** The 1.x command spelling, which update.ts maps to each tool's skill form. */
   command: string;
+  /** The skill's name, shown before tools are picked. */
+  skill: string;
   description: string;
 };
 
@@ -33,10 +36,10 @@ export const DESCRIPTION_BUDGET = 17;
  * then implement.
  */
 const ONBOARDING_COMMANDS: readonly OnboardingCommand[] = [
-  { workflow: 'propose', command: '/opsx:propose', description: ONBOARDING_MESSAGES.describePropose },
-  { workflow: 'new', command: '/opsx:new', description: ONBOARDING_MESSAGES.describeNew },
-  { workflow: 'continue', command: '/opsx:continue', description: ONBOARDING_MESSAGES.describeContinue },
-  { workflow: 'apply', command: '/opsx:apply', description: ONBOARDING_MESSAGES.describeApply },
+  { workflow: 'propose', command: '/opsx:propose', skill: 'openspec-propose', description: ONBOARDING_MESSAGES.describePropose },
+  { workflow: 'new', command: '/opsx:new', skill: 'openspec-new-change', description: ONBOARDING_MESSAGES.describeNew },
+  { workflow: 'continue', command: '/opsx:continue', skill: 'openspec-continue-change', description: ONBOARDING_MESSAGES.describeContinue },
+  { workflow: 'apply', command: '/opsx:apply', skill: 'openspec-apply-change', description: ONBOARDING_MESSAGES.describeApply },
 ];
 
 /**
@@ -56,8 +59,8 @@ export function getOnboardingCommands(
  *
  * Setup output otherwise never names the workflows that exist but were not
  * installed, so a user on the default profile has no way to learn that
- * `/opsx:ff` and friends are one command away. The docs say it; nobody reads
- * the docs before typing a command that isn't there.
+ * `openspec-ff-change` and friends are one command away. The docs say it;
+ * nobody reads the docs before typing a skill that isn't there.
  */
 export function formatOptionalWorkflowsNote(
   installedWorkflows: readonly string[]

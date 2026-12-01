@@ -1,7 +1,7 @@
 /**
  * Init Command
  *
- * Sets up OpenSpec with Agent Skills and /opsx:* slash commands.
+ * Sets up BR-OpenSpec with Agent Skills in the shared `.agents/skills/` folder.
  * This is the unified setup command that replaces both the old init and experimental commands.
  */
 
@@ -13,17 +13,10 @@ import { createRequire } from 'module';
 import { FileSystemUtils } from '../utils/file-system.js';
 import {
   getSkillReferenceTransformer,
-  getTransformerForTool,
+  transformToSkillReferences,
   usesNaturalLanguageSkillReferences,
 } from '../utils/command-references.js';
-import {
-  resolveCommandSurfaceCapability,
-  resolveCommandInvocation,
-  shouldGenerateCommandsForTool,
-  shouldGenerateSkillsForTool,
-  shouldReconcileCommandFilesForTool,
-  shouldRemoveSkillsForTool,
-} from './command-surface.js';
+import { shouldReconcileCommandFilesForTool } from './command-surface.js';
 import {
   writeCopilotCloudFiles,
   readCopilotCloudOptIn,
@@ -34,30 +27,26 @@ import {
   listManagedCloudFiles,
 } from './github-copilot/cloud-agent.js';
 import {
+  installerAgent,
   AI_TOOLS,
+  SKILL_LINKED_TOOL_IDS,
   OPENSPEC_DIR_NAME,
   AIToolOption,
   getUniversalTool,
   resolveToolIdAlias,
   universalToolFallbackHint,
 } from './config.js';
+import { FORK_REPO_URL } from './fork-identity.js';
 import { PALETTE } from './styles/palette.js';
 import { isInteractive } from '../utils/interactive.js';
 import {
   COPILOT_CLOUD_AGENT_MESSAGES,
   INIT_MESSAGES,
   MIGRATION_MESSAGES,
+  UPDATE_MESSAGES,
 } from '../messages/index.js';
 import { serializeConfig } from './config-prompts.js';
 import { MAX_CONTEXT_SIZE, readProjectConfig } from './project-config.js';
-import {
-  generateCommands,
-  CommandAdapterRegistry,
-  resolveCommandArtifactPath,
-} from './command-generation/index.js';
-import {
-  removeOpenSpecSkillDirs,
-} from './tools-manager.js';
 import {
   detectLegacyArtifacts,
   cleanupLegacyArtifacts,
@@ -71,27 +60,29 @@ import {
 } from './legacy-cleanup.js';
 import {
   formatIdeRestart,
+  getConfiguredTools,
   getToolsWithSkillsDir,
-  getToolSkillStatus,
   getToolStates,
   getSkillTemplates,
-  getCommandContents,
-  generateSkillFiles,
-  hasGlobalSkillTarget,
-  resolveToolSkillsDir,
   toolSupportsSkills,
   type ToolSkillStatus,
 } from './shared/index.js';
 import { reconcileCommandFiles, formatKeptCommandFiles } from './shared/command-reconcile.js';
+import {
+  cleanUpRetiredTools,
+  findRetiredTool,
+  formatRetiredToolCleanup,
+  formatRetiredToolError,
+} from './retired-tools.js';
+import { pruneEmptyParents } from './released-output-sweep.js';
 import { getGlobalConfig, type Delivery, type Profile } from './global-config.js';
 import { getProfileWorkflows, withRouter } from './profiles.js';
 import { formatOptionalWorkflowsNote } from './onboarding-commands.js';
 import { getAvailableTools } from './available-tools.js';
-import {
-  resolveSharedSkillWriters,
-  sharedSkillRootOwner,
-  writeSharedSkillTarget,
-} from './shared-skill-target.js';
+import { usesSharedSkills } from './shared/skill-paths.js';
+import { installSharedSkills } from './shared/shared-skill-install.js';
+import { realFileOps } from './update-plan.js';
+import { DISK_VIEW } from './file-view.js';
 import {
   migrateIfNeeded,
   migrateLegacyToolDirs,
@@ -156,7 +147,6 @@ const PROGRESS_SPINNER = {
   frames: ['░░░', '▒░░', '▒▒░', '▒▒▒', '▓▒▒', '▓▓▒', '▓▓▓', '▒▓▓', '░▒▓'],
 };
 
-
 // -----------------------------------------------------------------------------
 // Types
 // -----------------------------------------------------------------------------
@@ -181,13 +171,7 @@ type InitCommandOptions = {
 type ValidatedInitTool = {
   value: string;
   name: string;
-  skillsDir?: string;
-  skillsPath: string;
-  skillsRoot: string;
-  isGlobalSkillTarget: boolean;
   wasConfigured: boolean;
-  requiresIdeRestart?: boolean;
-  writesSkills: boolean;
 };
 
 /**
@@ -222,7 +206,7 @@ export class InitCommand {
   }
 
   async execute(targetPath: string): Promise<void> {
-    const projectPath = path.resolve(targetPath);
+    const projectPath = FileSystemUtils.canonicalizeExistingPath(targetPath);
     const openspecDir = OPENSPEC_DIR_NAME;
     const openspecPath = path.join(projectPath, openspecDir);
 
@@ -268,7 +252,7 @@ export class InitCommand {
     const selectedToolIds = await this.getSelectedTools(toolStates, extendMode, detectedTools, projectPath);
 
     // Validate selected tools
-    const validatedTools = this.validateTools(selectedToolIds, toolStates, projectPath);
+    const validatedTools = this.validateTools(selectedToolIds, toolStates);
 
     // Selecting a renamed tool is consent to leave its former directory:
     // init is about to write the current one, and leaving OpenSpec content
@@ -291,17 +275,17 @@ export class InitCommand {
     // config.yaml exists so future non-interactive updates honor it.
     const copilotDecision = await this.resolveCopilotCloudDecision(projectPath, validatedTools);
 
-    // Create directory structure and config
+    // Create directory structure
     await this.createDirectoryStructure(openspecPath, extendMode);
 
-    // Generate skills and commands for each tool
+    // Generate skills and reconcile legacy commands for each tool
     const results = await this.generateSkillsAndCommands(
       projectPath,
       validatedTools,
       copilotDecision.write
     );
 
-    // Legacy cleanup was deferred to avoid interfering with skill/command generation;
+    // Legacy cleanup was deferred to avoid interfering with skill generation;
     // now that outputs are written, finalize the cleanup (e.g. remove stale files).
     if (deferredLegacyCleanup) {
       await this.finalizeDeferredLegacyCleanup(projectPath, deferredLegacyCleanup);
@@ -391,12 +375,6 @@ export class InitCommand {
    *   3. managed files already present (migration for pre-opt-in projects)
    *   4. interactive confirm (default No)
    *   5. non-interactive with no signal: skip, and don't persist a default
-   *
-   * @returns `write` — generate the files this run; `persist` — value to write
-   *   back to config (undefined = leave config untouched); `optedOut` — the user
-   *   explicitly declined, so any already-generated managed files should be
-   *   removed; `skippedUndecided` — selected but no signal and couldn't ask, so
-   *   the caller can hint that the opt-in exists.
    */
   private async resolveCopilotCloudDecision(
     projectPath: string,
@@ -457,7 +435,7 @@ export class InitCommand {
 
   /**
    * Resolves the workflows the effective profile installs, so onboarding output
-   * only mentions commands that will actually exist.
+   * only mentions workflows that will actually exist.
    */
   private getActiveWorkflows(): string[] {
     const globalCfg = getGlobalConfig();
@@ -473,7 +451,7 @@ export class InitCommand {
    * Cleans repo-local legacy artifacts immediately and defers global Codex prompt
    * cleanup until replacement skills have been installed.
    */
-  private async handleLegacyCleanup(projectPath: string, extendMode: boolean): Promise<DeferredLegacyCleanup | null> {
+  private async handleLegacyCleanup(projectPath: string, _extendMode: boolean): Promise<DeferredLegacyCleanup | null> {
     // Detect legacy artifacts
     const detection = await detectLegacyArtifacts(projectPath);
 
@@ -613,7 +591,7 @@ export class InitCommand {
     toolStates: Map<string, ToolSkillStatus>,
     extendMode: boolean,
     detectedTools: AIToolOption[],
-    projectPath: string
+    _projectPath: string
   ): Promise<string[]> {
     // Check for --tools flag first
     const nonInteractiveSelection = this.resolveToolsArg();
@@ -645,9 +623,7 @@ export class InitCommand {
     }
 
     if (validTools.length === 0) {
-      throw new Error(
-        INIT_MESSAGES.noToolsAvailable
-      );
+      throw new Error(INIT_MESSAGES.noToolsAvailable);
     }
 
     // Interactive mode: show searchable multi-select
@@ -728,9 +704,7 @@ export class InitCommand {
 
     const raw = this.toolsArg.trim();
     if (raw.length === 0) {
-      throw new Error(
-        INIT_MESSAGES.toolsOptionRequired
-      );
+      throw new Error(INIT_MESSAGES.toolsOptionRequired);
     }
 
     const availableTools = getToolsWithSkillsDir();
@@ -752,9 +726,7 @@ export class InitCommand {
       .filter((token) => token.length > 0);
 
     if (tokens.length === 0) {
-      throw new Error(
-        INIT_MESSAGES.toolsOptionRequiresToolId
-      );
+      throw new Error(INIT_MESSAGES.toolsOptionRequiresToolId);
     }
 
     // Retired ids resolve to their current tool, so a rebrand does not break
@@ -763,6 +735,13 @@ export class InitCommand {
 
     if (normalizedTokens.some((token) => token === 'all' || token === 'none')) {
       throw new Error(INIT_MESSAGES.cannotCombineReservedValues);
+    }
+
+    // A tool BR-OpenSpec no longer supports gets its own reason and successor,
+    // not the generic list.
+    const retired = normalizedTokens.map(findRetiredTool).find((tool) => tool !== undefined);
+    if (retired) {
+      throw new Error(formatRetiredToolError(retired));
     }
 
     const invalidTokens = tokens.filter(
@@ -791,94 +770,29 @@ export class InitCommand {
 
   private validateTools(
     toolIds: string[],
-    toolStates: Map<string, ToolSkillStatus>,
-    projectPath: string
+    toolStates: Map<string, ToolSkillStatus>
   ): ValidatedInitTool[] {
     const selectedTools: AIToolOption[] = [];
     for (const toolId of toolIds) {
       const tool = AI_TOOLS.find((t) => t.value === toolId);
       if (!tool) {
         const validToolIds = getToolsWithSkillsDir();
-        throw new Error(
-          INIT_MESSAGES.unknownTool(toolId, validToolIds.join('\n  '))
-        );
+        throw new Error(INIT_MESSAGES.unknownTool(toolId, validToolIds.join('\n  ')));
       }
 
       if (!toolSupportsSkills(tool)) {
         const validToolsWithSkills = getToolsWithSkillsDir();
-        throw new Error(
-          INIT_MESSAGES.toolNoSkillSupport(toolId, validToolsWithSkills.join('\n  '))
-        );
+        throw new Error(INIT_MESSAGES.toolNoSkillSupport(toolId, validToolsWithSkills.join('\n  ')));
       }
 
       selectedTools.push(tool);
     }
 
-    // A selected tool may share its physical skills root with an already
-    // configured owner. Include that owner in the refresh without dropping the
-    // selected tool: it may still have an independent command surface.
-    const generationTools = [...selectedTools];
-    const delivery: Delivery = getGlobalConfig().delivery ?? 'both';
-    for (const selected of selectedTools) {
-      if (!selected.skillsDir) continue;
-      const selectedOwner = selected.value === 'codex' ||
-        !shouldGenerateSkillsForTool(selected.value, delivery)
-        ? undefined
-        : sharedSkillRootOwner(projectPath, selected.value);
-      for (const candidate of AI_TOOLS) {
-        if (
-          candidate.skillsDir === selected.skillsDir &&
-          toolStates.get(candidate.value)?.configured &&
-          candidate.value === selectedOwner &&
-          !generationTools.includes(candidate)
-        ) {
-          generationTools.push(candidate);
-        }
-      }
-    }
-
-    const skillWriters = resolveSharedSkillWriters(projectPath, generationTools);
-    const sharedRoots = new Map<string, AIToolOption[]>();
-    for (const tool of generationTools) {
-      if (!tool.skillsDir) continue;
-      const group = sharedRoots.get(tool.skillsDir) ?? [];
-      group.push(tool);
-      sharedRoots.set(tool.skillsDir, group);
-    }
-    for (const [root, group] of sharedRoots) {
-      if (group.length < 2) continue;
-      const owner = group.find((tool) => skillWriters.has(tool.value));
-      console.log(
-        chalk.dim(
-          INIT_MESSAGES.sharedSkillsRootOneTree(
-            group.map((tool) => tool.name).join(', '),
-            root,
-            owner?.value ?? ''
-          )
-        )
-      );
-    }
-
-    const validatedTools: ValidatedInitTool[] = [];
-    for (const tool of generationTools) {
-      if (!toolSupportsSkills(tool)) continue;
-      const preState = toolStates.get(tool.value);
-      const skillsPath = resolveToolSkillsDir(projectPath, tool);
-      const isGlobalSkillTarget = hasGlobalSkillTarget(tool);
-      validatedTools.push({
-        value: tool.value,
-        name: tool.name,
-        skillsDir: tool.skillsDir,
-        skillsPath,
-        skillsRoot: isGlobalSkillTarget ? skillsPath : projectPath,
-        isGlobalSkillTarget,
-        wasConfigured: preState?.configured ?? false,
-        requiresIdeRestart: tool.requiresIdeRestart,
-        writesSkills: !tool.skillsDir || skillWriters.has(tool.value),
-      });
-    }
-
-    return validatedTools;
+    return selectedTools.map((tool) => ({
+      value: tool.value,
+      name: tool.name,
+      wasConfigured: toolStates.get(tool.value)?.configured ?? false,
+    }));
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -926,9 +840,13 @@ export class InitCommand {
   }
 
   // ═══════════════════════════════════════════════════════════
-  // SKILL & COMMAND GENERATION
+  // SKILL GENERATION & COMMAND RECONCILIATION
   // ═══════════════════════════════════════════════════════════
 
+  /**
+   * Generates skill files for each selected tool (skills only: no command
+   * files), and removes the command files earlier versions generated.
+   */
   private async generateSkillsAndCommands(
     projectPath: string,
     tools: ValidatedInitTool[],
@@ -937,8 +855,6 @@ export class InitCommand {
     createdTools: typeof tools;
     refreshedTools: typeof tools;
     failedTools: Array<{ name: string; error: Error }>;
-    commandsSkipped: string[];
-    skillsInvocableCommandSkips: string[];
     removedCommandCount: number;
     leftCommandFiles: { kept: string[]; unchecked: string[] };
     removedSkillCount: number;
@@ -946,88 +862,72 @@ export class InitCommand {
     const createdTools: typeof tools = [];
     const refreshedTools: typeof tools = [];
     const failedTools: Array<{ name: string; error: Error }> = [];
-    const commandsSkipped: string[] = [];
-    const skillsInvocableCommandSkips: string[] = [];
     let removedCommandCount = 0;
     const leftCommandFiles = { kept: [] as string[], unchecked: [] as string[] };
     let removedSkillCount = 0;
 
-    // Read global config for profile and delivery settings (use --profile override if set)
+    // Read global config for profile settings (use --profile override if set)
     const globalConfig = getGlobalConfig();
     const profile: Profile = this.resolveProfileOverride() ?? globalConfig.profile ?? 'core';
-    const delivery: Delivery = globalConfig.delivery ?? 'both';
-    const workflows = getProfileWorkflows(profile, globalConfig.workflows);
+    const workflows = withRouter(getProfileWorkflows(profile, globalConfig.workflows));
 
-    // Get skill and command templates filtered by profile workflows
-    const deliveryIncludesCommands = delivery !== 'skills';
-    const skillTemplates = getSkillTemplates(withRouter(workflows));
-    const commandContents = getCommandContents(workflows);
+    // Every tool's project skills are one shared copy in `.agents/skills/`,
+    // written once for the selected tools and every tool already set up here
+    // (so re-running init for one tool keeps the others listed).
+    // `--tools none` sets up no tool and touches none already set up.
+    const sharedToolIds =
+      tools.length === 0
+        ? []
+        : [...new Set([...tools.map((tool) => tool.value), ...getConfiguredTools(projectPath)])];
+    let ownFolderErrors = new Map<string, Error>();
+    try {
+      const shared = await installSharedSkills({
+        projectPath,
+        tools: AI_TOOLS.filter((tool) => sharedToolIds.includes(tool.value)),
+        version: OPENSPEC_VERSION,
+        workflowsFor: () => workflows,
+        ops: realFileOps,
+        view: DISK_VIEW,
+        writesToDisk: true,
+      });
+      if (shared.writtenSkillCount === 0) removedSkillCount += shared.removedSkillCount;
+      ownFolderErrors = shared.toolFailures;
+    } catch (error) {
+      // Every tool sharing the folder fails with this.
+      const message = error instanceof Error ? error.message : String(error);
+      const failure = new Error(INIT_MESSAGES.sharedSkillsWriteFailed(message));
+      ownFolderErrors = new Map(
+        AI_TOOLS.filter((tool) => sharedToolIds.includes(tool.value) && usesSharedSkills(tool))
+          .map((tool) => [tool.value, failure])
+      );
+    }
+
+    // Tools BR-OpenSpec no longer supports: remove what earlier releases
+    // generated for them, keep what the user edited, and say so.
+    for (const retired of await cleanUpRetiredTools(projectPath, {
+      view: DISK_VIEW,
+      remove: (fullPath) => fs.promises.unlink(fullPath),
+      prune: true,
+    })) {
+      const [headline, ...detail] = formatRetiredToolCleanup(retired, sharedToolIds.includes(retired.tool.successor));
+      console.log(chalk.yellow(headline));
+      for (const line of detail) console.log(chalk.dim(line));
+    }
 
     // Process each tool
     for (const tool of tools) {
       const spinner = ora(INIT_MESSAGES.settingUp(tool.name)).start();
 
       try {
-        const shouldGenerateSkills = shouldGenerateSkillsForTool(tool.value, delivery);
-        const shouldGenerateCommands = shouldGenerateCommandsForTool(tool.value, delivery);
-
-        // Generate skill files if the selected delivery and tool capability allow skills
-        if (shouldGenerateSkills && tool.writesSkills) {
-          // Create skill directories and files (SKILL.md + any references)
-          for (const { template, dirName } of skillTemplates) {
-            const skillDir = path.join(tool.skillsPath, dirName);
-
-            // Generate skill files with YAML frontmatter including generatedBy
-            const transformer = getTransformerForTool(
-              tool.value,
-              delivery,
-              resolveCommandSurfaceCapability(tool.value),
-              resolveCommandInvocation(tool.value)
-            );
-            for (const [relativePath, content] of generateSkillFiles(template, OPENSPEC_VERSION, transformer)) {
-              const skillFile = path.join(skillDir, relativePath);
-              FileSystemUtils.assertPathWithin(tool.skillsRoot, skillFile);
-              await FileSystemUtils.writeFile(skillFile, content);
-            }
-          }
-          writeSharedSkillTarget(projectPath, tool.value);
-        }
-        // Skills em alvo global são compartilhadas entre projetos: a entrega de
-        // um projeto nunca remove as skills que outro projeto usa.
-        if (
-          shouldRemoveSkillsForTool(tool.value, delivery) &&
-          tool.writesSkills &&
-          !tool.isGlobalSkillTarget
-        ) {
-          removedSkillCount += await this.removeSkillDirs(tool.skillsRoot, tool.skillsPath);
-          // Retain an explicit selection even when this delivery mode produces
-          // no skills, so a divergent legacy sibling cannot reclaim ownership.
-          writeSharedSkillTarget(projectPath, tool.value);
-        }
-
-        // Generate commands if delivery includes commands
-        if (shouldGenerateCommands) {
-          const adapter = CommandAdapterRegistry.get(tool.value);
-          if (adapter) {
-            const generatedCommands = generateCommands(commandContents, adapter);
-
-            for (const cmd of generatedCommands) {
-              const commandFile = resolveCommandArtifactPath(projectPath, adapter, cmd.path);
-              await FileSystemUtils.writeFile(commandFile, cmd.fileContent);
-            }
-          }
-        } else if (deliveryIncludesCommands) {
-          if (resolveCommandSurfaceCapability(tool.value) === 'skills-invocable') {
-            skillsInvocableCommandSkips.push(tool.value);
-          } else {
-            commandsSkipped.push(tool.value);
-          }
-        }
-        if (shouldReconcileCommandFilesForTool(tool.value, delivery)) {
+        const ownFolderError = ownFolderErrors.get(tool.value);
+        if (ownFolderError) throw ownFolderError;
+        if (shouldReconcileCommandFilesForTool(tool.value)) {
           const reconciled = await reconcileCommandFiles(projectPath, tool.value, workflows);
           removedCommandCount += reconciled.removed.length;
           leftCommandFiles.kept.push(...reconciled.kept);
           leftCommandFiles.unchecked.push(...reconciled.unchecked);
+          // The folders those files sat in, once nothing else is left in them.
+          await pruneEmptyParents(projectPath, reconciled.removed.map((rel) => FileSystemUtils.toPosixPath(rel)));
         }
         if (tool.value === 'github-copilot' && writeCopilotCloud) {
           await writeCopilotCloudFiles(projectPath);
@@ -1043,6 +943,29 @@ export class InitCommand {
       } catch (error) {
         spinner.fail(INIT_MESSAGES.setupFailed(tool.name));
         failedTools.push({ name: tool.name, error: error as Error });
+      }
+    }
+
+    // Tools already set up here, though not selected now, shared the install
+    // above: report their folder failures and remove their generated command
+    // files too (edited ones kept), as update would.
+    const selectedIds = new Set(tools.map((tool) => tool.value));
+    for (const other of AI_TOOLS.filter((tool) => sharedToolIds.includes(tool.value) && !selectedIds.has(tool.value))) {
+      const failure = ownFolderErrors.get(other.value);
+      if (failure) {
+        // As update does: a tool whose folder failed keeps its commands.
+        failedTools.push({ name: INIT_MESSAGES.alreadySetUpHere(other.name), error: failure });
+        continue;
+      }
+      if (!shouldReconcileCommandFilesForTool(other.value)) continue;
+      try {
+        const reconciled = await reconcileCommandFiles(projectPath, other.value, workflows);
+        removedCommandCount += reconciled.removed.length;
+        leftCommandFiles.kept.push(...reconciled.kept);
+        leftCommandFiles.unchecked.push(...reconciled.unchecked);
+        await pruneEmptyParents(projectPath, reconciled.removed.map((rel) => FileSystemUtils.toPosixPath(rel)));
+      } catch (error) {
+        failedTools.push({ name: other.name, error: error as Error });
       }
     }
 
@@ -1064,8 +987,6 @@ export class InitCommand {
       createdTools,
       refreshedTools,
       failedTools,
-      commandsSkipped,
-      skillsInvocableCommandSkips,
       removedCommandCount,
       leftCommandFiles,
       removedSkillCount,
@@ -1127,7 +1048,7 @@ export class InitCommand {
     throw new Error(INIT_MESSAGES.languageDoesNotOverwriteConfig);
   }
 
-  private async createConfig(openspecPath: string, extendMode: boolean): Promise<'created' | 'exists' | 'skipped'> {
+  private async createConfig(openspecPath: string, _extendMode: boolean): Promise<'created' | 'exists' | 'skipped'> {
     const configPath = path.join(openspecPath, 'config.yaml');
     const configYmlPath = path.join(openspecPath, 'config.yml');
     const configYamlExists = fs.existsSync(configPath);
@@ -1135,14 +1056,6 @@ export class InitCommand {
 
     if (configYamlExists || configYmlExists) {
       return 'exists';
-    }
-
-    // In non-interactive mode without --force, skip config creation.
-    // Exceção do fork: `--language` é um pedido explícito de config, então não
-    // pode ser descartado em silêncio (o upstream removeu este guard inteiro no
-    // subsistema de stores, adiado aqui).
-    if (!this.canPromptInteractively() && !this.force && !this.language) {
-      return 'skipped';
     }
 
     try {
@@ -1173,8 +1086,6 @@ export class InitCommand {
       createdTools: typeof tools;
       refreshedTools: typeof tools;
       failedTools: Array<{ name: string; error: Error }>;
-      commandsSkipped: string[];
-      skillsInvocableCommandSkips: string[];
       removedCommandCount: number;
       leftCommandFiles: { kept: string[]; unchecked: string[] };
       removedSkillCount: number;
@@ -1211,68 +1122,13 @@ export class InitCommand {
     if (successfulTools.length > 0) {
       const globalConfig = getGlobalConfig();
       const profile: Profile = (this.profileOverride as Profile) ?? globalConfig.profile ?? 'core';
-      const delivery: Delivery = globalConfig.delivery ?? 'both';
-      const workflows = getProfileWorkflows(profile, globalConfig.workflows);
-      const usesGlobalSkillTarget = successfulTools.some((tool) => tool.isGlobalSkillTarget);
+      const workflows = withRouter(getProfileWorkflows(profile, globalConfig.workflows));
 
-      if (!usesGlobalSkillTarget) {
-        const toolDirs = [
-          ...new Set(
-            successfulTools
-              .map((tool) => tool.skillsDir)
-              .filter((skillsDir): skillsDir is string => Boolean(skillsDir))
-          ),
-        ].join(', ');
-        const skillCount = successfulTools.some((tool) => shouldGenerateSkillsForTool(tool.value, delivery))
-          ? getSkillTemplates(withRouter(workflows)).length
-          : 0;
-        const commandCount = successfulTools.some((tool) => shouldGenerateCommandsForTool(tool.value, delivery))
-          ? getCommandContents(workflows).length
-          : 0;
-        if (skillCount > 0 && commandCount > 0) {
-          console.log(INIT_MESSAGES.skillsAndCommandsCount(skillCount, commandCount, toolDirs));
-        } else if (skillCount > 0) {
-          console.log(INIT_MESSAGES.skillsCount(skillCount, toolDirs));
-        } else if (commandCount > 0) {
-          console.log(INIT_MESSAGES.commandsCount(commandCount, toolDirs));
-        }
-      } else {
-        // Com um alvo global em jogo os diretórios deixam de ser relativos ao
-        // projeto: skills e comandos são resumidos em linhas separadas, com os
-        // caminhos absolutos de cada um.
-        const skillTools = successfulTools.filter((tool) =>
-          shouldGenerateSkillsForTool(tool.value, delivery)
-        );
-        const skillCount = skillTools.length * getSkillTemplates(withRouter(workflows)).length;
-        if (skillCount > 0) {
-          const skillDirs = [...new Set(skillTools.map((tool) => tool.skillsPath))];
-          console.log(INIT_MESSAGES.skillsInDirs(skillCount, skillDirs.join(', ')));
-        }
-
-        const commandContents = getCommandContents(workflows);
-        const commandTools = successfulTools.filter((tool) =>
-          shouldGenerateCommandsForTool(tool.value, delivery)
-        );
-        const commandCount = commandTools.length * commandContents.length;
-        if (commandCount > 0) {
-          const commandDirs = [
-            ...new Set(
-              commandTools.flatMap((tool) => {
-                const adapter = CommandAdapterRegistry.get(tool.value);
-                if (!adapter) return [];
-                return commandContents.map((command) => {
-                  const commandPath = adapter.getFilePath(command.id);
-                  const absolutePath = path.isAbsolute(commandPath)
-                    ? commandPath
-                    : path.join(projectPath, commandPath);
-                  return path.dirname(absolutePath);
-                });
-              })
-            ),
-          ];
-          console.log(INIT_MESSAGES.commandsInDirs(commandCount, commandDirs.join(', ')));
-        }
-      }
+      const toolFolders = new Set(successfulTools
+        .filter((tool) => SKILL_LINKED_TOOL_IDS.has(tool.value))
+        .map((tool) => `${installerAgent(tool.value).projectSkillsDir}/`));
+      const locations = toolFolders.size ? INIT_MESSAGES.sharedSkillsAlsoIn([...toolFolders].join(', ')) : '';
+      console.log(INIT_MESSAGES.sharedSkillsSummary(getSkillTemplates(workflows).length, locations));
     }
 
     // Show failures
@@ -1280,15 +1136,9 @@ export class InitCommand {
       console.log(chalk.red(INIT_MESSAGES.failed(results.failedTools.map((f) => `${f.name} (${f.error.message})`).join(', '))));
     }
 
-    // Show skipped commands
-    if (results.commandsSkipped.length > 0) {
-      console.log(chalk.dim(INIT_MESSAGES.commandsSkipped(results.commandsSkipped.join(', '))));
-    }
-    if (results.skillsInvocableCommandSkips.length > 0) {
-      console.log(chalk.dim(INIT_MESSAGES.commandsSkippedUsesSkills(results.skillsInvocableCommandSkips.join(', '))));
-    }
+    // Command files earlier versions generated, now removed
     if (results.removedCommandCount > 0) {
-      console.log(chalk.dim(INIT_MESSAGES.removedCommands(results.removedCommandCount)));
+      console.log(chalk.dim(INIT_MESSAGES.removedCommandsSkillsOnly(results.removedCommandCount)));
     }
     for (const [headline, ...detail] of formatKeptCommandFiles(results.leftCommandFiles)) {
       console.log(chalk.yellow(headline));
@@ -1297,13 +1147,10 @@ export class InitCommand {
       }
     }
     if (results.removedSkillCount > 0) {
-      console.log(chalk.dim(INIT_MESSAGES.removedSkills(results.removedSkillCount)));
+      console.log(chalk.dim(INIT_MESSAGES.removedSkillDirs(results.removedSkillCount)));
     }
 
-    // GitHub Copilot cloud files are opt-in — report what is actually on disk:
-    // list the managed files that now exist (never files we didn't write), flag
-    // any user-owned file we left untouched, note an opt-out cleanup, or (when
-    // skipped for want of a signal) say how to turn them on.
+    // GitHub Copilot cloud files are opt-in — report what is actually on disk
     const copilotSucceeded = successfulTools.some((tool) => tool.value === 'github-copilot');
     if (copilotSucceeded && copilot.write) {
       if (copilot.present.length > 0) {
@@ -1316,6 +1163,14 @@ export class InitCommand {
       console.log(chalk.dim(INIT_MESSAGES.removedCopilotCloudOptOut(copilot.removed)));
     } else if (copilotSucceeded && copilot.skippedUndecided) {
       console.log(chalk.dim(INIT_MESSAGES.copilotCloudSkipped));
+    }
+
+    // Show manual setup notes for tools that need extra configuration
+    for (const tool of successfulTools) {
+      const setupNote = AI_TOOLS.find((t) => t.value === tool.value)?.setupNote;
+      if (setupNote) {
+        console.log(chalk.yellow(UPDATE_MESSAGES.setupRequiredFor(tool.name, setupNote)));
+      }
     }
 
     // Config status
@@ -1333,98 +1188,53 @@ export class InitCommand {
 
     // Getting started (task 7.6: show propose if in profile)
     const activeWorkflows = this.getActiveWorkflows();
-    // When no tool got /opsx:* commands, point at the skill instead of a
-    // command that does not exist.
-    const activeDelivery: Delivery = getGlobalConfig().delivery ?? 'both';
-    const commandsGenerated = successfulTools.some((tool) => shouldGenerateCommandsForTool(tool.value, activeDelivery));
-    const skillsGenerated = successfulTools.some((tool) => shouldGenerateSkillsForTool(tool.value, activeDelivery));
-    // Each hint line must be a usable instruction for the tool it serves.
-    // Tools that generated commands are told the command name their files
-    // answer to (/opsx:* when namespaced under opsx/, /opsx-* when the
-    // filename is the command); tools that only got skills are told their
-    // documented skill invocation (Kimi Code: /skill:openspec-*; Codex CLI:
-    // $openspec-*; others: /openspec-*). Tools that got no artifacts are
-    // covered by the configuration correction instead. When the selection
-    // disagrees, print one line per distinct instruction, labeled with the
-    // tools it applies to.
+    const activeDelivery: Delivery = getGlobalConfig().delivery ?? 'skills';
+    // Each hint line must be a usable instruction for the tool it serves:
+    // its documented skill invocation (Kimi Code: /skill:openspec-*; Codex
+    // CLI: $openspec-*; others: /openspec-*). When the selection disagrees,
+    // print one line per distinct instruction, labeled with the tools it
+    // applies to.
     const startHintLines = (command: string): string[] => {
       const hintToTools = new Map<string, string[]>();
       for (const tool of successfulTools) {
         let hint: string;
-        if (shouldGenerateCommandsForTool(tool.value, activeDelivery)) {
-          const transformer = getTransformerForTool(
-            tool.value,
-            activeDelivery,
-            resolveCommandSurfaceCapability(tool.value),
-            resolveCommandInvocation(tool.value)
-          );
-          hint = INIT_MESSAGES.startFirstChange(`${transformer ? transformer(command) : command} "sua ideia"`);
-        } else if (shouldGenerateSkillsForTool(tool.value, activeDelivery)) {
-          const skillReference = getSkillReferenceTransformer(tool.value)(command);
-          // Tools with no slash surface (e.g. Rovo Dev) reference skills as
-          // prose ("a skill openspec-propose"); phrase the hint so it reads
-          // as an instruction rather than a dead command with an argument.
-          hint = usesNaturalLanguageSkillReferences(tool.value)
-            ? INIT_MESSAGES.startFirstChangeAskTool(tool.name, skillReference)
-            : INIT_MESSAGES.startFirstChange(`${skillReference} "sua ideia"`);
+        const skillReference = getSkillReferenceTransformer(tool.value)(command);
+        if (usesNaturalLanguageSkillReferences(tool.value)) {
+          hint = INIT_MESSAGES.startFirstChangeAskTool(tool.name, skillReference);
+        } else if (tool.value === 'codex') {
+          hint = INIT_MESSAGES.startFirstChangeCodex(skillReference, skillReference.slice(1));
         } else {
-          continue;
+          hint = INIT_MESSAGES.startFirstChange(`${skillReference} "sua ideia"`);
         }
         hintToTools.set(hint, [...(hintToTools.get(hint) ?? []), tool.name]);
       }
       if (hintToTools.size === 0) {
-        // No successful tools: keep the generic command hint
-        return [INIT_MESSAGES.startFirstChange(`${command} "sua ideia"`)];
+        // No successful tools: name the skill in its default spelling.
+        return [INIT_MESSAGES.startFirstChange(`${transformToSkillReferences(command)} "sua ideia"`)];
       }
       if (hintToTools.size === 1) {
         return [[...hintToTools.keys()][0]];
       }
       return [...hintToTools.entries()].map(([hint, toolNames]) => `${hint} (${toolNames.join(', ')})`);
     };
-    const startCommand = activeWorkflows.includes('propose')
-      ? '/opsx:propose'
-      : activeWorkflows.includes('new')
-        ? '/opsx:new'
-        : null;
-    console.log();
-    // delivery=commands with tools that only support skills: those tools get
-    // no artifacts at all, so print a per-tool configuration correction
-    // rather than leave them with a dead (or missing) instruction — even
-    // when other selected tools did get commands or skills.
-    const zeroArtifactTools = successfulTools.filter(
-      (tool) =>
-        !shouldGenerateSkillsForTool(tool.value, activeDelivery) &&
-        !shouldGenerateCommandsForTool(tool.value, activeDelivery)
-    );
-    if (zeroArtifactTools.length > 0) {
-      const names = zeroArtifactTools.map((tool) => tool.name).join(', ');
-      console.log(
-        chalk.yellow(
-          INIT_MESSAGES.noSkillsOrCommandsGenerated(names, zeroArtifactTools.length === 1)
-        )
-      );
-    }
-    let advertisedAnInvocation = true;
-    if (successfulTools.length > 0 && !commandsGenerated && !skillsGenerated) {
-      // Nothing was generated for any tool: the correction above is the
-      // whole story, so don't advertise an invocation that doesn't exist.
-      advertisedAnInvocation = false;
-    } else if (startCommand) {
+    const printStartHints = (command: string): void => {
       console.log(chalk.bold(INIT_MESSAGES.gettingStarted));
-      for (const line of startHintLines(startCommand)) {
+      for (const line of startHintLines(command)) {
         console.log(`  ${line}`);
       }
+    };
+    console.log();
+    let advertisedAnInvocation = true;
+    if (activeWorkflows.includes('propose')) {
+      printStartHints('/opsx:propose');
+    } else if (activeWorkflows.includes('new')) {
+      printStartHints('/opsx:new');
     } else {
       console.log(INIT_MESSAGES.configureWorkflowsHint);
       advertisedAnInvocation = false;
     }
 
-    // Workflows the active profile left out. Setup is the only moment a user
-    // is told what exists, so name them here rather than let a missing
-    // command read as a broken install (#1076). Skipped when the branch above
-    // already pointed at `openspec config profile`, and when no tool received
-    // a workflow surface at all — there, adding workflows writes nothing.
-    if (advertisedAnInvocation && (commandsGenerated || skillsGenerated)) {
+    if (advertisedAnInvocation && successfulTools.length > 0) {
       const optionalWorkflowsNote = formatOptionalWorkflowsNote(activeWorkflows);
       if (optionalWorkflowsNote) {
         console.log();
@@ -1436,23 +1246,10 @@ export class InitCommand {
 
     // Links
     console.log();
-    console.log(INIT_MESSAGES.learnMore(chalk.cyan('https://github.com/dynamicworks-com-br/BR-OpenSpec')));
-    console.log(INIT_MESSAGES.feedback(chalk.cyan('https://github.com/dynamicworks-com-br/BR-OpenSpec/issues')));
+    console.log(INIT_MESSAGES.learnMore(chalk.cyan(FORK_REPO_URL)));
+    console.log(INIT_MESSAGES.feedback(chalk.cyan(`${FORK_REPO_URL}/issues`)));
 
-    // Restart instruction only when at least one IDE/editor-resident tool
-    // actually received a generated surface. Two conditions, coupled to the SAME
-    // tool: (1) its commands/skills are loaded by a long-running editor process
-    // (CLI tools pick the files up immediately, so a restart line would be wrong
-    // for them — see #1067), and (2) a surface was actually generated for it
-    // under the active delivery (an IDE tool that generated nothing has nothing a
-    // restart would pick up, even if a co-configured CLI tool did generate).
-    // Wording follows what the IDE tool itself generated, not the global
-    // aggregate: it must not say "commands" when the IDE tool only got skills
-    // while a co-configured CLI tool got commands. Not "slash commands" either:
-    // Amazon Q's generated files are prompt-library entries invoked with @, so a
-    // restart line promising slash commands would be wrong for it.
-    // The rule and wording live in formatIdeRestart so `update` says the same
-    // thing for the same event.
+    // Restart instruction for successfully configured IDE/editor-resident tools.
     const restartHint = formatIdeRestart(
       successfulTools.map((tool) => tool.value),
       activeDelivery
@@ -1472,9 +1269,5 @@ export class InitCommand {
       color: 'gray',
       spinner: PROGRESS_SPINNER,
     }).start();
-  }
-
-  private async removeSkillDirs(skillsRoot: string, skillsDir: string): Promise<number> {
-    return removeOpenSpecSkillDirs(skillsRoot, skillsDir);
   }
 }

@@ -576,7 +576,6 @@ export const INIT_MESSAGES = {
   welcomeSubtitle: 'Leve e orientado a especificações',
   setupWillConfigure: 'Esta configuração irá configurar:',
   agentSkills: '  • Agent Skills para sua IA',
-  slashCommands: '  • Comandos /opsx:*',
   quickStart: 'Início rápido após a configuração:',
   pressEnter: 'Pressione Enter para continuar...',
   insufficientPermissions: (path: string) => `Permissões insuficientes para escrever em ${path}`,
@@ -608,13 +607,14 @@ export const INIT_MESSAGES = {
   settingUp: (name: string) => `Configurando ${name}...`,
   setupComplete: (name: string) => `Configuração concluída para ${name}`,
   setupFailed: (name: string) => `Falha na configuração de ${name}`,
-  // Aviso (dim) quando duas ou mais ferramentas selecionadas compartilham a
-  // mesma árvore física de skills (`antigravity`, `codex`, `zed` e `agents` em
-  // `.agents/skills`): só o dono (`owner`, um id de ferramenta) escreve, com
-  // referências que servem a todos os consumidores; as demais continuam
-  // escrevendo a própria superfície de comandos.
-  sharedSkillsRootOneTree: (names: string, root: string, owner: string) =>
-    `${names} compartilham ${root}/skills; escrevendo uma única árvore para ${owner}.`,
+  sharedSkillsSummary: (count: number, locations: string) => `${count} skills em .agents/skills/${locations}`,
+  sharedSkillsAlsoIn: (dirs: string) => ` (também em ${dirs})`,
+  sharedSkillsWriteFailed: (message: string) =>
+    `não foi possível gravar as skills compartilhadas em .agents/skills: ${message}`,
+  alreadySetUpHere: (name: string) => `${name} (já configurada aqui)`,
+  removedCommandsSkillsOnly: (count: number) =>
+    `Removido${count === 1 ? '' : 's'}: ${count} ${count === 1 ? 'arquivo' : 'arquivos'} de comando (o BR-OpenSpec 3.0 instala apenas skills)`,
+  removedSkillDirs: (count: number) => `Removidos: ${count} diretórios de skill`,
   setupCompleteTitle: 'Configuração do BR-OpenSpec Concluída',
   setupIncompleteTitle: 'Configuração do BR-OpenSpec Incompleta',
   // Lançado após o resumo quando alguma ferramenta falhou (exit ≠ 0 para automação).
@@ -622,11 +622,6 @@ export const INIT_MESSAGES = {
   created: (names: string) => `Criados: ${names}`,
   refreshed: (names: string) => `Atualizados: ${names}`,
   failed: (errors: string) => `Falhas: ${errors}`,
-  commandsSkipped: (tools: string) => `Comandos ignorados para: ${tools} (sem adaptador)`,
-  // Ferramentas skills-invocable (Codex): a superfície de comandos é a própria skill.
-  commandsSkippedUsesSkills: (tools: string) => `Comandos ignorados para: ${tools} (usa skills)`,
-  removedCommands: (count: number) => `Removidos: ${count} arquivos de comando (entrega: skills)`,
-  removedSkills: (count: number) => `Removidos: ${count} diretórios de skill (entrega: commands)`,
   // Copilot coding agent (nuvem) — opt-in dos arquivos gerados em .github/.
   copilotCloudFlagIgnored:
     '--copilot-cloud/--no-copilot-cloud foi ignorado porque a ferramenta github-copilot não foi selecionada.',
@@ -639,13 +634,6 @@ export const INIT_MESSAGES = {
     `Removidos: ${count} arquivo(s) do Copilot coding agent (nuvem) (opt-out dos arquivos de nuvem)`,
   copilotCloudSkipped:
     "Arquivos do Copilot coding agent (nuvem) ignorados (opt-in). Ative com 'openspec init --copilot-cloud'.",
-  skillsAndCommandsCount: (skills: number, commands: number, dirs: string) => `${skills} skills e ${commands} commands em ${dirs}/`,
-  skillsCount: (skills: number, dirs: string) => `${skills} skills em ${dirs}/`,
-  commandsCount: (commands: number, dirs: string) => `${commands} commands em ${dirs}/`,
-  // Variantes para alvos de skills globais (fora do projeto): `dirs` já são caminhos
-  // absolutos completos, então não recebem a barra final das chaves acima.
-  skillsInDirs: (skills: number, dirs: string) => `${skills} skills em ${dirs}`,
-  commandsInDirs: (commands: number, dirs: string) => `${commands} commands em ${dirs}`,
   configCreated: (schema: string) => `Config: openspec/config.yaml (schema: ${schema})`,
   configExists: (name: string) => `Config: openspec/${name} (existe)`,
   configSkipped: 'Config: ignorado (modo não interativo)',
@@ -672,15 +660,12 @@ export const INIT_MESSAGES = {
   // já que não há comando a digitar.
   startFirstChangeAskTool: (toolName: string, skillRef: string) =>
     `Inicie sua primeira alteração: peça ao ${toolName} para usar ${skillRef} com "sua ideia"`,
+  startFirstChangeCodex: (skillRef: string, skillName: string) =>
+    `Inicie sua primeira alteração: ${skillRef} "sua ideia" (Codex CLI ou IDE); no app desktop do Codex, selecione ${skillName} em Skills na barra lateral`,
   startFirstChangeWithSkill: (skillRef: string) => `Inicie sua primeira alteração com ${skillRef}`,
-  noSkillsOrCommandsGenerated: (names: string, singular: boolean) =>
-    `Nenhuma skill nem comando foi gerado para ${names}: a entrega está definida como 'commands', mas ${singular ? 'ela suporta' : 'elas suportam'} apenas skills. ` +
-    `Execute 'openspec config set delivery both' para gerar skills.`,
-  configureWorkflowsHint: "Execute 'openspec config profile' para configurar seus fluxos de trabalho.",
+  configureWorkflowsHint: "Concluído. Execute 'openspec config profile' para configurar seus fluxos de trabalho.",
   learnMore: (url: string) => `Saiba mais: ${url}`,
   feedback: (url: string) => `Feedback:   ${url}`,
-  restartIDE: 'Reinicie sua IDE para que os novos comandos tenham efeito.',
-  restartIDESkills: 'Reinicie sua IDE para que as novas skills tenham efeito.',
   configuredPreselected: (names: string) => `BR-OpenSpec configurado: ${names} (pré-selecionado)`,
   detectedToolsLabel: (names: string, label: string) => `Diretórios de ferramentas detectados: ${names} (${label})`,
   preselectedFirstTime: 'pré-selecionado para configuração inicial',
@@ -700,20 +685,15 @@ export const TOOLS_MESSAGES = {
   failedToAdd: (name: string) => `Falha ao adicionar ${name}`,
   addedList: (names: string) => `Adicionados: ${names}`,
   failedList: (items: string) => `Falhas: ${items}`,
-  restartIDE: 'Reinicie sua IDE para que os comandos de barra tenham efeito.',
+  restartIDE: 'Reinicie sua IDE para que as novas skills tenham efeito.',
   removing: (name: string) => `Removendo ${name}...`,
   removed: (name: string) => `Removido ${name}`,
   failedToRemove: (name: string) => `Falha ao remover ${name}`,
   removedList: (names: string) => `Removidos: ${names}`,
-  removedCounts: (skills: number, commands: number) => `  ${skills} diretório(s) de skill e ${commands} arquivo(s) de comando removidos`,
-  // Ferramentas com alvo de skills global (fora do projeto): as skills são
-  // compartilhadas entre projetos e não são removidas a partir de um deles.
-  globalSkillsKept: (name: string, dir: string) =>
-    `  Skills globais de ${name} mantidas em ${dir} (compartilhadas entre projetos); remova-as manualmente se não usar em outros projetos.`,
-  // Raiz de skills compartilhada por mais de uma ferramenta (ex.: `.agents/skills`,
-  // usada por Codex e agents): só a ferramenta dona da árvore pode removê-la.
-  sharedSkillsKept: (name: string, dir: string, owner: string) =>
-    `  Skills mantidas em ${dir}: essa raiz é compartilhada e pertence a ${owner}, não a ${name}.`,
+  removedCounts: (skills: number, commands: number) =>
+    commands > 0
+      ? `  ${skills} diretório(s) de skill e ${commands} arquivo(s) de comando removidos`
+      : `  ${skills} diretório(s) de skill removido(s)`,
   currentlyConfigured: (names: string) => `Configurados atualmente: ${names}`,
   noToolsConfigured: 'Nenhuma ferramenta configurada atualmente.',
   selectToolsToConfigure: (count: number) => `Selecione as ferramentas para configurar (${count} disponíveis)`,
@@ -747,7 +727,6 @@ export const CONFIG_MESSAGES = {
   setAsDefaultSchema: 'Definir como esquema padrão do projeto?',
   resetConfirm: 'Restaurar todas as configurações para os padrões?',
   whatToConfigure: 'O que você deseja configurar?',
-  deliveryMode: 'Modo de entrega (como os fluxos de trabalho são instalados):',
   selectWorkflows: 'Selecione os fluxos de trabalho a tornar disponíveis:',
   applyChangesNow: 'Aplicar alterações a este projeto agora?',
   profileSettings: 'Configurações de perfil:',
@@ -776,7 +755,6 @@ export const CONFIG_MESSAGES = {
   interactiveModeRequired: 'Modo interativo necessário. Use `openspec config profile core` ou defina a configuração via ambiente/flags.',
   currentProfileSettings: 'Configurações atuais do perfil',
   profileLabel: (profile: string | undefined, source: string) => `  perfil: ${profile ?? '?'} ${source}`,
-  deliveryLabel: (delivery: string | undefined, source?: string) => source ? `  entrega: ${delivery ?? '?'} ${source}` : `  Entrega: ${delivery ?? '?'}`,
   workflowsLabel: (summary: string) => `  Fluxos de trabalho: ${summary}`,
   workflowsSelectedCount: (count: number, profile: string) => `${count} selecionados (${profile})`,
   workflowsAdded: (names: string) => `adicionados ${names}`,
@@ -786,25 +764,13 @@ export const CONFIG_MESSAGES = {
   coreWorkflowsNote: (workflows: string) => `  fluxos: ${workflows} (do perfil core)`,
   explicitWorkflowsNote: (workflows: string) => `  fluxos: ${workflows} (explícito)`,
   noWorkflowsNote: '  fluxos: (nenhum)',
-  deliveryHelp: '  Entrega = onde os fluxos de trabalho são instalados (skills, commands, ou both)',
   workflowsHelp: '  Fluxos de trabalho = quais ações estão disponíveis (propose, explore, apply, etc.)',
-  deliveryAndWorkflows: 'Entrega e fluxos de trabalho',
-  deliveryAndWorkflowsDesc: 'Atualiza modo de instalação e ações disponíveis juntos',
-  deliveryOnly: 'Apenas entrega',
-  deliveryOnlyDesc: 'Altera onde os fluxos de trabalho são instalados',
   workflowsOnly: 'Apenas fluxos de trabalho',
   workflowsOnlyDesc: 'Altera quais ações de fluxo de trabalho estão disponíveis',
   keepCurrentSettings: 'Manter configurações atuais (sair)',
   keepCurrentSettingsDesc: 'Sair sem alterar a configuração',
   noConfigChanges: 'Nenhuma alteração na configuração.',
   warningGlobalConfigNotApplied: 'Aviso: A configuração global não foi aplicada a este projeto. Execute `openspec update` para sincronizar.',
-  bothSkillsAndCommands: 'Ambos (skills + commands)',
-  bothSkillsAndCommandsDesc: 'Instala fluxos de trabalho como skills e comandos de barra',
-  skillsOnly: 'Apenas skills',
-  skillsOnlyDesc: 'Instala fluxos de trabalho apenas como skills',
-  commandsOnly: 'Apenas commands',
-  commandsOnlyDesc: 'Instala fluxos de trabalho apenas como comandos de barra',
-  currentSuffix: ' [atual]',
   configChanges: 'Alterações na configuração:',
   updateFailed: (reason: string) => `\`openspec update\` falhou: ${reason}. Execute-o manualmente para aplicar as alterações do perfil.`,
   configProfileCancelled: 'Configuração de perfil cancelada.',
@@ -857,6 +823,10 @@ export const CONFIG_MESSAGES = {
   configUnreadableFix: 'Corrija com "openspec config edit", ou restaure com "openspec config reset --all".',
   explicitSource: '(explícito)',
   defaultSource: '(padrão)',
+  deliveryRetiredInList: (delivery: string | undefined) =>
+    `  entrega: ${delivery ?? '?'} (descontinuada na 3.0, ignorada)`,
+  deliveryRetiredNote: 'Nota: delivery não altera mais nada; o BR-OpenSpec 3.0 instala apenas skills.',
+  projectLocalNotImplemented: 'Erro: Configuração local de projeto ainda não foi implementada',
   configUpdatedOtherProjects: 'Execute `openspec update` nos seus outros projetos para aplicar.',
 };
 
@@ -1181,11 +1151,6 @@ export const UI_MESSAGES = {
   welcomeSubtitle: 'Leve e orientado a especificações',
   setupWillConfigure: 'Esta configuração irá configurar:',
   agentSkills: '  • Agent Skills para sua IA',
-  // Não "comandos /opsx:*": esta tela roda antes da seleção de ferramentas, e
-  // ferramentas só-de-skills (Kimi Code, Mistral Vibe, ...) corretamente não
-  // recebem arquivos de comando. A grafia exata por ferramenta aparece no
-  // "Início rápido" pós-configuração.
-  slashCommands: '  • Comandos, se suportados',
   quickStart: 'Início rápido após a configuração:',
   // Os nomes exibidos são os canônicos; cada ferramenta os escreve de um jeito
   // (/opsx-propose, @opsx-propose, $openspec-propose ...) e isso só é conhecido
@@ -1289,16 +1254,8 @@ export const UPDATE_MESSAGES = {
   failedToUpdate: (name: string) => `Falha ao atualizar ${name}`,
   updated: (tools: string, version: string) => `✓ Atualizados: ${tools} (v${version})`,
   failed: (errors: string) => `✗ Falhas: ${errors}`,
-  // Ferramentas skills-invocable (Codex): a superfície de comandos é a própria skill.
-  commandsSkippedUsesSkills: (tools: string) => `Comandos ignorados para: ${tools} (usa skills)`,
   // Lançado após o resumo quando alguma ferramenta falhou (exit ≠ 0 para automação).
   updateFailedFor: (names: string) => `A atualização do BR-OpenSpec falhou para: ${names}`,
-  removedCommands: (count: number) => `Removidos: ${count} arquivos de comando (entrega: skills)`,
-  removedSkills: (count: number) => `Removidos: ${count} diretórios de skill (entrega: commands)`,
-  noSkillsOrCommandsRemain: (names: string, singular: boolean) =>
-    `Não restam skills nem comandos para ${names}: a entrega está definida como 'commands', mas ${singular ? 'ela suporta' : 'elas suportam'} apenas skills. ` +
-    `Execute 'openspec config set delivery both' para gerar skills.`,
-  removedDeselectedCommands: (count: number) => `Removidos: ${count} arquivos de comando (fluxos de trabalho desselecionados)`,
   removedDeselectedSkills: (count: number) => `Removidos: ${count} diretórios de skill (fluxos de trabalho desselecionados)`,
   // Copilot coding agent (nuvem) — `openspec update` nunca pergunta: só honra a
   // decisão persistida (ou os arquivos gerenciados já presentes).
@@ -1340,12 +1297,6 @@ export const UPDATE_MESSAGES = {
   settingUp: (name: string) => `Configurando ${name}...`,
   setupComplete: (name: string) => `Configuração concluída para ${name}`,
   failedToSetup: (name: string) => `Falha ao configurar ${name}`,
-  // Upgrade legado: a raiz de skills compartilhada (ex.: `.agents`) já pertence
-  // a outra ferramenta, então nada é gerado para a ferramenta inferida dos
-  // artefatos legados. Os nomes vêm de AI_TOOLS[].name (rótulos de ferramenta,
-  // não traduzidos).
-  skippedSharedSkillRoot: (name: string, skillsDir: string, owner: string) =>
-    `${name} ignorado: ${skillsDir}/skills já é gerenciado por outra ferramenta (${owner}).`,
   skillFilesDiffer: (toolId: string) => `${toolId} (os arquivos de skill diferem do conteúdo gerado)`,
   configSync: (toolId: string) => `${toolId} (sincronização de configuração)`,
   unknownVersion: 'desconhecida',
@@ -1366,6 +1317,16 @@ export const UPDATE_MESSAGES = {
     '⚠ Os arquivos da release anterior foram mantidos porque uma ferramenta falhou ao ser configurada. Corrija o problema e execute o update novamente.',
   leftGlobalPromptsInHome: (count: number) =>
     `Mantido${count === 1 ? '' : 's'} ${count} arquivo${count === 1 ? '' : 's'} de prompt do BR-OpenSpec na sua pasta pessoal: outros projetos ainda podem usá-los. Execute "openspec update --force" para removê-los.`,
+  sharedSkillsWriteFailedLog: (message: string) =>
+    `✗ Não foi possível gravar as skills compartilhadas em .agents/skills: ${message}`,
+  sharedSkillsWriteFailedError: (message: string) =>
+    `não foi possível gravar as skills compartilhadas em .agents/skills: ${message}`,
+  removedCommandsSkillsOnly: (count: number) =>
+    `Removido${count === 1 ? '' : 's'}: ${count} ${count === 1 ? 'arquivo' : 'arquivos'} de comando (o BR-OpenSpec 3.0 instala apenas skills)`,
+  removedSkillDirs: (count: number) => `Removidos: ${count} diretórios de skill`,
+  keptEditedGlobalPromptsHeadline: (count: number) =>
+    `Mantido${count === 1 ? '' : 's'} ${count} arquivo${count === 1 ? '' : 's'} de prompt na sua pasta pessoal que ${count === 1 ? 'difere' : 'diferem'} do que o BR-OpenSpec gerou (provavelmente editado${count === 1 ? '' : 's'}):`,
+  keptEditedGlobalPromptsAdvice: 'Mova o que quiser manter para a skill e depois exclua manualmente.',
 };
 
 // ═══════════════════════════════════════════════════════════
@@ -1373,7 +1334,8 @@ export const UPDATE_MESSAGES = {
 // ═══════════════════════════════════════════════════════════
 
 export const UPDATE_PLAN_MESSAGES = {
-  noChanges: 'Nenhuma alteração: skills e comandos estão atualizados.',
+  noChanges: 'Nenhuma alteração: as skills estão atualizadas.',
+  noFileInFolderWouldChange: 'Nenhum arquivo nesta pasta seria alterado.',
   wouldChange: (count: number) => `${count} arquivo(s) seriam alterados:`,
   note: (message: string) => `Nota: ${message}`,
   wouldFail: (tool: string, error: string) => `Falharia: ${tool} (${error})`,
@@ -1716,7 +1678,7 @@ export const LEGACY_CLEANUP_MESSAGES = {
   // Rótulo da superfície que substitui os prompts globais gerenciados do Codex.
   codexSkillsReplacementLabel: 'skills do Codex',
   skippedUnmanagedGlobalPrompt: (file: string) => `Prompt global não gerenciado ignorado: ${file}`,
-  removedDir: (dir: string) => `  ✓ Removido ${dir}/ (substituído por skills e comandos do BR-OpenSpec)`,
+  removedDir: (dir: string) => `  ✓ Removido ${dir}/ (substituído pelas skills do BR-OpenSpec)`,
   removedMarkers: (file: string) => `  ✓ Marcadores BR-OpenSpec removidos de ${file}`,
   errorsHeader: 'Erros durante a limpeza:',
   errorItem: (error: string) => `  ⚠ ${error}`,
@@ -1818,6 +1780,8 @@ export const COPILOT_CLOUD_AGENT_MESSAGES = {
   leftUntouched: (files: string[]) =>
     `Mantido(s) sem alteração: ${files.join(' e ')} (já existia). Adicione manualmente o passo de ` +
     `instalação do BR-OpenSpec para que o Copilot coding agent consiga executar openspec.`,
+  cannotSaveSetting: (configPath: string) =>
+    `Não foi possível salvar a configuração do Copilot hospedado em ${configPath}. Corrija o YAML e execute o update novamente.`,
 };
 
 // ═══════════════════════════════════════════════════════════
@@ -3442,9 +3406,42 @@ export const COMMAND_ADAPTER_MESSAGES = {
 
 export const AI_TOOL_MESSAGES = {
   hermesSetupNote:
-    'O Hermes só carrega skills de ~/.hermes/skills por padrão. Adicione o diretório .hermes/skills deste projeto em skills.external_dirs no ~/.hermes/config.yaml para que o Hermes encontre as skills geradas do BR-OpenSpec.',
+    'O Hermes só carrega o diretório .hermes/skills deste projeto depois que você confiar no repositório: execute `hermes skills trust` neste projeto (Hermes v2026.6.5 ou posterior). Em versões mais antigas, adicione o diretório .hermes/skills deste projeto em skills.external_dirs no ~/.hermes/config.yaml.',
+  universalSkillSetupNote: (url: string) =>
+    `As skills estão na pasta universal de skills. Se a sua ferramenta precisar de uma pasta própria, consulte ${url}`,
   universalToolFallback: (id: string, dir: string) =>
     `Ferramenta não listada? Use --tools ${id}: o alvo neutro de fornecedor que escreve ${dir}/skills/ para qualquer assistente.`,
+};
+
+// ═══════════════════════════════════════════════════════════
+// Core — Ferramentas aposentadas (src/core/retired-tools.ts, src/core/config.ts)
+// ═══════════════════════════════════════════════════════════
+
+export const RETIRED_TOOLS_MESSAGES = {
+  amazonQReason: 'ele não consegue carregar skills, e a AWS o está descontinuando em favor do Kiro',
+  retiredError: (name: string, reason: string, successorName: string, successorId: string) =>
+    `${name} não é mais suportado: ${reason}. Configure o ${successorName} em vez disso: openspec init --tools ${successorId}`,
+  cleanupHeadline: (name: string, reason: string, successorName?: string, successorId?: string) => {
+    const advice = successorName && successorId
+      ? ` Configure o ${successorName} em vez disso: openspec init --tools ${successorId}`
+      : '';
+    return `${name} não é mais suportado: ${reason}.${advice}`;
+  },
+  cleanupRemoved: (count: number, folder: string) =>
+    `  Removido${count === 1 ? '' : 's'} ${count} ${count === 1 ? 'arquivo' : 'arquivos'} do BR-OpenSpec de ${folder}/.`,
+  cleanupKept: (count: number, folder: string) =>
+    `  Mantido${count === 1 ? '' : 's'} ${count} ${count === 1 ? 'arquivo' : 'arquivos'} em ${folder}/ que ${count === 1 ? 'difere' : 'diferem'} do que o BR-OpenSpec gerou (provavelmente editado${count === 1 ? '' : 's'}); exclua-${count === 1 ? 'o' : 'os'} quando terminar:`,
+};
+
+// ═══════════════════════════════════════════════════════════
+// Core — Instalador de skills (src/core/skill-installer.ts)
+// ═══════════════════════════════════════════════════════════
+
+export const SKILL_INSTALLER_MESSAGES = {
+  agentSkippedSkill: (agent: string, skill: string, reason: string) =>
+    `${agent} ignorou ${skill}: ${reason}`,
+  agentDidNotInstall: (agent: string, skill: string) =>
+    `${agent} não instalou ${skill}`,
 };
 
 // ═══════════════════════════════════════════════════════════

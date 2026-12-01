@@ -1,135 +1,59 @@
 /**
  * Tools Manager
  *
- * Encapsulates adding and removing IDE/Code Agent OpenSpec configuration files.
- * Shared by `openspec init` (via InitCommand) and `openspec tools`.
+ * Encapsulates adding and removing IDE/Code Agent BR-OpenSpec configuration files.
+ * Shared by `openspec tools`. Reimplemented on the 2.0/3.0 skills-only primitives.
  */
 
-import { TOOLS_MESSAGES, TOOLS_MANAGER_MESSAGES } from '../messages/index.js';
 import path from 'path';
 import * as fs from 'fs';
+import { realpathSync } from 'node:fs';
 import { createRequire } from 'module';
+import { TOOLS_MESSAGES, TOOLS_MANAGER_MESSAGES } from '../messages/index.js';
 import { FileSystemUtils } from '../utils/file-system.js';
-import { getTransformerForTool } from '../utils/command-references.js';
-import { AI_TOOLS, type AIToolOption } from './config.js';
 import {
-  generateCommands,
-  CommandAdapterRegistry,
-  resolveCommandArtifactPath,
-} from './command-generation/index.js';
+  AI_TOOLS,
+  OPENSPEC_SKILL_NAMES,
+  agentsByProjectFolder,
+  findRetiredTool,
+  formatRetiredToolError,
+  installerAgent,
+  resolveToolIdAlias,
+  type AIToolOption,
+} from './config.js';
+import { shouldReconcileCommandFilesForTool } from './command-surface.js';
 import {
-  resolveCommandInvocation,
-  resolveCommandSurfaceCapability,
-  shouldGenerateCommandsForTool,
-  shouldGenerateSkillsForTool,
-} from './command-surface.js';
-import {
-  getSkillTemplates,
-  getCommandContents,
-  generateSkillFiles,
-} from './shared/index.js';
-import {
+  getConfiguredTools,
   getToolStates,
   getToolsWithSkillsDir,
   getSkillCapableTools,
-  hasGlobalSkillTarget,
-  resolveToolSkillsDir,
   toolSupportsSkills,
   type ToolSkillStatus,
 } from './shared/index.js';
 import {
-  clearSharedSkillTarget,
-  resolveSharedSkillWriters,
-  resolveSharedSkillTargetOwner,
-  writeSharedSkillTarget,
-} from './shared-skill-target.js';
-import { getGlobalConfig, type Delivery, type Profile } from './global-config.js';
-import { getProfileWorkflows, ALL_WORKFLOWS, SKILL_WORKFLOWS, withRouter } from './profiles.js';
-import { WORKFLOW_TO_SKILL_DIR } from './profile-sync-drift.js';
+  resolveFormerOwnSkillsDir,
+  resolveSkillLinkDir,
+} from './shared/skill-paths.js';
+import { installSharedSkills } from './shared/shared-skill-install.js';
+import { reconcileCommandFiles } from './shared/command-reconcile.js';
+import { pruneEmptyParents } from './released-output-sweep.js';
+import { removeManagedSkills } from './skill-installer.js';
+import { realFileOps } from './update-plan.js';
+import { DISK_VIEW } from './file-view.js';
+import { getGlobalConfig, type Profile } from './global-config.js';
+import { getProfileWorkflows, ALL_WORKFLOWS, withRouter } from './profiles.js';
 
 const require = createRequire(import.meta.url);
 const { version: OPENSPEC_VERSION } = require('../../package.json');
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Shared remove helpers (also used by InitCommand)
-// ─────────────────────────────────────────────────────────────────────────────
-
-/**
- * Removes all OpenSpec-owned skill directories under the given `skillsDir`.
- * Only directories whose names match known workflow skill dir names are removed.
- * Other files and directories are left intact.
- *
- * `skillsRoot` is the directory the removal may never escape: the project root
- * for skills local to the project, or the global skills target itself.
- *
- * @returns Number of directories removed
- */
-export async function removeOpenSpecSkillDirs(
-  skillsRoot: string,
-  skillsDir: string
-): Promise<number> {
-  let removed = 0;
-
-  for (const workflow of SKILL_WORKFLOWS) {
-    const dirName = WORKFLOW_TO_SKILL_DIR[workflow];
-    if (!dirName) continue;
-
-    const skillDir = path.join(skillsDir, dirName);
-    if (!fs.existsSync(skillDir)) continue;
-    // Nunca apaga através de um diretório de ferramenta vinculado para fora
-    // da raiz permitida (mesma guarda de init/update).
-    FileSystemUtils.assertPathWithin(skillsRoot, skillDir);
-    try {
-      await fs.promises.rm(skillDir, { recursive: true, force: true });
-      removed++;
-    } catch {
-      // Ignore individual errors
-    }
-  }
-
-  return removed;
-}
-
-/**
- * Removes all OpenSpec-owned command files for the given tool.
- * Only files whose paths are produced by the tool's adapter `getFilePath()` are removed.
- * The tool's configuration directory is left intact.
- *
- * @returns Number of files removed
- */
-export async function removeOpenSpecCommandFiles(
-  projectPath: string,
-  toolId: string
-): Promise<number> {
-  let removed = 0;
-  const adapter = CommandAdapterRegistry.get(toolId);
-  if (!adapter) return 0;
-
-  for (const workflow of ALL_WORKFLOWS) {
-    const cmdPath = adapter.getFilePath(workflow);
-    const fullPath = resolveCommandArtifactPath(projectPath, adapter, cmdPath);
-
-    try {
-      if (fs.existsSync(fullPath)) {
-        await fs.promises.unlink(fullPath);
-        removed++;
-      }
-    } catch {
-      // Ignore individual errors
-    }
-  }
-
-  return removed;
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Add / Remove API
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Adds OpenSpec skill and command files for the given tool.
- * Creates the tool's configuration directory if it does not exist.
- * Respects the active global config (profile and delivery settings).
+ * Adds BR-OpenSpec skill files for the given tool using the shared
+ * `.agents/skills/` copy and per-tool links (skills-only), and reconciles any
+ * legacy command files left behind by earlier releases.
  */
 export async function addTool(
   projectPath: string,
@@ -139,113 +63,76 @@ export async function addTool(
     throw new Error(TOOLS_MANAGER_MESSAGES.toolDoesNotSupportSkills(tool.value));
   }
 
-  const skillsPath = resolveToolSkillsDir(projectPath, tool);
-  const skillsRoot = hasGlobalSkillTarget(tool) ? skillsPath : projectPath;
-
+  const resolvedProject = FileSystemUtils.canonicalizeExistingPath(projectPath);
   const globalConfig = getGlobalConfig();
   const profile: Profile = globalConfig.profile ?? 'core';
-  const delivery: Delivery = globalConfig.delivery ?? 'both';
-  const workflows = getProfileWorkflows(profile, globalConfig.workflows);
+  const workflows = withRouter(getProfileWorkflows(profile, globalConfig.workflows));
 
-  // Por ferramenta: uma ferramenta skills-invocable (Codex) recebe skills mesmo
-  // sob `delivery: commands` e nunca recebe arquivos de comando.
-  const shouldGenerateSkills = shouldGenerateSkillsForTool(tool.value, delivery);
-  const shouldGenerateCommands = shouldGenerateCommandsForTool(tool.value, delivery);
+  const existingIds = getConfiguredTools(resolvedProject);
+  const targetToolIds = [...new Set([...existingIds, tool.value])];
+  const targetTools = AI_TOOLS.filter((candidate) => targetToolIds.includes(candidate.value));
 
-  // Uma raiz de skills compartilhada (`.agents`, usada por Antigravity, Codex,
-  // Zed e o alvo neutro) só comporta uma variante renderizada de cada skill.
-  //
-  // Divergência deliberada do fork: em `openspec tools --add`, a seleção
-  // explícita continua assumindo a posse da raiz (é o que os testes de
-  // `tools-manager` cobrem para codex↔agents) — exceto quando o renderizador
-  // desta ferramenta é `adapter-backed` e outra ferramenta configurada na mesma
-  // raiz renderiza skills nativamente. Nesse caso a árvore alheia permanece (a
-  // arbitragem de `resolveSharedSkillWriters`, a mesma de `init`/`update`) e
-  // esta ferramenta recebe apenas a própria superfície de comandos — é o que
-  // impede `--add antigravity` de sobrescrever uma árvore do Codex.
-  const toolStates = getToolStates(projectPath);
-  const sharedRootTools = tool.skillsDir
-    ? [
-        tool,
-        ...AI_TOOLS.filter(
-          (candidate) =>
-            candidate.value !== tool.value &&
-            candidate.skillsDir === tool.skillsDir &&
-            toolStates.get(candidate.value)?.configured
-        ),
-      ]
-    : [tool];
-  const writesSkills =
-    !tool.skillsDir ||
-    resolveCommandSurfaceCapability(tool.value) !== 'adapter-backed' ||
-    resolveSharedSkillWriters(projectPath, sharedRootTools).has(tool.value);
-
-  // Write skill files
-  if (shouldGenerateSkills && writesSkills) {
-    const skillTemplates = getSkillTemplates(withRouter(workflows));
-
-    for (const { template, dirName } of skillTemplates) {
-      const skillDir = path.join(skillsPath, dirName);
-      const transformer = getTransformerForTool(
-        tool.value,
-        delivery,
-        resolveCommandSurfaceCapability(tool.value),
-        resolveCommandInvocation(tool.value)
-      );
-      for (const [relativePath, content] of generateSkillFiles(template, OPENSPEC_VERSION, transformer)) {
-        const skillFile = path.join(skillDir, relativePath);
-        FileSystemUtils.assertPathWithin(skillsRoot, skillFile);
-        await FileSystemUtils.writeFile(skillFile, content);
-      }
-    }
-    // Uma raiz compartilhada (ex.: `.agents/skills`, usada por codex e agents)
-    // guarda uma única variante de cada skill: registrar o dono aqui — como
-    // fazem `init` e `update` — impede que o próximo `update` reescreva a
-    // árvore com as referências da ferramenta anterior.
-    writeSharedSkillTarget(projectPath, tool.value);
+  const shared = await installSharedSkills({
+    projectPath: resolvedProject,
+    tools: targetTools,
+    version: OPENSPEC_VERSION,
+    workflowsFor: () => workflows,
+    ops: realFileOps,
+    view: DISK_VIEW,
+    writesToDisk: true,
+  });
+  const ownError = shared.toolFailures.get(tool.value);
+  if (ownError) {
+    throw ownError;
   }
 
-  // Write command files
-  if (shouldGenerateCommands) {
-    const adapter = CommandAdapterRegistry.get(tool.value);
-    if (adapter) {
-      const commandContents = getCommandContents(workflows);
-      const generatedCommands = generateCommands(commandContents, adapter);
-
-      for (const cmd of generatedCommands) {
-        const commandFile = resolveCommandArtifactPath(projectPath, adapter, cmd.path);
-        await FileSystemUtils.writeFile(commandFile, cmd.fileContent);
-      }
-    }
+  if (shouldReconcileCommandFilesForTool(tool.value)) {
+    const reconciled = await reconcileCommandFiles(resolvedProject, tool.value, workflows);
+    await pruneEmptyParents(
+      resolvedProject,
+      reconciled.removed.map((rel) => FileSystemUtils.toPosixPath(rel))
+    );
   }
 }
 
-/** Whether an OpenSpec-owned skill directory still exists under `skillsDir`. */
-function hasManagedSkillDirs(skillsDir: string): boolean {
-  return SKILL_WORKFLOWS.some((workflow) => {
-    const dirName = WORKFLOW_TO_SKILL_DIR[workflow];
-    return Boolean(dirName) && fs.existsSync(path.join(skillsDir, dirName));
+function presentSkillNamesIn(dir: string): string[] {
+  return OPENSPEC_SKILL_NAMES.filter((name) => {
+    const spot = path.join(dir, name);
+    try {
+      fs.lstatSync(spot);
+      return true;
+    } catch {
+      return false;
+    }
   });
 }
 
-/** Drops the `skills/` directory left empty by a complete removal. */
-function removeSkillsDirIfEmpty(skillsRoot: string, skillsDir: string): void {
-  try {
-    FileSystemUtils.assertPathWithin(skillsRoot, skillsDir);
-    if (fs.readdirSync(skillsDir).length === 0) {
-      fs.rmdirSync(skillsDir);
+async function removeRemainingSkillEntries(
+  projectPath: string,
+  dir: string
+): Promise<number> {
+  let removed = 0;
+  for (const name of presentSkillNamesIn(dir)) {
+    const spot = path.join(dir, name);
+    try {
+      FileSystemUtils.assertPathWithin(projectPath, spot);
+      await fs.promises.rm(spot, { recursive: true, force: true });
+      removed++;
+    } catch {
+      // Ignore entries outside project containment or already gone.
     }
-  } catch {
-    // Diretório ausente, não vazio ou fora da raiz permitida: nada a fazer.
   }
+  return removed;
 }
 
 /**
- * Removes OpenSpec-owned skill and command files for the given tool.
- * The tool's configuration directory itself is left intact; only files and
- * directories created by OpenSpec are removed.
+ * Removes BR-OpenSpec-owned skill links/files and legacy command files for the
+ * given tool. When other tools remain configured in the project, `.agents/skills`
+ * stays intact for them and `.openspec-target` is rewritten without `tool`.
+ * When `tool` is the last configured tool, the shared `.agents/skills` copy and
+ * `.openspec-target` are also removed.
  *
- * @returns Counts of removed skill dirs and command files
+ * @returns Counts of removed skill dirs/links and command files
  */
 export async function removeTool(
   projectPath: string,
@@ -253,56 +140,114 @@ export async function removeTool(
 ): Promise<{
   removedSkillCount: number;
   removedCommandCount: number;
-  keptGlobalSkillsDir?: string;
-  keptSharedSkillsDir?: string;
-  keptSharedSkillsOwner?: string;
 }> {
   if (!toolSupportsSkills(tool)) {
     return { removedSkillCount: 0, removedCommandCount: 0 };
   }
 
-  const skillsDir = resolveToolSkillsDir(projectPath, tool);
+  const resolvedProject = FileSystemUtils.canonicalizeExistingPath(projectPath);
+  const existingIds = getConfiguredTools(resolvedProject);
+  const remainingIds = existingIds.filter((id) => id !== tool.value);
+  const remainingTools = AI_TOOLS.filter((candidate) => remainingIds.includes(candidate.value));
 
-  // Skills em alvo global (fora do projeto) são compartilhadas por todos os
-  // projetos: removê-las daqui apagaria as skills usadas em outro lugar.
-  if (hasGlobalSkillTarget(tool)) {
-    const removedCommandCount = await removeOpenSpecCommandFiles(projectPath, tool.value);
-    return { removedSkillCount: 0, removedCommandCount, keptGlobalSkillsDir: skillsDir };
+  let removedSkillCount = 0;
+  let removedCommandCount = 0;
+
+  if (shouldReconcileCommandFilesForTool(tool.value)) {
+    const reconciled = await reconcileCommandFiles(resolvedProject, tool.value, ALL_WORKFLOWS);
+    removedCommandCount = reconciled.removed.length;
+    await pruneEmptyParents(
+      resolvedProject,
+      reconciled.removed.map((rel) => FileSystemUtils.toPosixPath(rel))
+    );
   }
 
-  // Uma raiz compartilhada tem exatamente um dono: só ele escreve e remove.
-  // Sem esta guarda, `--remove codex` apagaria as skills que pertencem a
-  // `agents` (e vice-versa), já que ambos apontam para `.agents/skills`.
-  const sharedOwner = resolveSharedSkillTargetOwner(projectPath, tool.value);
-  if (sharedOwner !== undefined && sharedOwner !== tool.value) {
-    const removedCommandCount = await removeOpenSpecCommandFiles(projectPath, tool.value);
-    return hasManagedSkillDirs(skillsDir)
-      ? {
-          removedSkillCount: 0,
-          removedCommandCount,
-          keptSharedSkillsDir: skillsDir,
-          keptSharedSkillsOwner: sharedOwner,
+  if (remainingTools.length === 0) {
+    // Removing the last configured tool clears `.agents/skills`, its links,
+    // legacy roots, and `.openspec-target`.
+    const legacyBefore = (tool.legacySkillsDirs ?? []).reduce(
+      (sum, legacyRoot) => sum + presentSkillNamesIn(path.join(resolvedProject, legacyRoot, 'skills')).length,
+      0
+    );
+    const cleanup = await installSharedSkills({
+      projectPath: resolvedProject,
+      tools: [tool],
+      version: OPENSPEC_VERSION,
+      workflowsFor: () => [],
+      ops: realFileOps,
+      view: DISK_VIEW,
+      writesToDisk: true,
+    });
+    const ownError = cleanup.toolFailures.get(tool.value);
+    if (ownError) {
+      throw ownError;
+    }
+    const legacyAfter = (tool.legacySkillsDirs ?? []).reduce(
+      (sum, legacyRoot) => sum + presentSkillNamesIn(path.join(resolvedProject, legacyRoot, 'skills')).length,
+      0
+    );
+    removedSkillCount += cleanup.removedSkillCount + Math.max(0, legacyBefore - legacyAfter);
+  } else {
+    // Other tools remain configured: remove only this tool's own links/copies
+    // (when no remaining tool shares the same project skills folder), then
+    // rewrite `.openspec-target` for the remaining tools.
+    const agent = installerAgent(tool.value);
+    const sharedFolderAliases = agentsByProjectFolder.get(agent.projectSkillsDir) ?? [];
+    const folderSharedWithRemaining = sharedFolderAliases.some((id) => remainingIds.includes(id));
+
+    const prunedDirs: string[] = [];
+    const linkDir = resolveSkillLinkDir(resolvedProject, tool);
+    if (linkDir && !folderSharedWithRemaining) {
+      FileSystemUtils.assertPathWithin(resolvedProject, linkDir);
+      const present = presentSkillNamesIn(linkDir);
+      if (present.length > 0) {
+        try {
+          await removeManagedSkills(
+            { scope: 'project', cwd: realpathSync(resolvedProject), agents: [agent.id] },
+            present
+          );
+          const stillPresent = new Set(presentSkillNamesIn(linkDir));
+          removedSkillCount += present.filter((name) => !stillPresent.has(name)).length;
+        } catch {
+          // Fall through to direct removal below for untracked copies.
         }
-      : { removedSkillCount: 0, removedCommandCount };
+        removedSkillCount += await removeRemainingSkillEntries(resolvedProject, linkDir);
+        prunedDirs.push(linkDir);
+      }
+    }
+
+    const formerDir = resolveFormerOwnSkillsDir(resolvedProject, tool);
+    if (formerDir && formerDir !== linkDir && !folderSharedWithRemaining) {
+      removedSkillCount += await removeRemainingSkillEntries(resolvedProject, formerDir);
+      prunedDirs.push(formerDir);
+    }
+
+    for (const legacyRoot of tool.legacySkillsDirs ?? []) {
+      const legacyDir = path.join(resolvedProject, legacyRoot, 'skills');
+      removedSkillCount += await removeRemainingSkillEntries(resolvedProject, legacyDir);
+      prunedDirs.push(legacyDir);
+    }
+
+    if (prunedDirs.length > 0) {
+      await pruneEmptyParents(
+        resolvedProject,
+        prunedDirs.map((dir) => path.relative(resolvedProject, path.join(dir, '.removed')))
+      );
+    }
+
+    const globalConfig = getGlobalConfig();
+    const profile: Profile = globalConfig.profile ?? 'core';
+    const workflows = withRouter(getProfileWorkflows(profile, globalConfig.workflows));
+    await installSharedSkills({
+      projectPath: resolvedProject,
+      tools: remainingTools,
+      version: OPENSPEC_VERSION,
+      workflowsFor: () => workflows,
+      ops: realFileOps,
+      view: DISK_VIEW,
+      writesToDisk: true,
+    });
   }
-
-  let removedSkillCount = await removeOpenSpecSkillDirs(projectPath, skillsDir);
-  const removedCommandCount = await removeOpenSpecCommandFiles(projectPath, tool.value);
-
-  // A detecção (`getToolSkillStatus`) também lê as raízes legadas, então uma
-  // remoção que as ignorasse deixaria a ferramenta ainda "configurada" e o
-  // próximo `update` migraria as skills intactas de volta — a remoção seria
-  // desfeita em silêncio.
-  for (const legacyRoot of tool.legacySkillsDirs ?? []) {
-    const legacySkillsDir = path.join(projectPath, legacyRoot, 'skills');
-    removedSkillCount += await removeOpenSpecSkillDirs(projectPath, legacySkillsDir);
-    removeSkillsDirIfEmpty(projectPath, legacySkillsDir);
-  }
-
-  // Sem largar o marcador, a ferramenta continuaria "configurada" (só-marcador
-  // conta como configurado) e o próximo `update` recriaria as skills.
-  clearSharedSkillTarget(projectPath, tool.value);
-  removeSkillsDirIfEmpty(projectPath, skillsDir);
 
   return { removedSkillCount, removedCommandCount };
 }
@@ -324,7 +269,7 @@ export function getCurrentToolIds(projectPath: string): Set<string> {
 }
 
 /**
- * Returns all tools eligible for skill generation (project-local or global).
+ * Returns all tools eligible for skill generation.
  */
 export function getEligibleTools(): AIToolOption[] {
   return getSkillCapableTools();
@@ -334,7 +279,7 @@ export function getEligibleTools(): AIToolOption[] {
  * Resolves a comma-separated tool list string to an array of valid tool IDs.
  *
  * Accepts the special values "all" and "none".
- * Throws a descriptive error for invalid or ambiguous inputs.
+ * Throws a descriptive error for invalid, retired, or ambiguous inputs.
  */
 export function resolveToolsArg(raw: string): string[] {
   const trimmed = raw.trim();
@@ -358,11 +303,18 @@ export function resolveToolsArg(raw: string): string[] {
     .map((t) => t.trim().toLowerCase())
     .filter((t) => t.length > 0);
 
-  if (tokens.some((t) => t === 'all' || t === 'none')) {
+  const normalizedTokens = tokens.map((t) => resolveToolIdAlias(t));
+
+  if (normalizedTokens.some((t) => t === 'all' || t === 'none')) {
     throw new Error(TOOLS_MESSAGES.cannotCombineReserved);
   }
 
-  const invalid = tokens.filter((t) => !availableSet.has(t));
+  const retired = normalizedTokens.map(findRetiredTool).find((tool) => tool !== undefined);
+  if (retired) {
+    throw new Error(formatRetiredToolError(retired));
+  }
+
+  const invalid = tokens.filter((_t, index) => !availableSet.has(normalizedTokens[index]));
   if (invalid.length > 0) {
     throw new Error(
       TOOLS_MESSAGES.invalidTools(invalid.join(', '), availableTools.join(', '))
@@ -371,7 +323,7 @@ export function resolveToolsArg(raw: string): string[] {
 
   // Deduplicate preserving order
   const deduped: string[] = [];
-  for (const t of tokens) {
+  for (const t of normalizedTokens) {
     if (!deduped.includes(t)) deduped.push(t);
   }
   return deduped;

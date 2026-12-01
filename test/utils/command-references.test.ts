@@ -252,19 +252,22 @@ describe('getSkillReferenceTransformer', () => {
 });
 
 describe('getTransformerForTool', () => {
-  it('selects skill references for skills-only delivery for every tool', () => {
-    expect(getTransformerForTool('claude', 'skills', 'adapter-backed', NAMESPACED_SLASH)).toBe(
-      transformToSkillReferences
-    );
-    // hyphen-command tools must not fall back to hyphen commands when no commands are generated
-    for (const toolId of ['bob', 'opencode', 'pi', 'qwen'] as const) {
-      expect(getTransformerForTool(toolId, 'skills', 'adapter-backed', FLAT_SLASH)).toBe(transformToSkillReferences);
+  it('selects skill references for every tool regardless of delivery (3.0 installs skills only)', () => {
+    for (const delivery of ['both', 'skills', 'commands'] as const) {
+      expect(getTransformerForTool('claude', delivery, 'adapter-backed', NAMESPACED_SLASH)).toBe(
+        transformToSkillReferences
+      );
+      for (const toolId of ['bob', 'cursor', 'devin', 'github-copilot', 'opencode', 'pi', 'qwen'] as const) {
+        expect(getTransformerForTool(toolId, delivery, 'adapter-backed', FLAT_SLASH), `${toolId} ${delivery}`).toBe(
+          transformToSkillReferences
+        );
+      }
+      expect(getTransformerForTool('vibe', delivery, 'none', undefined)).toBe(transformToSkillReferences);
+      expect(getTransformerForTool('trae', delivery, 'none', undefined)).toBe(transformToSkillReferences);
+      expect(getTransformerForTool('kimi', delivery, 'none', undefined)?.('/opsx:propose')).toBe(
+        '/skill:openspec-propose'
+      );
     }
-    // As skills do Codex ficam na árvore compartilhada `.agents/skills`, lida
-    // também por agentes genéricos: a referência traz as duas grafias.
-    expect(getTransformerForTool('codex', 'skills', 'skills-invocable', undefined)?.('/opsx:propose')).toBe(
-      '$openspec-propose (Codex) ou /openspec-propose (outros agentes)'
-    );
   });
 
   it('selects shared-tree-safe Codex skill references in every delivery mode', () => {
@@ -280,68 +283,6 @@ describe('getTransformerForTool', () => {
         'Run $openspec-apply-change (Codex) ou /openspec-apply-change (outros agentes) next'
       );
     }
-  });
-
-  it('selects skill references for tools without a command surface, regardless of delivery', () => {
-    // Tools like Kimi Code, Trae, ForgeCode or Mistral Vibe have no command
-    // adapter, so their skills must never reference /opsx:* commands that
-    // were not generated.
-    expect(getTransformerForTool('vibe', 'both', 'none', undefined)).toBe(transformToSkillReferences);
-    expect(getTransformerForTool('trae', 'both', 'none', undefined)).toBe(transformToSkillReferences);
-    // Kimi Code documents /skill:<name> invocations (docs/supported-tools.md)
-    for (const delivery of ['both', 'commands', 'skills'] as const) {
-      const transformer = getTransformerForTool('kimi', delivery, 'none', undefined);
-      expect(transformer?.('/opsx:propose')).toBe('/skill:openspec-propose');
-    }
-  });
-
-  it('selects hyphen commands for every flat-invocation tool when commands are generated', () => {
-    // Essas ferramentas invocam comandos pelo nome do arquivo (/opsx-<id>),
-    // então as skills devem referenciar a forma com hífen a que seus arquivos
-    // de comando realmente respondem. devin fica de fora: sob delivery 'both'
-    // ele usa referências de skill — ver o teste dedicado abaixo.
-    for (const toolId of ['bob', 'cursor', 'github-copilot', 'opencode', 'pi', 'qwen'] as const) {
-      for (const delivery of ['both', 'commands'] as const) {
-        const transformer = getTransformerForTool(toolId, delivery, 'adapter-backed', FLAT_SLASH);
-        expect(transformer?.('/opsx:apply'), `${toolId} ${delivery}`).toBe('/opsx-apply');
-      }
-    }
-  });
-
-  it('selects skill references for devin whenever skills are generated', () => {
-    // The Devin Local agent has no workflows, so Devin skill bodies and the
-    // getting-started hint must name `/openspec-*` skills, which both Devin
-    // agents accept. Workflow bodies get the hyphen form from the generator,
-    // like every other flat-invocation tool.
-    expect(getTransformerForTool('devin', 'both', 'adapter-backed', FLAT_SLASH)).toBe(
-      transformToSkillReferences
-    );
-    expect(getTransformerForTool('devin', 'skills', 'adapter-backed', FLAT_SLASH)).toBe(
-      transformToSkillReferences
-    );
-    // Under commands-only delivery no Devin skills exist to point at, so the
-    // hint falls back to the workflow name Devin registers.
-    const commandsOnly = getTransformerForTool('devin', 'commands', 'adapter-backed', FLAT_SLASH);
-    expect(commandsOnly?.('/opsx:propose')).toBe('/opsx-propose');
-  });
-
-  it("selects Amazon Q's @-prefixed prompt form when commands are generated", () => {
-    // Amazon Q loads .amazonq/prompts/opsx-<id>.md into its prompt library,
-    // which is invoked with @ — it registers no slash command at all.
-    for (const delivery of ['both', 'commands'] as const) {
-      const transformer = getTransformerForTool('amazon-q', delivery, 'adapter-backed', FLAT_AT);
-      expect(transformer?.('/opsx:apply'), delivery).toBe('@opsx-apply');
-      expect(transformer?.('Run /opsx:archive next'), delivery).toBe('Run @opsx-archive next');
-    }
-    // Skills-only delivery generates no prompt files, so point at the skill.
-    expect(getTransformerForTool('amazon-q', 'skills', 'adapter-backed', FLAT_AT)).toBe(
-      transformToSkillReferences
-    );
-  });
-
-  it('selects no transformer for namespaced tools when commands are generated', () => {
-    expect(getTransformerForTool('claude', 'both', 'adapter-backed', NAMESPACED_SLASH)).toBeUndefined();
-    expect(getTransformerForTool('claude', 'commands', 'adapter-backed', NAMESPACED_SLASH)).toBeUndefined();
   });
 });
 

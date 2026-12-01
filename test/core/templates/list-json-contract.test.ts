@@ -66,6 +66,8 @@ describe('workflow list --json field usage', () => {
     }
   });
 
+  // One text for every profile: it names the sync workflow "if installed"
+  // and the inline merge otherwise, whether or not sync sits beside it.
   it('keeps bulk archive sync available with and without the sync workflow', () => {
     const variants = [
       [
@@ -86,12 +88,15 @@ describe('workflow list --json field usage', () => {
         text.indexOf('b. **Verifique os delta specs incluídos')
       );
 
-      expect(syncStep(withSync)).toContain(workflow);
-      expect(syncStep(withoutSync)).not.toContain(workflow);
-      expect(syncStep(withoutSync)).toContain('faça você mesmo a mesclagem do delta para o spec principal inline');
-      expect(syncStep(withoutSync)).toContain('`includedDeltas`');
-      expect(syncStep(withoutSync)).toContain('`excludedDeltas`');
-      expect(withoutSync).toContain('Se sync for solicitado, faça a mesclagem do delta para o spec principal inline');
+      expect(withoutSync).toBe(withSync);
+      expect(syncStep(withSync)).toContain(
+        `execute o workflow \`${workflow}\` inline se essa skill estiver instalada, ou então faça você mesmo a mesclagem do delta para o spec principal inline`
+      );
+      expect(syncStep(withSync)).toContain('`includedDeltas`');
+      expect(syncStep(withSync)).toContain('`excludedDeltas`');
+      expect(withSync).toContain(
+        `Se sync for solicitado, execute o workflow \`${workflow}\` inline se essa skill estiver instalada, ou então faça você mesmo a mesclagem do delta para o spec principal inline`
+      );
     }
   });
 
@@ -115,10 +120,13 @@ describe('workflow list --json field usage', () => {
         text.indexOf('5. **Realize o arquivamento**')
       );
 
-      expect(syncStep(withSync)).toContain(workflow);
-      expect(withoutSync).not.toContain(workflow);
-      expect(syncStep(withoutSync)).toContain('faça você mesmo a mesclagem do delta para o spec principal inline');
-      expect(withoutSync).toContain('Se sync for solicitado, faça a mesclagem do delta para o spec principal inline');
+      expect(withoutSync).toBe(withSync);
+      expect(syncStep(withSync)).toContain(
+        `execute o workflow \`${workflow}\` inline se essa skill estiver instalada, ou então faça você mesmo a mesclagem do delta para o spec principal inline`
+      );
+      expect(withSync).toContain(
+        `Se sync for solicitado, execute o workflow \`${workflow}\` inline se essa skill estiver instalada, ou então faça você mesmo a mesclagem do delta para o spec principal inline`
+      );
     }
   });
 });
