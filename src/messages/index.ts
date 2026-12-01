@@ -1019,7 +1019,11 @@ export const COMPLETION_MESSAGES = {
   uninstallFailed: (message: string) => `✗ ${message}`,
   failedToUninstall: (error: string) => `✗ Falha ao desinstalar script de autocomplete: ${error}`,
   zshScriptRemoved: (path: string) => `Script de autocomplete removido de ${path}`,
-  zshConfigRemoved: 'Configuração do BR-OpenSpec removida de ~/.zshrc',
+  zshConfigRemovedFrom: (path: string) => `Configuração do BR-OpenSpec removida de ${path}`,
+  zshCouldNotRemoveBlock: (path: string) =>
+    `Não foi possível remover o bloco do BR-OpenSpec de ${path}; remova manualmente as linhas entre # OPENSPEC:START e # OPENSPEC:END`,
+  zshUninstallWithLegacyNote: (displayPath: string) =>
+    `${displayPath} (e ~/.zshrc se uma instalação anterior tiver gravado lá)`,
   bashAlreadyInstalled: 'O script de autocomplete já está instalado e atualizado',
   bashAlreadyInstalledDetail: 'O script de autocomplete já está instalado e atualizado.',
   bashAlreadyInstalledHint: 'Se o autocomplete não estiver funcionando, tente: exec bash',
@@ -1054,7 +1058,7 @@ export const COMPLETION_MESSAGES = {
   zshOhMyZshInstalledDir: 'Script de autocomplete instalado no diretório de completions do Oh My Zsh.',
   zshOhMyZshAutoActivate: 'O autocomplete deve ativar automaticamente.',
   zshInstalledDir: 'Script de autocomplete instalado em ~/.zsh/completions/',
-  zshAddToZshrc: 'Para ativar o autocomplete, adicione o seguinte ao seu arquivo ~/.zshrc:',
+  zshAddToZshrcAt: (path: string) => `Para ativar o autocomplete, adicione o seguinte ao seu arquivo ${path}:`,
   zshFpathComment: '# Adiciona diretório de completions ao fpath',
   zshCompinitComment: '# Inicializa o sistema de autocomplete',
   zshThenRestartShell: (cmd: string) => `Depois reinicie o shell ou execute: ${cmd}`,
