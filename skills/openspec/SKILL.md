@@ -1,18 +1,18 @@
 ---
 name: openspec
-description: O ponto de partida para qualquer tarefa do BR-OpenSpec. Use quando o usuário pedir trabalho de BR-OpenSpec sem nomear uma skill, não souber como fazer algo no BR-OpenSpec, perguntar onde uma change está ou o que fazer em seguida, ou pedir vários passos do BR-OpenSpec de uma vez. Use também quando o usuário disser "openspec" e nenhuma skill mais específica do BR-OpenSpec se encaixar.
+description: O ponto de partida para qualquer tarefa do BR-OpenSpec. Use para qualquer edição em openspec/config.yaml, mesmo uma única regra. Use quando o usuário pedir trabalho de BR-OpenSpec sem nomear uma skill, não souber como fazer algo no BR-OpenSpec, perguntar onde uma change está ou o que fazer em seguida, ou pedir vários passos do BR-OpenSpec de uma vez. Use também quando o usuário disser "openspec" e nenhuma skill mais específica do BR-OpenSpec se encaixar.
 allowed-tools: Read, Write, Edit, Glob, Grep, Bash(openspec:*), AskUserQuestion, Task
 license: MIT
 compatibility: Requer openspec CLI.
 metadata:
   author: openspec
   version: "1.0"
-  references: "40d217a9f7d1"
+  references: "4601debcce67"
 ---
 
 O BR-OpenSpec ajuda pessoas e agentes de código a concordarem sobre o que o software deve fazer e mantém esse acordo fiel conforme o código muda. Cada change é planejada como uma atualização nos specs, revisada antes de o código ser escrito e mesclada neles depois de construída.
 
-Você é o ponto de partida para qualquer tarefa do BR-OpenSpec neste projeto. Entenda o que o usuário precisa e faça uma de três coisas: responda à pergunta dele, encaminhe o pedido para a skill que executa a tarefa ou execute várias skills em ordem.
+Use a referência ou skill de workflow que corresponde ao pedido.
 
 **Como o BR-OpenSpec se encaixa**
 
@@ -20,11 +20,22 @@ Você é o ponto de partida para qualquer tarefa do BR-OpenSpec neste projeto. E
 - `openspec/changes/<nome>/` guarda uma change planejada: proposal, atualizações de specs, design e tasks.
 - Uma change normalmente segue: explore (opcional), propose, apply, verify (opcional), code-review (opcional), archive. Arquivar atualiza os specs e move a change para `openspec/changes/archive/`.
 
-**Quando o usuário estiver em dúvida**
+**Verificação do projeto:** Ajuda geral, configuração e solução de problemas (`references/answers.md`) não exigem uma raiz de projeto. Para solicitações específicas do projeto, verifique a raiz antes de responder, decidir se o BR-OpenSpec se aplica ou escolher um workflow: execute `openspec list --json` e leia `root`. Leia o JSON mesmo se o comando sair com código diferente de zero.
 
-Se perguntar onde as coisas estão ou o que fazer em seguida, leia `references/where-things-stand.md` e siga-o.
+Se `root` for um objeto, continue. `"root": null` significa que não está — não há diretório `openspec/` aqui, e uma escrita como `openspec new change` criaria um como efeito colateral. O comando também sai com código diferente de zero, e isso é essa resposta, não um CLI quebrado: leia o JSON em vez de tentar de novo ou contornar.
 
-Se perguntar como o BR-OpenSpec funciona ou como configurar algo, leia `references/answers.md` e responda a partir dele.
+Sem raiz, o que acontece em seguida depende de como este workflow foi alcançado:
+
+- **Selecionado automaticamente**: você escolheu este workflow sozinho, sem o usuário nomear o BR-OpenSpec, nomear esta skill ou invocar esta skill pelo nome. Pare de usar o BR-OpenSpec e responda à solicitação normalmente, como faria sem o BR-OpenSpec instalado. Não peça para configurar nada e não mencione a configuração do BR-OpenSpec.
+- **Solicitação explícita do BR-OpenSpec**: o usuário nomeou o BR-OpenSpec, nomeou esta skill ou invocou esta skill pelo nome. Pare e pergunte como prosseguir: configurar este projeto (`openspec init`) ou continuar sem o BR-OpenSpec nesta solicitação. Aguarde a resposta.
+
+Nos dois ramos, nunca crie a raiz como efeito colateral: não execute `openspec init` até o usuário pedir, não crie arquivos `openspec/` à mão e não deixe um comando criá-la.
+
+**Leia a referência correspondente**
+
+- Status ou próximos passos → `references/where-things-stand.md`
+- Escrever ou editar orientações do projeto em `openspec/config.yaml` ou `config.yml` → `references/project-config.md`
+- Ajuda geral, configuração, lifecycle actions ou solução de problemas → `references/answers.md`
 
 **Escolha a skill**
 
@@ -52,7 +63,3 @@ Quando o usuário pedir trabalho, encontre a linha que corresponde, depois use e
 **Vários passos de uma vez**
 
 Para pedidos com vários passos, como "implemente esta change e depois arquive-a", execute-os em ordem, uma skill por vez. Siga as instruções de cada skill e conclua-a antes de iniciar a próxima. Pare se uma skill precisar de entrada do usuário ou não estiver disponível, e explique o que falta. Se você já souber que uma skill posterior não está disponível, mencione isso antes de começar.
-
-**Se este projeto não usa o BR-OpenSpec**
-
-Se você escolheu esta skill sozinho e `openspec list --json` reportar `"root": null`, deixe o BR-OpenSpec de lado e responda à solicitação normalmente. Se o usuário pediu pelo BR-OpenSpec, ofereça configurá-lo com `openspec init`.

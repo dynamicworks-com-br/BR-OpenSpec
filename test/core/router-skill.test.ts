@@ -9,7 +9,11 @@ import { generateSkillFiles } from '../../src/core/shared/skill-generation.js';
 import { transformToSkillReferences } from '../../src/utils/command-references.js';
 
 const ROUTER = ROUTER_SKILL_NAME;
-const REFERENCES = ['references/answers.md', 'references/where-things-stand.md'];
+const REFERENCES = [
+  'references/answers.md',
+  'references/project-config.md',
+  'references/where-things-stand.md',
+];
 const ROUTER_FILES = ['SKILL.md', ...REFERENCES];
 
 /** Every file in a skill folder, by path inside it. */
@@ -89,12 +93,13 @@ describe('the router skill and its references in a project', { timeout: 60_000 }
     await fs.writeFile(file, JSON.stringify({ profile: 'custom', workflows }));
   };
   const makeStale = async (folder: string) => {
+    await fs.rm(path.join(folder, 'references', 'project-config.md'));
     await fs.writeFile(path.join(folder, 'references', 'answers.md'), 'Referência antiga.\n');
     const skill = path.join(folder, 'SKILL.md');
     await fs.writeFile(skill, readFileSync(skill, 'utf8').replace(/references: "[0-9a-f]+"/, 'references: "000000000000"'));
   };
   const damageReferences = async (folder: string) => {
-    await fs.rm(path.join(folder, 'references', 'answers.md'));
+    await fs.rm(path.join(folder, 'references', 'project-config.md'));
     await fs.appendFile(path.join(folder, 'references', 'where-things-stand.md'), 'Edição local.\n');
   };
 
@@ -112,15 +117,18 @@ describe('the router skill and its references in a project', { timeout: 60_000 }
     await cli(dir, 'init', '--tools', 'claude', '--no-animation');
     const routerDir = path.join(dir, '.claude', 'skills', ROUTER);
     const originalAnswers = readFileSync(path.join(routerDir, 'references', 'answers.md'), 'utf8');
+    const originalProjectConfig = readFileSync(path.join(routerDir, 'references', 'project-config.md'), 'utf8');
     const originalWhere = readFileSync(path.join(routerDir, 'references', 'where-things-stand.md'), 'utf8');
 
     await makeStale(routerDir);
     await cli(dir, 'update');
     expect(readFileSync(path.join(routerDir, 'references', 'answers.md'), 'utf8')).toBe(originalAnswers);
+    expect(readFileSync(path.join(routerDir, 'references', 'project-config.md'), 'utf8')).toBe(originalProjectConfig);
 
     await damageReferences(routerDir);
     await cli(dir, 'update');
     expect(readFileSync(path.join(routerDir, 'references', 'answers.md'), 'utf8')).toBe(originalAnswers);
+    expect(readFileSync(path.join(routerDir, 'references', 'project-config.md'), 'utf8')).toBe(originalProjectConfig);
     expect(readFileSync(path.join(routerDir, 'references', 'where-things-stand.md'), 'utf8')).toBe(originalWhere);
   });
 

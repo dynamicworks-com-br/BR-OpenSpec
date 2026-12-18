@@ -1,13 +1,13 @@
 # Respostas a perguntas comuns
 
-Use isto quando o usuário perguntar como o BR-OpenSpec funciona ou como configurá-lo. Confira uma resposta na ajuda da própria CLI (`openspec <comando> --help`) antes de depender de uma flag.
+Confira uma resposta na ajuda da própria CLI (`openspec <comando> --help`) antes de depender de uma flag.
 
 ## Onde as coisas ficam
 
 - `openspec/specs/<capability>/spec.md`: como o sistema se comporta hoje, como requisitos com cenários.
 - `openspec/changes/<nome>/`: uma change planejada. Normalmente `proposal.md`, `specs/` (as atualizações de spec), `design.md` (opcional) e `tasks.md`.
 - `openspec/changes/archive/`: changes concluídas.
-- `openspec/config.yaml`: o schema do projeto, linhas de `context` que todo agente lê e `rules` por artifact.
+- `openspec/config.yaml`: o schema do projeto, orientações de workflow e presets vinculados.
 
 ## Verificando o estado
 
@@ -22,8 +22,8 @@ Use isto quando o usuário perguntar como o BR-OpenSpec funciona ou como configu
 - Configurar um projeto ou adicionar um agente a ele: `openspec init`.
 - Escolher quais skills ficam instaladas: `openspec config profile`, depois `openspec update` em cada projeto.
 - Atualizar as skills após atualizar o BR-OpenSpec: `openspec update`.
-- Ensinar algo sobre este projeto aos agentes: adicione uma linha curta em `context` no `openspec/config.yaml`. Edite o arquivo somente após o usuário aprovar a redação.
 - Ver ou trocar o workflow de artifacts: `openspec schemas` lista os schemas e `openspec templates` mostra de onde vem o template de cada artifact.
+- Usar a mesma configuração em vários projetos: compartilhe-a como um preset.
 
 ### Configurar verificações e ações
 

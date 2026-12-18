@@ -126,7 +126,7 @@ describe('explore templates', () => {
   it('loads project context from the OpenSpec config at startup (#696)', () => {
     for (const [label, body] of bodies) {
       expect(body, label).toContain('openspec/config.yaml');
-      expect(body, label).toContain('`context`: background do projeto');
+      expect(body, label).toContain('`context`: restrições e orientações gerais');
       expect(body, label).toContain('`rules`: indexadas por id de artifact');
     }
   });

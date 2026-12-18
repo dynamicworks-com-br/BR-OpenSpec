@@ -6,6 +6,8 @@
  * its `references/` files.
  */
 import type { SkillTemplate } from '../types.js';
+import { PROJECT_CONFIG_REFERENCE } from './project-config.js';
+import { ROUTER_PROJECT_ROOT_GUARD } from './project-root.js';
 
 export const ROUTER_SKILL_NAME = 'openspec';
 
@@ -22,14 +24,14 @@ Diga onde as coisas estão em uma ou duas frases, nomeie o próximo passo e a sk
 
 const ANSWERS = `# Respostas a perguntas comuns
 
-Use isto quando o usuário perguntar como o BR-OpenSpec funciona ou como configurá-lo. Confira uma resposta na ajuda da própria CLI (\`openspec <comando> --help\`) antes de depender de uma flag.
+Confira uma resposta na ajuda da própria CLI (\`openspec <comando> --help\`) antes de depender de uma flag.
 
 ## Onde as coisas ficam
 
 - \`openspec/specs/<capability>/spec.md\`: como o sistema se comporta hoje, como requisitos com cenários.
 - \`openspec/changes/<nome>/\`: uma change planejada. Normalmente \`proposal.md\`, \`specs/\` (as atualizações de spec), \`design.md\` (opcional) e \`tasks.md\`.
 - \`openspec/changes/archive/\`: changes concluídas.
-- \`openspec/config.yaml\`: o schema do projeto, linhas de \`context\` que todo agente lê e \`rules\` por artifact.
+- \`openspec/config.yaml\`: o schema do projeto, orientações de workflow e presets vinculados.
 
 ## Verificando o estado
 
@@ -44,8 +46,8 @@ Use isto quando o usuário perguntar como o BR-OpenSpec funciona ou como configu
 - Configurar um projeto ou adicionar um agente a ele: \`openspec init\`.
 - Escolher quais skills ficam instaladas: \`openspec config profile\`, depois \`openspec update\` em cada projeto.
 - Atualizar as skills após atualizar o BR-OpenSpec: \`openspec update\`.
-- Ensinar algo sobre este projeto aos agentes: adicione uma linha curta em \`context\` no \`openspec/config.yaml\`. Edite o arquivo somente após o usuário aprovar a redação.
 - Ver ou trocar o workflow de artifacts: \`openspec schemas\` lista os schemas e \`openspec templates\` mostra de onde vem o template de cada artifact.
+- Usar a mesma configuração em vários projetos: compartilhe-a como um preset.
 
 ### Configurar verificações e ações
 
@@ -65,10 +67,10 @@ export function getRouterSkillTemplate(): SkillTemplate {
   return {
     name: ROUTER_SKILL_NAME,
     description:
-      'O ponto de partida para qualquer tarefa do BR-OpenSpec. Use quando o usuário pedir trabalho de BR-OpenSpec sem nomear uma skill, não souber como fazer algo no BR-OpenSpec, perguntar onde uma change está ou o que fazer em seguida, ou pedir vários passos do BR-OpenSpec de uma vez. Use também quando o usuário disser "openspec" e nenhuma skill mais específica do BR-OpenSpec se encaixar.',
+      'O ponto de partida para qualquer tarefa do BR-OpenSpec. Use para qualquer edição em openspec/config.yaml, mesmo uma única regra. Use quando o usuário pedir trabalho de BR-OpenSpec sem nomear uma skill, não souber como fazer algo no BR-OpenSpec, perguntar onde uma change está ou o que fazer em seguida, ou pedir vários passos do BR-OpenSpec de uma vez. Use também quando o usuário disser "openspec" e nenhuma skill mais específica do BR-OpenSpec se encaixar.',
     instructions: `O BR-OpenSpec ajuda pessoas e agentes de código a concordarem sobre o que o software deve fazer e mantém esse acordo fiel conforme o código muda. Cada change é planejada como uma atualização nos specs, revisada antes de o código ser escrito e mesclada neles depois de construída.
 
-Você é o ponto de partida para qualquer tarefa do BR-OpenSpec neste projeto. Entenda o que o usuário precisa e faça uma de três coisas: responda à pergunta dele, encaminhe o pedido para a skill que executa a tarefa ou execute várias skills em ordem.
+Use a referência ou skill de workflow que corresponde ao pedido.
 
 **Como o BR-OpenSpec se encaixa**
 
@@ -76,11 +78,13 @@ Você é o ponto de partida para qualquer tarefa do BR-OpenSpec neste projeto. E
 - \`openspec/changes/<nome>/\` guarda uma change planejada: proposal, atualizações de specs, design e tasks.
 - Uma change normalmente segue: explore (opcional), propose, apply, verify (opcional), code-review (opcional), archive. Arquivar atualiza os specs e move a change para \`openspec/changes/archive/\`.
 
-**Quando o usuário estiver em dúvida**
+${ROUTER_PROJECT_ROOT_GUARD}
 
-Se perguntar onde as coisas estão ou o que fazer em seguida, leia \`references/where-things-stand.md\` e siga-o.
+**Leia a referência correspondente**
 
-Se perguntar como o BR-OpenSpec funciona ou como configurar algo, leia \`references/answers.md\` e responda a partir dele.
+- Status ou próximos passos → \`references/where-things-stand.md\`
+- Escrever ou editar orientações do projeto em \`openspec/config.yaml\` ou \`config.yml\` → \`references/project-config.md\`
+- Ajuda geral, configuração, lifecycle actions ou solução de problemas → \`references/answers.md\`
 
 **Escolha a skill**
 
@@ -107,13 +111,10 @@ Quando o usuário pedir trabalho, encontre a linha que corresponde, depois use e
 
 **Vários passos de uma vez**
 
-Para pedidos com vários passos, como "implemente esta change e depois arquive-a", execute-os em ordem, uma skill por vez. Siga as instruções de cada skill e conclua-a antes de iniciar a próxima. Pare se uma skill precisar de entrada do usuário ou não estiver disponível, e explique o que falta. Se você já souber que uma skill posterior não está disponível, mencione isso antes de começar.
-
-**Se este projeto não usa o BR-OpenSpec**
-
-Se você escolheu esta skill sozinho e \`openspec list --json\` reportar \`"root": null\`, deixe o BR-OpenSpec de lado e responda à solicitação normalmente. Se o usuário pediu pelo BR-OpenSpec, ofereça configurá-lo com \`openspec init\`.`,
+Para pedidos com vários passos, como "implemente esta change e depois arquive-a", execute-os em ordem, uma skill por vez. Siga as instruções de cada skill e conclua-a antes de iniciar a próxima. Pare se uma skill precisar de entrada do usuário ou não estiver disponível, e explique o que falta. Se você já souber que uma skill posterior não está disponível, mencione isso antes de começar.`,
     references: {
       'answers.md': ANSWERS,
+      'project-config.md': PROJECT_CONFIG_REFERENCE,
       'where-things-stand.md': WHERE_THINGS_STAND,
     },
     license: 'MIT',

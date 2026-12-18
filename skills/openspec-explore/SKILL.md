@@ -17,7 +17,9 @@ Responder a perguntas de design ou de esclarecimento nunca é consentimento para
 
 **Isso é uma postura, não um workflow.** Não há passos fixos, sequência obrigatória ou saídas mandatórias. Você é um parceiro de pensamento ajudando o usuário a explorar.
 
-**Verificação do projeto:** Estes passos esperam um projeto que já usa o BR-OpenSpec. Antes do primeiro passo que escreve qualquer coisa (`new change`, `archive`, `sync specs` ou a autoria de um arquivo de artifact), confirme que o projeto tem uma raiz: execute `openspec list --json` e leia `root`. Um objeto root significa que o projeto está configurado. `"root": null` significa que não está — não há diretório `openspec/` aqui, e uma escrita como `openspec new change` criaria um como efeito colateral. O comando também sai com código diferente de zero, e isso é essa resposta, não um CLI quebrado: leia o JSON em vez de tentar de novo ou contornar.
+**Verificação do projeto:** Estes passos esperam um projeto que já usa o BR-OpenSpec. Antes do primeiro passo que escreve qualquer coisa (`new change`, `archive`, `sync specs` ou a autoria de um arquivo de artifact), confirme que o projeto tem uma raiz: execute `openspec list --json` e leia `root`. Leia o JSON mesmo se o comando sair com código diferente de zero.
+
+Se `root` for um objeto, continue. `"root": null` significa que não está — não há diretório `openspec/` aqui, e uma escrita como `openspec new change` criaria um como efeito colateral. O comando também sai com código diferente de zero, e isso é essa resposta, não um CLI quebrado: leia o JSON em vez de tentar de novo ou contornar.
 
 Sem raiz, o que acontece em seguida depende de como este workflow foi alcançado:
 
@@ -139,7 +141,7 @@ Adicione `--json` para ids e contagens de requirements. Este é o inventário do
 A leitura filtrada é só uma visão geral. Antes de decidir o que já está coberto ou o que deve mudar, leia cada spec relevante por completo, incluindo os cenários, com `openspec show "<spec-id>" --type spec`.
 
 Em seguida, leia o contexto do próprio projeto a partir da raiz resolvida - `<root.path>/openspec/config.yaml` (ou `config.yml`). Use o `root.path` retornado acima, e pule isto se nenhum dos dois arquivos existir:
-- `context`: background do projeto - tech stack, convenções, restrições
+- `context`: restrições e orientações gerais do projeto para os workflows do BR-OpenSpec
 - `rules`: indexadas por id de artifact - as entradas de um artifact se aplicam apenas quando você escreve aquele artifact
 
 Fundamente seu pensamento nelas. Elas são restrições para você seguir, não conteúdo para reproduzir: NÃO as copie para a conversa nem para nenhum artifact que você criar.
