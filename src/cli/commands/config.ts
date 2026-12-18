@@ -24,7 +24,7 @@ export function registerConfigCommand(program: Command): void {
     .command('path')
     .description(CONFIG_MESSAGES.showLocation)
     .action(async () => {
-      const { configPathCommand } = await import('../../commands/config.js');
+      const { configPathCommand } = await import('../../commands/config-read.js');
       configPathCommand();
     });
 
@@ -34,7 +34,7 @@ export function registerConfigCommand(program: Command): void {
     .description(CONFIG_MESSAGES.showAllSettings)
     .option('--json', CONFIG_MESSAGES.outputAsJson)
     .action(async (options: { json?: boolean }) => {
-      const { configListCommand } = await import('../../commands/config.js');
+      const { configListCommand } = await import('../../commands/config-read.js');
       configListCommand(options);
     });
 
@@ -43,7 +43,7 @@ export function registerConfigCommand(program: Command): void {
     .command('get <key>')
     .description(CONFIG_MESSAGES.getValue)
     .action(async (key: string) => {
-      const { configGetCommand } = await import('../../commands/config.js');
+      const { configGetCommand } = await import('../../commands/config-read.js');
       configGetCommand(key);
     });
 

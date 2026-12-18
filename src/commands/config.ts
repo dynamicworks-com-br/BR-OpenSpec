@@ -1,32 +1,30 @@
 import type { ChildProcess, spawn as nodeSpawn } from 'node:child_process';
-import type { Command } from 'commander';
 import * as fs from 'node:fs';
 import { createRequire } from 'node:module';
 import * as path from 'node:path';
 import {
   getGlobalConfigPath,
   getGlobalConfig,
-  isConfigRootObject,
   isGlobalConfigUnreadable,
   saveGlobalConfig,
   GlobalConfig,
 } from '../core/global-config.js';
 import type { Profile, Delivery } from '../core/global-config.js';
 import {
-  getNestedValue,
   setNestedValue,
   deleteNestedValue,
   coerceValue,
-  formatValueYaml,
   validateConfigKeyPath,
-  hasUnsafeKeySegment,
   validateConfig,
   DEFAULT_CONFIG,
 } from '../core/config-schema.js';
+import { hasUnsafeKeySegment } from '../core/config-values.js';
 import { CORE_WORKFLOWS, ALL_WORKFLOWS, getProfileWorkflows } from '../core/profiles.js';
 import { OPENSPEC_DIR_NAME } from '../core/config.js';
-import { CONFIG_MESSAGES, CLI_MESSAGES } from '../messages/index.js';
+import { CONFIG_MESSAGES } from '../messages/index.js';
 import { ptBrKeysHelpTip } from '../prompts/keys-help-tip.js';
+
+export { configPathCommand, configListCommand, configGetCommand } from './config-read.js';
 
 type EditorOutcome =
   | { code: number | null; signal: NodeJS.Signals | null }
@@ -361,65 +359,6 @@ function printConfigProfileApplyGuidance(): void {
   console.log(CONFIG_MESSAGES.configUpdated);
 }
 
-export function configPathCommand(): void {
-  console.log(getGlobalConfigPath());
-}
-
-export function configListCommand(options: { json?: boolean }): void {
-  const config = getGlobalConfig();
-
-  if (options.json) {
-    console.log(JSON.stringify(config, null, 2));
-  } else {
-    // Read raw config to determine which values are explicit vs defaults
-    const configPath = getGlobalConfigPath();
-    let rawConfig: Record<string, unknown> = {};
-    try {
-      if (fs.existsSync(configPath)) {
-        const parsed: unknown = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
-        // A non-object root holds no explicit settings, and reading a key
-        // off `null` would crash this read-only command.
-        if (isConfigRootObject(parsed)) {
-          rawConfig = parsed as Record<string, unknown>;
-        }
-      }
-    } catch {
-      // If reading fails, treat all as defaults
-    }
-
-    console.log(formatValueYaml(config));
-
-    // Annotate profile settings
-    const profileSource = rawConfig.profile !== undefined ? CONFIG_MESSAGES.explicitSource : CONFIG_MESSAGES.defaultSource;
-    console.log(`\n${CONFIG_MESSAGES.profileSettings}`);
-    console.log(CONFIG_MESSAGES.profileLabel(config.profile, profileSource));
-    console.log(CONFIG_MESSAGES.deliveryRetiredInList(config.delivery));
-    if (config.profile === 'core') {
-      console.log(CONFIG_MESSAGES.coreWorkflowsNote(CORE_WORKFLOWS.join(', ')));
-    } else if (config.workflows && config.workflows.length > 0) {
-      console.log(CONFIG_MESSAGES.explicitWorkflowsNote(config.workflows.join(', ')));
-    } else {
-      console.log(CONFIG_MESSAGES.noWorkflowsNote);
-    }
-  }
-}
-
-export function configGetCommand(key: string): void {
-  const config = getGlobalConfig();
-  const value = getNestedValue(config as Record<string, unknown>, key);
-
-  if (value === undefined) {
-    process.exitCode = 1;
-    return;
-  }
-
-  if (typeof value === 'object' && value !== null) {
-    console.log(JSON.stringify(value));
-  } else {
-    console.log(String(value));
-  }
-}
-
 export function configSetCommand(key: string, value: string, options: { string?: boolean; allowUnknown?: boolean }): void {
   const allowUnknown = Boolean(options.allowUnknown);
   const keyValidation = validateConfigKeyPath(key);
@@ -736,79 +675,4 @@ export async function configProfileCommand(preset?: string): Promise<void> {
     }
     throw error;
   }
-}
-
-export function registerConfigCommand(program: Command): void {
-  const configCmd = program
-    .command('config')
-    .description(CONFIG_MESSAGES.viewAndModify)
-    .option('--scope <scope>', CONFIG_MESSAGES.configScopeOption)
-    .hook('preAction', (thisCommand) => {
-      const opts = thisCommand.opts();
-      if (opts.scope && opts.scope !== 'global') {
-        console.error(CLI_MESSAGES.projectLocalNotImplemented);
-        process.exit(1);
-      }
-    });
-
-  configCmd
-    .command('path')
-    .description(CONFIG_MESSAGES.showLocation)
-    .action(() => {
-      configPathCommand();
-    });
-
-  configCmd
-    .command('list')
-    .description(CONFIG_MESSAGES.showAllSettings)
-    .option('--json', CONFIG_MESSAGES.outputAsJson)
-    .action((options: { json?: boolean }) => {
-      configListCommand(options);
-    });
-
-  configCmd
-    .command('get <key>')
-    .description(CONFIG_MESSAGES.getValue)
-    .action((key: string) => {
-      configGetCommand(key);
-    });
-
-  configCmd
-    .command('set <key> <value>')
-    .description(CONFIG_MESSAGES.setValue)
-    .option('--string', CONFIG_MESSAGES.forceStringOption)
-    .option('--allow-unknown', CONFIG_MESSAGES.allowUnknownOption)
-    .action((key: string, value: string, options: { string?: boolean; allowUnknown?: boolean }) => {
-      configSetCommand(key, value, options);
-    });
-
-  configCmd
-    .command('unset <key>')
-    .description(CONFIG_MESSAGES.removeKey)
-    .action((key: string) => {
-      configUnsetCommand(key);
-    });
-
-  configCmd
-    .command('reset')
-    .description(CONFIG_MESSAGES.resetConfig)
-    .option('--all', CONFIG_MESSAGES.resetAllOption)
-    .option('-y, --yes', CONFIG_MESSAGES.skipConfirmationOption)
-    .action(async (options: { all?: boolean; yes?: boolean }) => {
-      await configResetCommand(options);
-    });
-
-  configCmd
-    .command('edit')
-    .description(CONFIG_MESSAGES.openInEditor)
-    .action(async () => {
-      await configEditCommand();
-    });
-
-  configCmd
-    .command('profile [preset]')
-    .description(CONFIG_MESSAGES.configureProfile)
-    .action(async (preset?: string) => {
-      await configProfileCommand(preset);
-    });
 }

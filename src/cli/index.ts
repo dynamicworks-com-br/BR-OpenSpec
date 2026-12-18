@@ -26,7 +26,7 @@ import { ValidateCommand } from '../commands/validate.js';
 import { ShowCommand } from '../commands/show.js';
 import { CompletionCommand } from '../commands/completion.js';
 import { FeedbackCommand } from '../commands/feedback.js';
-import { registerConfigCommand } from '../commands/config.js';
+import { registerConfigCommand } from './commands/config.js';
 import { registerSchemaCommand } from '../commands/schema.js';
 import { registerToolsCommand } from '../commands/tools.js';
 import {
