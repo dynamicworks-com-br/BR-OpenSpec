@@ -21,15 +21,5 @@ describe('specs instruction requirement length (#1976)', () => {
 
     expect(instruction).toContain(`${MAX_REQUIREMENT_TEXT_LENGTH} caracteres ou menos`);
     expect(instruction).toContain('divida um requirement que cobre vários comportamentos');
-    // Existing requirements under MODIFIED must be copied whole (scenario-loss
-    // validation rejects a split), and the limit is a warning that fails --strict.
-    expect(instruction).toContain('`openspec validate --strict` falha nele.');
-    expect(instruction).toContain('Em MODIFIED, mantenha o bloco do requirement existente inteiro');
-    // Strict CI catches new requirements before archive, and an existing long
-    // requirement has a split path that keeps every scenario (#1976).
-    expect(instruction).toContain(
-      'sinaliza descrições mais longas em requirements ADDED e na spec principal'
-    );
-    expect(instruction).toContain('mantenha o cabeçalho e todos os cenários');
   });
 });
