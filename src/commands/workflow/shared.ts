@@ -14,7 +14,10 @@ import {
 import * as fs from 'fs';
 import { getSchemaDir, listSchemas } from '../../core/artifact-graph/index.js';
 import type { OperationLifecycleFields } from '../../core/lifecycle.js';
-import { WORKFLOW_MESSAGES } from '../../messages/index.js';
+import { PresetError } from '../../core/presets/errors.js';
+import type { Preset } from '../../core/presets/preset.js';
+import { linkedPresetNames, loadLinkedPreset } from '../../core/presets/project.js';
+import { PRESET_MESSAGES, WORKFLOW_MESSAGES } from '../../messages/index.js';
 
 // -----------------------------------------------------------------------------
 // Types
@@ -32,6 +35,8 @@ export interface ApplyInstructions extends OperationLifecycleFields {
   changeName: string;
   changeDir: string;
   schemaName: string;
+  /** Name of the preset this change uses, if any. */
+  preset?: string;
   contextFiles: Record<string, string[]>;
   progress: {
     total: number;
@@ -63,6 +68,8 @@ export interface ApplyInstructions extends OperationLifecycleFields {
 
 export interface ArchiveInstructions extends OperationLifecycleFields {
   changeName: string;
+  /** Name of the preset this change uses, if any. */
+  preset?: string;
   /** Current project background from config.yaml. */
   context?: string;
   /** Current advisory guidance for archive. */
@@ -70,6 +77,8 @@ export interface ArchiveInstructions extends OperationLifecycleFields {
 }
 
 export interface CreateInstructions extends OperationLifecycleFields {
+  /** Name of the preset the change would use, if any. */
+  preset?: string;
   /** Current project background from config.yaml. */
   context?: string;
 }
@@ -239,4 +248,25 @@ export function validateSchemaExists(schemaName: string, projectRoot?: string): 
     );
   }
   return schemaName;
+}
+
+/**
+ * Chooses the preset for a new change: the one named by `--preset`, or else
+ * the first one the project links. A change created with `--schema` uses none.
+ */
+export function choosePresetForNewChange(
+  options: { preset?: string; schema?: string },
+  projectRoot: string
+): Preset | undefined {
+  if (options.preset !== undefined && options.schema) {
+    throw new PresetError(PRESET_MESSAGES.presetAndSchemaTogether, 'preset_and_schema', {
+      target: 'preset',
+      fix: PRESET_MESSAGES.presetAndSchemaFix,
+    });
+  }
+  if (options.schema) {
+    return undefined;
+  }
+  const name = options.preset ?? linkedPresetNames(projectRoot)[0];
+  return name === undefined ? undefined : loadLinkedPreset(name, projectRoot);
 }

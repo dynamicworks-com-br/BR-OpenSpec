@@ -2,8 +2,8 @@ import { promises as fs } from 'fs';
 import path from 'path';
 import { CHANGE_MESSAGES } from '../messages/index.js';
 import { artifactOutputExists } from '../core/artifact-graph/outputs.js';
-import { resolveSchema } from '../core/artifact-graph/resolver.js';
-import { METADATA_FILENAME, resolveSchemaForChange } from './change-metadata.js';
+import { loadSchemaFromDir } from '../core/artifact-graph/resolver.js';
+import { METADATA_FILENAME, resolveChangeSchema } from './change-metadata.js';
 import { hasAnyFileUnder } from './spec-discovery.js';
 
 /**
@@ -90,7 +90,7 @@ async function looksLikeChange(dir: string, projectRoot: string): Promise<boolea
  */
 function hasSchemaOutput(dir: string, projectRoot: string): boolean {
   try {
-    const schema = resolveSchema(resolveSchemaForChange(dir, undefined, projectRoot), projectRoot);
+    const schema = loadSchemaFromDir(resolveChangeSchema(dir, undefined, projectRoot).dir);
     return schema.artifacts.some((artifact) => artifactOutputExists(dir, artifact.generates));
   } catch {
     return false;

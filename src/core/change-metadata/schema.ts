@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CHANGE_METADATA_MESSAGES } from '../../messages/index.js';
 import { isKebabId } from '../id.js';
 
 export { isKebabId } from '../id.js';
@@ -29,6 +30,7 @@ export const CHANGE_METADATA_KNOWN_KEYS = [
   'initiative',
   'skip_specs',
   'retire_capabilities',
+  'preset',
 ] as const;
 
 export type ChangeMetadataKnownKey = (typeof CHANGE_METADATA_KNOWN_KEYS)[number];
@@ -36,7 +38,11 @@ export type ChangeMetadataKnownKey = (typeof CHANGE_METADATA_KNOWN_KEYS)[number]
 // Per-change metadata schema. The schema field is validated against available
 // workflow schemas when metadata is read or written.
 export const ChangeMetadataSchema = z.object({
-  schema: z.string().min(1, { message: 'schema is required' }),
+  schema: z.string().min(1, { message: 'schema is required' }).optional(),
+  // The preset this change uses, in place of a schema. Its preset collection
+  // can move to a newer commit, so only the name is saved: a schema saved here
+  // too could stop matching the preset's.
+  preset: z.string().min(1, { message: CHANGE_METADATA_MESSAGES.presetRequired }).optional(),
   created: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, {
@@ -59,6 +65,14 @@ export const ChangeMetadataSchema = z.object({
   // tree - only from git - so it is the author's call, not an inference from the
   // shape of a delta.
   retire_capabilities: z.boolean().optional(),
+}).superRefine((metadata, ctx) => {
+  if (metadata.schema === undefined && metadata.preset === undefined) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['schema'],
+      message: CHANGE_METADATA_MESSAGES.schemaOrPresetRequired,
+    });
+  }
 });
 
 export type ChangeMetadata = z.infer<typeof ChangeMetadataSchema>;

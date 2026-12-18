@@ -6,7 +6,14 @@ import {
   ChangeMetadataSchema,
   type ChangeMetadata,
 } from '../core/change-metadata/schema.js';
-import { listSchemas, resolveSchema } from '../core/artifact-graph/resolver.js';
+import {
+  listSchemas,
+  resolveSchema,
+  resolveSchemaDir,
+} from '../core/artifact-graph/resolver.js';
+import { PresetError } from '../core/presets/errors.js';
+import type { Preset } from '../core/presets/preset.js';
+import { loadLinkedPreset } from '../core/presets/project.js';
 import { readProjectConfig, type ProjectConfig } from '../core/project-config.js';
 import { CHANGE_METADATA_MESSAGES } from '../messages/index.js';
 
@@ -153,8 +160,10 @@ export function writeChangeMetadata(
 ): void {
   const metaPath = path.join(changeDir, METADATA_FILENAME);
 
-  // Validate schema exists
-  validateSchemaName(metadata.schema, projectRoot);
+  // Validate schema exists. A preset's schema is checked when it's linked.
+  if (metadata.schema !== undefined) {
+    validateSchemaName(metadata.schema, projectRoot);
+  }
 
   // Validate with Zod
   const parseResult = ChangeMetadataSchema.safeParse(metadata);
@@ -230,40 +239,82 @@ export function readChangeMetadata(
     );
   }
 
-  // Validate that the schema exists
-  const availableSchemas = listSchemas(projectRoot);
-  if (!availableSchemas.includes(parseResult.data.schema)) {
-    throw new ChangeMetadataError(
-      CHANGE_METADATA_MESSAGES.unknownSchema(parseResult.data.schema, availableSchemas.join(', ')),
-      metaPath
-    );
+  // Validate that the schema exists. With a preset, the schema comes from it.
+  const { schema, preset } = parseResult.data;
+  if (schema !== undefined && preset === undefined) {
+    const availableSchemas = listSchemas(projectRoot);
+    if (!availableSchemas.includes(schema)) {
+      throw new ChangeMetadataError(
+        CHANGE_METADATA_MESSAGES.unknownSchema(schema, availableSchemas.join(', ')),
+        metaPath
+      );
+    }
   }
 
   return parseResult.data;
 }
 
+/**
+ * Loads the preset a change uses, or undefined if it doesn't use one. Reads
+ * only the metadata's `preset` field, so problems with other fields are left
+ * for `readChangeMetadata` to report.
+ *
+ * @throws PresetError if the change's preset isn't linked or can't be used
+ */
+export function loadChangePreset(changeDir: string, projectRoot: string): Preset | undefined {
+  const changeName = path.basename(changeDir);
+  const unreadable = (): never => {
+    const filePath = path.join(changeDir, METADATA_FILENAME);
+    throw new PresetError(
+      CHANGE_METADATA_MESSAGES.cantTellPreset(sanitizeInline(changeName, 100)),
+      'preset_unreadable',
+      { target: 'preset', fix: CHANGE_METADATA_MESSAGES.fixPresetInMetadata(filePath) }
+    );
+  };
+
+  let content: string;
+  try {
+    content = fs.readFileSync(path.join(changeDir, METADATA_FILENAME), 'utf-8');
+  } catch {
+    return undefined;
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = yaml.parse(content);
+  } catch {
+    return /^\s*(['"]?)preset\1\s*:/m.test(content) ? unreadable() : undefined;
+  }
+  const preset = (parsed as { preset?: unknown } | null)?.preset;
+  if (preset === undefined) {
+    return undefined;
+  }
+  if (typeof preset !== 'string' || preset.length === 0) {
+    return unreadable();
+  }
+  return loadLinkedPreset(preset, projectRoot, changeName);
+}
+
 export interface ResolveSchemaForChangeOptions {
+  metadata?: ChangeMetadata | null;
   /** Pre-read project config; suppresses the fallback config read when provided. */
   projectConfig?: ProjectConfig | null;
 }
 
 /**
- * Resolves the schema for a change, with explicit override taking precedence.
+ * Resolves the schema name for a change, with explicit override taking precedence.
  *
  * Resolution order:
  * 1. Explicit schema (if provided)
- * 2. Schema from .openspec.yaml metadata (if exists)
- * 3. Schema from openspec/config.yaml (if exists)
- * 4. Default 'spec-driven'
+ * 2. Schema of the preset in .openspec.yaml metadata (if it names one)
+ * 3. Schema from .openspec.yaml metadata (if exists)
+ * 4. Schema from openspec/config.yaml (if exists)
+ * 5. Default 'spec-driven'
  *
  * @param changeDir - The path to the change directory
  * @param explicitSchema - Optional explicit schema override
- * @param projectRootOverride - Optional project root. When omitted it is derived
- * from changeDir (assumed to be projectRoot/openspec/changes/<name>); callers
- * whose change lives at a different depth (e.g. changes/archive/<name>) pass it
- * explicitly so metadata and config are read from the right root
- * @param options - Optional pre-read project config, so a command can reuse a
- * single config snapshot instead of letting this fallback read it again
+ * @param projectRootOverride - Optional project root
+ * @param options - Optional pre-read metadata / project config
  * @returns The resolved schema name
  */
 export function resolveSchemaForChange(
@@ -272,6 +323,41 @@ export function resolveSchemaForChange(
   projectRootOverride?: string,
   options: ResolveSchemaForChangeOptions = {}
 ): string {
+  const choice = chooseSchema(changeDir, explicitSchema, projectRootOverride, options);
+  return typeof choice === 'string' ? choice : choice.schema.name;
+}
+
+/** A change's schema: its name, and the folder that its schema.yaml and templates are in. */
+export interface ChangeSchema {
+  name: string;
+  dir: string;
+}
+
+/**
+ * Resolves a change's schema name and folder. Presets can use schemas from their
+ * own preset collection, which may share a name with another collection's schema.
+ */
+export function resolveChangeSchema(
+  changeDir: string,
+  explicitSchema?: string,
+  projectRootOverride?: string,
+  options: ResolveSchemaForChangeOptions = {}
+): ChangeSchema {
+  const choice = chooseSchema(changeDir, explicitSchema, projectRootOverride, options);
+  if (typeof choice !== 'string') {
+    return choice.schema;
+  }
+  const projectRoot = projectRootOverride ?? path.resolve(changeDir, '../../..');
+  return { name: choice, dir: resolveSchemaDir(choice, projectRoot) };
+}
+
+/** Chooses a change's schema, as a schema's name or the preset that has it. */
+function chooseSchema(
+  changeDir: string,
+  explicitSchema: string | undefined,
+  projectRootOverride: string | undefined,
+  options: ResolveSchemaForChangeOptions
+): string | Preset {
   // Derive project root from changeDir (changeDir is typically projectRoot/openspec/changes/change-name)
   const projectRoot = projectRootOverride ?? path.resolve(changeDir, '../../..');
 
@@ -280,17 +366,25 @@ export function resolveSchemaForChange(
     return explicitSchema;
   }
 
-  // 2. Try reading from metadata
-  try {
-    const metadata = readChangeMetadata(changeDir, projectRoot);
-    if (metadata?.schema) {
-      return metadata.schema;
+  // 2. Then the change's preset, and 3. its own schema
+  let metadata: ChangeMetadata | null = null;
+  if (options.metadata !== undefined) {
+    metadata = options.metadata;
+  } else {
+    try {
+      metadata = readChangeMetadata(changeDir, projectRoot);
+    } catch {
+      metadata = null;
     }
-  } catch {
-    // If metadata read fails, continue to next option
+  }
+  if (metadata?.preset) {
+    return loadLinkedPreset(metadata.preset, projectRoot, path.basename(changeDir));
+  }
+  if (metadata?.schema) {
+    return metadata.schema;
   }
 
-  // 3. Try reading from project config when metadata is absent.
+  // 4. Try reading from project config when metadata is absent.
   // A provided snapshot (even null) suppresses the fallback read so the caller
   // parses config.yaml - and emits any warnings - exactly once per command.
   if (options.projectConfig !== undefined) {
@@ -308,7 +402,7 @@ export function resolveSchemaForChange(
     }
   }
 
-  // 4. Default
+  // 5. Default
   return 'spec-driven';
 }
 
@@ -425,10 +519,15 @@ function readBooleanMarker(
     // proves the schema actually parses. Any failure fails closed.
     try {
       const projectRoot = path.resolve(changeDir, '../../..');
-      if (!listSchemas(projectRoot).includes(result.data.schema)) {
-        return unhonorable(CHANGE_METADATA_MESSAGES.markerUnknownSchema(result.data.schema));
+      const { schema, preset } = result.data;
+      if (preset !== undefined) {
+        loadLinkedPreset(preset, projectRoot, path.basename(changeDir));
+      } else if (schema !== undefined) {
+        if (!listSchemas(projectRoot).includes(schema)) {
+          return unhonorable(CHANGE_METADATA_MESSAGES.markerUnknownSchema(schema));
+        }
+        resolveSchema(schema, projectRoot);
       }
-      resolveSchema(result.data.schema, projectRoot);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       return unhonorable(message);

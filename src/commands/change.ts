@@ -6,6 +6,8 @@ import { Validator } from '../core/validation/validator.js';
 import { VALIDATION_MESSAGES } from '../core/validation/constants.js';
 import { ChangeParser } from '../core/parsers/change-parser.js';
 import { Change, type Delta } from '../core/schemas/index.js';
+import { prepareProjectPresets } from '../core/presets/project.js';
+import { loadChangePreset } from '../utils/change-metadata.js';
 import { isInteractive } from '../utils/interactive.js';
 import { getActiveChangeIds } from '../utils/item-discovery.js';
 import {
@@ -77,8 +79,12 @@ export class ChangeCommand {
    * - --diff: per-requirement diffs of the delta specs against the main specs,
    *   appended in text mode and attached to MODIFIED deltas in JSON mode
    */
-  async show(changeName?: string, options?: { json?: boolean; requirementsOnly?: boolean; deltasOnly?: boolean; diff?: boolean; noInteractive?: boolean }): Promise<void> {
-    const changesPath = path.join(FileSystemUtils.canonicalProjectRoot(), 'openspec', 'changes');
+  async show(changeName?: string, options?: { json?: boolean; requirementsOnly?: boolean; deltasOnly?: boolean; diff?: boolean; noInteractive?: boolean; presetsPrepared?: boolean }): Promise<void> {
+    const projectRoot = FileSystemUtils.canonicalProjectRoot();
+    if (!options?.presetsPrepared) {
+      await prepareProjectPresets(projectRoot, { json: options?.json });
+    }
+    const changesPath = path.join(projectRoot, 'openspec', 'changes');
 
     if (!changeName) {
       const canPrompt = isInteractive(options);
@@ -109,6 +115,7 @@ export class ChangeCommand {
     if (!isChangeDirectoryName(changesPath, changeDir)) {
       throw new Error(CHANGE_MESSAGES.changeNotFound(changeName, proposalPath));
     }
+    loadChangePreset(changeDir, projectRoot);
 
     try {
       await fs.access(proposalPath);
@@ -487,7 +494,9 @@ export class ChangeCommand {
   }
 
   async validate(changeName?: string, options?: { strict?: boolean; json?: boolean; noInteractive?: boolean }): Promise<void> {
-    const changesPath = path.join(FileSystemUtils.canonicalProjectRoot(), 'openspec', 'changes');
+    const projectRoot = FileSystemUtils.canonicalProjectRoot();
+    await prepareProjectPresets(projectRoot, { json: options?.json });
+    const changesPath = path.join(projectRoot, 'openspec', 'changes');
     
     if (!changeName) {
       const canPrompt = isInteractive(options);
@@ -520,6 +529,7 @@ export class ChangeCommand {
     } catch {
       throw new Error(CHANGE_MESSAGES.changeNotFound(changeName, changeDir));
     }
+    loadChangePreset(changeDir, projectRoot);
     
     const validator = new Validator(options?.strict || false);
     const report = await validator.validateChangeDeltaSpecs(changeDir, {

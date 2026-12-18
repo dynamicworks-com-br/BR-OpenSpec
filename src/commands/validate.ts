@@ -9,10 +9,13 @@ import { nearestMatches } from '../utils/match.js';
 import { CLI_MESSAGES, ID_MESSAGES, VALIDATE_MESSAGES } from '../messages/index.js';
 import { promises as fs } from 'fs';
 import { getTaskProgressDetailForChange, type SchemaGlobCache } from '../utils/task-progress.js';
+import { loadChangePreset } from '../utils/change-metadata.js';
 import { FileSystemUtils } from '../utils/file-system.js';
 import { folderStyleNameProblem } from '../core/id.js';
 import { readConfigParseError } from '../core/project-config.js';
-import { readLifecycleConfig } from '../core/lifecycle.js';
+import { checkLifecycleConfigs } from '../core/lifecycle.js';
+import { emitPresetFailure, isPresetError } from '../core/presets/errors.js';
+import { prepareProjectPresets } from '../core/presets/project.js';
 
 type ItemType = 'change' | 'spec';
 /** Bulk results also carry project config checks (`validate --all` only). */
@@ -82,56 +85,66 @@ export class ValidateCommand {
       return;
     }
 
-    const interactive = isInteractive(options);
+    try {
+      await prepareProjectPresets(FileSystemUtils.canonicalProjectRoot(), { json: options.json });
 
-    // Archived-task linting is its own scope: it checks task completion of
-    // already-archived changes, not delta specs (whose operations are already
-    // applied). Handled before the other bulk flags so `--archived` is explicit
-    // and never alters an existing invocation's behavior (#205).
-    if (options.archived) {
-      await this.runArchivedTaskValidation({
-        json: !!options.json,
-        noInteractive: resolveNoInteractive(options),
-      });
-      return;
-    }
+      const interactive = isInteractive(options);
 
-    // Handle bulk flags first
-    if (options.all || options.changes || options.specs) {
-      await this.runBulkValidation({
-        changes: !!options.all || !!options.changes,
-        specs: !!options.all || !!options.specs,
-        config: !!options.all,
-      }, { strict: !!options.strict, json: !!options.json, concurrency: options.concurrency, noInteractive: resolveNoInteractive(options) });
-      return;
-    }
-
-    // No item and no flags
-    if (!itemName) {
-      if (interactive) {
-        await this.runInteractiveSelector({ strict: !!options.strict, json: !!options.json, concurrency: options.concurrency });
+      // Archived-task linting is its own scope: it checks task completion of
+      // already-archived changes, not delta specs (whose operations are already
+      // applied). Handled before the other bulk flags so `--archived` is explicit
+      // and never alters an existing invocation's behavior (#205).
+      if (options.archived) {
+        await this.runArchivedTaskValidation({
+          json: !!options.json,
+          noInteractive: resolveNoInteractive(options),
+        });
         return;
       }
-      this.printNonInteractiveHint();
-      process.exitCode = 1;
-      return;
-    }
 
-    // Direct item validation with type detection or override
-    const typeOverride = this.normalizeType(options.type);
-    const nameProblem = itemNameProblem(itemName, typeOverride);
-    if (nameProblem) {
-      if (options.json) {
-        console.log(JSON.stringify({
-          status: [{ severity: 'error', code: 'invalid_item', message: nameProblem }],
-        }));
-      } else {
-        console.error(nameProblem);
+      // Handle bulk flags first
+      if (options.all || options.changes || options.specs) {
+        await this.runBulkValidation({
+          changes: !!options.all || !!options.changes,
+          specs: !!options.all || !!options.specs,
+          config: !!options.all,
+        }, { strict: !!options.strict, json: !!options.json, concurrency: options.concurrency, noInteractive: resolveNoInteractive(options) });
+        return;
       }
-      process.exitCode = 1;
-      return;
+
+      // No item and no flags
+      if (!itemName) {
+        if (interactive) {
+          await this.runInteractiveSelector({ strict: !!options.strict, json: !!options.json, concurrency: options.concurrency });
+          return;
+        }
+        this.printNonInteractiveHint();
+        process.exitCode = 1;
+        return;
+      }
+
+      // Direct item validation with type detection or override
+      const typeOverride = this.normalizeType(options.type);
+      const nameProblem = itemNameProblem(itemName, typeOverride);
+      if (nameProblem) {
+        if (options.json) {
+          console.log(JSON.stringify({
+            status: [{ severity: 'error', code: 'invalid_item', message: nameProblem }],
+          }));
+        } else {
+          console.error(nameProblem);
+        }
+        process.exitCode = 1;
+        return;
+      }
+      await this.validateDirectItem(itemName, { typeOverride, strict: !!options.strict, json: !!options.json });
+    } catch (error) {
+      if (isPresetError(error)) {
+        emitPresetFailure(options.json, {}, error);
+        return;
+      }
+      throw error;
     }
-    await this.validateDirectItem(itemName, { typeOverride, strict: !!options.strict, json: !!options.json });
   }
 
   private normalizeType(value?: string): ItemType | undefined {
@@ -220,11 +233,13 @@ export class ValidateCommand {
   private async validateByType(type: ItemType, id: string, opts: { strict: boolean; json: boolean }): Promise<void> {
     const validator = new Validator(opts.strict);
     if (type === 'change') {
-      const changeDir = path.join(FileSystemUtils.canonicalProjectRoot(), 'openspec', 'changes', id);
+      const projectRoot = FileSystemUtils.canonicalProjectRoot();
+      const changeDir = path.join(projectRoot, 'openspec', 'changes', id);
+      loadChangePreset(changeDir, projectRoot);
       const start = Date.now();
       const report = await validator.validateChangeDeltaSpecs(changeDir, {
-        mainSpecsDir: path.join(FileSystemUtils.canonicalProjectRoot(), 'openspec', 'specs'),
-        projectRoot: FileSystemUtils.canonicalProjectRoot(),
+        mainSpecsDir: path.join(projectRoot, 'openspec', 'specs'),
+        projectRoot,
       });
       const durationMs = Date.now() - start;
       this.printReport('change', id, report, durationMs, opts.json);
@@ -319,10 +334,12 @@ export class ValidateCommand {
     for (const id of changeIds) {
       queue.push(async () => {
         const start = Date.now();
-        const changeDir = path.join(FileSystemUtils.canonicalProjectRoot(), 'openspec', 'changes', id);
+        const projectRoot = FileSystemUtils.canonicalProjectRoot();
+        const changeDir = path.join(projectRoot, 'openspec', 'changes', id);
+        loadChangePreset(changeDir, projectRoot);
         const report = await validator.validateChangeDeltaSpecs(changeDir, {
-          mainSpecsDir: path.join(FileSystemUtils.canonicalProjectRoot(), 'openspec', 'specs'),
-          projectRoot: FileSystemUtils.canonicalProjectRoot(),
+          mainSpecsDir: path.join(projectRoot, 'openspec', 'specs'),
+          projectRoot,
         });
         const durationMs = Date.now() - start;
         return { id, type: 'change' as const, valid: report.valid, issues: report.issues, durationMs };
@@ -330,16 +347,14 @@ export class ValidateCommand {
     }
     // Strict lifecycle config is checked by --all only, so a lifecycle typo
     // never blocks --specs, --changes, or single-item validation.
-    const lifecycle = scope.config
-      ? readLifecycleConfig(FileSystemUtils.canonicalProjectRoot())
-      : { status: 'unconfigured' as const };
-    const configResults: BulkItemResult[] = lifecycle.status === 'unconfigured' ? [] : [{
+    const lifecycleIssues = scope.config
+      ? checkLifecycleConfigs(FileSystemUtils.canonicalProjectRoot())
+      : null;
+    const configResults: BulkItemResult[] = lifecycleIssues === null ? [] : [{
       id: 'lifecycle',
       type: 'config',
-      valid: lifecycle.status === 'ok',
-      issues: lifecycle.status === 'invalid'
-        ? lifecycle.issues.map((message) => ({ level: 'ERROR' as const, path: 'lifecycle', message }))
-        : [],
+      valid: lifecycleIssues.length === 0,
+      issues: lifecycleIssues.map((message) => ({ level: 'ERROR' as const, path: 'lifecycle', message })),
       durationMs: 0,
     }];
     for (const id of specIds) {

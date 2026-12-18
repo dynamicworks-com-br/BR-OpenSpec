@@ -87,12 +87,12 @@ export function registerConfigCommand(program: Command): void {
       await configEditCommand();
     });
 
-  // config profile [preset]
+  // config profile [name]
   configCmd
-    .command('profile [preset]')
+    .command('profile [name]')
     .description(CONFIG_MESSAGES.configureProfile)
-    .action(async (preset?: string) => {
+    .action(async (name?: string) => {
       const { configProfileCommand } = await import('../../commands/config.js');
-      await configProfileCommand(preset);
+      await configProfileCommand(name);
     });
 }

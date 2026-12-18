@@ -1,8 +1,8 @@
 import { promises as fs } from 'fs';
 import path from 'path';
 import type { Artifact, SchemaYaml } from '../core/artifact-graph/index.js';
-import { resolveArtifactOutputs, resolveSchema } from '../core/artifact-graph/index.js';
-import { resolveSchemaForChange } from './change-metadata.js';
+import { loadSchemaFromDir, resolveArtifactOutputs } from '../core/artifact-graph/index.js';
+import { resolveChangeSchema } from './change-metadata.js';
 import { TASK_PROGRESS_MESSAGES } from '../messages/index.js';
 
 /**
@@ -201,11 +201,10 @@ function resolveTrackedTasksGlob(
   schemaGlobCache?: SchemaGlobCache
 ): string | undefined {
   try {
-    const schemaName = resolveSchemaForChange(changeDir, undefined, projectRoot);
-    if (schemaGlobCache?.has(schemaName)) return schemaGlobCache.get(schemaName);
-    const schema = resolveSchema(schemaName, projectRoot);
-    const generates = findTrackedTasksArtifact(schema)?.generates;
-    schemaGlobCache?.set(schemaName, generates);
+    const { dir } = resolveChangeSchema(changeDir, undefined, projectRoot);
+    if (schemaGlobCache?.has(dir)) return schemaGlobCache.get(dir);
+    const generates = findTrackedTasksArtifact(loadSchemaFromDir(dir))?.generates;
+    schemaGlobCache?.set(dir, generates);
     return generates;
   } catch {
     return undefined;

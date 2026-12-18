@@ -75,6 +75,10 @@ export const CLI_DESCRIPTIONS = {
   schemas: 'Lista os esquemas de fluxo de trabalho disponíveis com descrições',
   new: 'Cria novos itens',
   newChange: 'Cria um novo diretório de alteração',
+  preset: 'Vincula presets a um projeto',
+  presetAdd: 'Vincula presets de um repositório ou pasta local',
+  presetUpdate: 'Atualiza presets vinculados para o commit mais recente dos seus repositórios',
+  presetExtract: 'Move a configuração de um projeto para um novo preset',
   // Opções globais
   noColor: 'Desativa cores na saída',
   toolsShort: 'Configura "all", "none" ou uma lista de IDs de ferramentas separada por vírgula',
@@ -181,6 +185,7 @@ export const CLI_DESCRIPTIONS = {
   // Opções — instructions
   instructionsChange: 'Nome da alteração',
   instructionsSchema: 'Sobrescreve o esquema (auto-detectado do config.yaml)',
+  instructionsPreset: 'Preset vinculado a usar no create (padrão: o primeiro preset vinculado)',
   instructionsJson: 'Saída como JSON',
 
   // Opções — templates
@@ -192,7 +197,8 @@ export const CLI_DESCRIPTIONS = {
 
   // Opções — new change
   newChangeDescription: 'Descrição a adicionar ao README.md',
-  newChangeSchema: (defaultSchema: string) => `Esquema de fluxo de trabalho a usar (padrão: ${defaultSchema})`,
+  newChangePreset: 'Preset vinculado a usar (padrão: o primeiro preset vinculado)',
+  newChangeSchema: (defaultSchema: string) => `Esquema de fluxo de trabalho a usar, sem preset (padrão: ${defaultSchema})`,
 
   // Opções — spec show
   specShowJson: 'Saída como JSON',
@@ -248,8 +254,8 @@ export const CHANGE_MESSAGES = {
   eachRequirementNeedsScenario: 'Cada requisito DEVE incluir pelo menos um bloco #### Scenario:',
   debugParsedDeltas: 'Depure os deltas analisados: openspec change show <id> --json --deltas-only',
   skipSpecsConflictRemoveFiles: 'Esta alteração declara skip_specs (sem deltas de spec): exclua os arquivos em specs/, ou remova skip_specs do .openspec.yaml se os requisitos de fato mudam',
-  skipSpecsConflictValidMetadata: 'skip_specs só é honrado quando .openspec.yaml é um metadado de alteração válido (schema: <nome> é obrigatório)',
-  skipSpecsInvalidFixMetadata: 'Corrija o .openspec.yaml para que o marcador skip_specs possa ser honrado (schema: <nome> é obrigatório)',
+  skipSpecsConflictValidMetadata: 'skip_specs só é honrado quando .openspec.yaml é um metadado de alteração válido (é preciso um esquema conhecido ou um preset vinculado)',
+  skipSpecsInvalidFixMetadata: 'Corrija o .openspec.yaml para que o marcador skip_specs possa ser honrado (é preciso um esquema conhecido ou um preset vinculado)',
   skipSpecsInvalidOrRemove: 'Ou remova skip_specs do .openspec.yaml e adicione specs de delta em vez disso',
   unableToRead: '(não foi possível ler)',
   noProposalYet: '(ainda sem proposal.md)',
@@ -356,8 +362,8 @@ export const VALIDATE_MESSAGES = {
   eachRequirementNeedsScenario: 'Cada requisito DEVE incluir pelo menos um bloco #### Scenario:',
   debugParsedDeltas: 'Depure os deltas analisados: openspec change show <id> --json --deltas-only',
   skipSpecsConflictRemoveFiles: 'Esta alteração declara skip_specs (sem deltas de spec): exclua os arquivos em specs/, ou remova skip_specs do .openspec.yaml se os requisitos de fato mudam',
-  skipSpecsConflictValidMetadata: 'skip_specs só é honrado quando .openspec.yaml é um metadado de alteração válido (schema: <nome> nomeando um esquema conhecido é obrigatório)',
-  skipSpecsInvalidFixMetadata: 'Corrija o .openspec.yaml para que o marcador skip_specs possa ser honrado (schema: <nome> nomeando um esquema conhecido é obrigatório)',
+  skipSpecsConflictValidMetadata: 'skip_specs só é honrado quando .openspec.yaml é um metadado de alteração válido (é preciso um esquema conhecido ou um preset vinculado)',
+  skipSpecsInvalidFixMetadata: 'Corrija o .openspec.yaml para que o marcador skip_specs possa ser honrado (é preciso um esquema conhecido ou um preset vinculado)',
   skipSpecsInvalidOrRemove: 'Ou remova skip_specs do .openspec.yaml e adicione specs de delta em vez disso',
   nextStepsSpec: 'Próximos passos:',
   ensurePurposeAndRequirements: 'Certifique-se de que a especificação inclua as seções ## Purpose e ## Requirements',
@@ -794,7 +800,7 @@ export const CONFIG_MESSAGES = {
   invalidJson: (path: string) => `Erro: JSON inválido em ${path}`,
   unableToValidateConfig: (error: string) => `Erro: Não foi possível validar a configuração - ${error}`,
   configUpdated: 'Configuração atualizada. Execute `openspec update` nos seus projetos para aplicar.',
-  unknownProfilePreset: (preset: string) => `Erro: Preset de perfil desconhecido "${preset}". Presets disponíveis: core`,
+  unknownProfile: (name: string) => `Erro: Perfil desconhecido "${name}". Perfis disponíveis: core`,
   interactiveModeRequired: 'Modo interativo necessário. Use `openspec config profile core` ou defina a configuração via ambiente/flags.',
   currentProfileSettings: 'Configurações atuais do perfil',
   profileLabel: (profile: string | undefined, source: string) => `  perfil: ${profile ?? '?'} ${source}`,
@@ -1687,8 +1693,11 @@ export const WORKFLOW_MESSAGES = {
   operationGuidanceTitle: '### Orientação da Operação (consultiva)',
   noOperationInputs: 'Nenhum contexto de projeto ou orientação de operação configurado.',
   // new-change.ts
+  presetOnlyWithCreate: '--preset funciona apenas com: openspec instructions create. Uma alteração já possui seu preset ou esquema.',
+  presetLabel: (preset: string) => `Preset: ${preset}`,
   missingNameArgument: 'Argumento obrigatório <name> ausente',
   creatingChange: (name: string, schema?: string) => `Criando alteração '${name}'${schema ? ` com esquema '${schema}'` : ''}...`,
+  creatingChangeWithPreset: (name: string, presetName: string) => `Criando alteração '${name}' com preset '${presetName}'...`,
   createdChange: (name: string, schema: string) => `Alteração '${name}' criada em openspec/changes/${name}/ (esquema: ${schema})`,
   failedToCreateChange: (name: string) => `Falha ao criar alteração '${name}'`,
   // schemas.ts
@@ -3418,6 +3427,8 @@ export const ARTIFACT_GRAPH_MESSAGES = {
   fieldMustBeRelativePath: (field: string) => `O campo ${field} deve ser um caminho relativo dentro do diretório permitido`,
   artifactNotFound: (artifactId: string, schemaName: string) =>
     `Artefato '${artifactId}' não encontrado no schema '${schemaName}'`,
+  unknownPresetRule: (presetName: string, id: string, schemaName: string, validIds: string) =>
+    `Preset '${presetName}': ID de artefato desconhecido em rules: "${id}". O esquema do preset, ${schemaName}, tem: ${validIds}`,
   // Aviso anexado às instruções de um artefato ignorado via skip_specs.
   // Também vai no payload JSON, para que agentes dirigindo a CLI com --json
   // vejam o mesmo sinal de não-criar da saída de texto.
@@ -3437,6 +3448,11 @@ export const CHANGE_METADATA_MESSAGES = {
   invalidYaml: (error: string) => `YAML inválido no arquivo de metadados: ${error}`,
   unknownSchema: (schema: string, available: string) =>
     `Schema desconhecido '${schema}'. Disponíveis: ${available}`,
+  presetRequired: 'preset não pode estar vazio',
+  schemaOrPresetRequired: 'schema ou preset é obrigatório',
+  cantTellPreset: (changeName: string) =>
+    `Não foi possível identificar qual preset a alteração '${changeName}' usa.`,
+  fixPresetInMetadata: (filePath: string) => `Corrija preset em ${filePath}.`,
   // Razões pelas quais os marcadores booleanos skip_specs/retire_capabilities
   // não podem ser honrados (readBooleanMarker); embutidas na mensagem de
   // validação correspondente e nas dicas do archive. Caracteres de controle
@@ -3479,6 +3495,7 @@ export const CHANGE_UTILS_MESSAGES = {
 // ═══════════════════════════════════════════════════════════
 
 export const ID_MESSAGES = {
+  kebabIdDescription: 'precisa usar letras minúsculas, dígitos e hífens simples',
   mustNotBeEmpty: (label: string) => `${label} não pode estar vazio`,
   mustNotBe: (label: string, value: string) => `${label} não pode ser '${value}'`,
   mustNotContainPathSeparators: (label: string) => `${label} não pode conter separadores de caminho`,
@@ -3668,6 +3685,16 @@ export const LIFECYCLE_MESSAGES = {
     'Adicione actions e triggers sob lifecycle: em openspec/config.yaml para anexar instruções de agente aos hooks de fluxo de trabalho.',
   actionsHeader: (rootPath: string) => `Ações de lifecycle (${rootPath})`,
   showOneHookHint: 'Mostre um hook com suas instruções: openspec lifecycle actions --at <hook>',
+  actionInBothFiles: (id: string, presetFile: string, projectFile: string) =>
+    `A ação '${id}' está em ${presetFile} e em ${projectFile}.`,
+  renameOrRemoveAction: (names: string, presetFile: string, projectFile: string, downloaded: boolean) =>
+    `Renomeie ou remova ${names} em um destes arquivos: ${presetFile}, ${projectFile}.` +
+    (downloaded ? ' Se você alterar o preset e ele já estiver vinculado, execute: openspec preset update' : ''),
+  presetIssuePrefix: (presetName: string, filePath: string, issue: string) =>
+    `Preset '${presetName}' (${filePath}): ${issue}`,
+  presetHeader: (name: string) => `Preset: ${name}`,
+  presetErrorLine: (issue: string) => `  Erro: ${issue}`,
+  presetFixLine: (fix: string) => `  Correção: ${fix}`,
 };
 
 // ═══════════════════════════════════════════════════════════
@@ -3685,4 +3712,250 @@ export const REQUIREMENT_BLOCK_MESSAGES = {
   scenarioBalanceAdds: (countLabel: string, names: string) =>
     `Adiciona ${countLabel} que não estão no spec atual: ${names}.`,
   andMore: (listed: string, rest: number) => `${listed} e mais ${rest}`,
+};
+
+// ═══════════════════════════════════════════════════════════
+// Presets compartilhados (src/core/presets/, src/commands/preset.ts)
+// ═══════════════════════════════════════════════════════════
+
+export const PRESET_MESSAGES = {
+  errorPrefix: (message: string) => `Erro: ${message}`,
+  fixPrefix: (fix: string) => `Correção: ${fix}`,
+  downloadingCollection: (repo: string) => `Baixando a coleção de presets ${repo}...`,
+
+  // git.ts
+  needsHttpsOrSshProblem: 'precisa de uma URL HTTPS ou SSH em repo.',
+  needsHttpsOrSshFix:
+    'Use uma URL como https://github.com/acme/presets ou git@github.com:acme/presets.git. Para uma pasta local, use path.',
+  httpsCredentialsProblem: 'possui usuário ou senha na URL em repo.',
+  httpsCredentialsFix: 'Remova o @ e tudo entre ele e https://.',
+  sshPasswordProblem: 'possui uma senha na URL em repo.',
+  sshPasswordFix: 'Remova a senha: a parte entre : e @, e o próprio :.',
+  gitNotInstalled: 'O Git não está instalado.',
+  gitTimedOut: 'A operação demorou demais.',
+  noDefaultBranchCommits: 'não possui commits no branch padrão',
+
+  // download.ts
+  couldNotDownload: (repo: string, reason: string) =>
+    `Não foi possível baixar a coleção de presets ${repo}: ${reason}`,
+  elsewhereNoSha: 'Execute este comando em um ambiente com acesso à internet, como seu terminal local.',
+  elsewhereWithSha:
+    'Execute openspec list em um ambiente com acesso à internet, como seu terminal local. ' +
+    'Ou clone o repositório você mesmo e, em openspec/config.yaml, substitua repo e sha por path.',
+  cannotWriteDownloads: (dir: string) => `não é possível escrever em ${dir}.`,
+  tryAgain: 'Tente novamente.',
+  tryAgainElsewhere: (elsewhere: string) => `Tente novamente. ${elsewhere}`,
+  installGitFix: 'Instale o Git: https://git-scm.com/downloads',
+  timedOutMinutes: (minutes: number) => `atingiu o tempo limite de ${minutes} minutos.`,
+  offlineHost: (reason: string) => `esta máquina não consegue alcançar o host Git (${reason}).`,
+  commitMissing: (repo: string, sha: string) =>
+    `A coleção de presets ${repo} não possui o commit ${sha}.`,
+  commitMissingFix: 'Atualize para o commit mais recente com: openspec preset update',
+  checkUrlAndCloneFix: 'Verifique a URL e se você consegue clonar o repositório com Git nesta máquina.',
+
+  // edit-yaml.ts
+  cannotEditAuto: (filePath: string) => `Não foi possível editar ${filePath} automaticamente.`,
+  cannotEditAutoFix: 'Edite manualmente.',
+  cannotReadYaml: (filePath: string, reason: string) =>
+    `Não foi possível ler ${filePath}: ${reason}`,
+  fixYamlInFile: (filePath: string) => `Corrija o YAML em ${filePath}.`,
+
+  // links.ts
+  couldNotReadPresets: (filePath: string, reason: string) =>
+    `Não foi possível ler presets em ${filePath}: ${reason}`,
+  presetsMustBeList: (filePath: string) => `presets em ${filePath} deve ser uma lista.`,
+  presetsListFix: 'Comece cada entrada sob presets com "- repo:" ou "- path:".',
+  duplicatePresetLink: (filePath: string, name: string, first: string, second: string) =>
+    `${filePath} vincula dois presets chamados '${name}': um de ${first} e outro de ${second}.`,
+  duplicatePresetFix: (name: string) => `Remova '${name}' de um deles.`,
+  linkIssuePrefix: (index: number, filePath: string, problem: string) =>
+    `presets[${index}] em ${filePath} ${problem}`,
+  entryNotCollection: 'não é uma coleção de presets.',
+  entryNotCollectionFix:
+    'Defina repo e sha, ou path, e liste os presets vinculados em use.',
+  entryBothRepoAndPath: 'define tanto repo quanto path.',
+  entryBothRepoAndPathFix:
+    'Mantenha repo e sha para vincular de um repositório Git, ou path para vincular de uma pasta local.',
+  entryUnknownFields: (count: number, fields: string) =>
+    `possui ${count === 1 ? 'campo desconhecido' : 'campos desconhecidos'}: ${fields}.`,
+  entryUnknownFieldsFix: (allowed: string) => `Use apenas ${allowed}.`,
+  entryNeedsRepo: 'precisa de uma URL de repositório Git em repo.',
+  entryNeedsRepoFix: 'Defina repo para uma URL HTTPS ou SSH.',
+  entryNeedsFullSha: 'precisa do hash completo de um commit em sha.',
+  entryNeedsFullShaFix:
+    'Defina sha com todos os 40 caracteres do hash do commit, entre aspas se houver apenas dígitos.',
+  entryNeedsPath: 'precisa de uma pasta em path.',
+  entryNeedsPathFix: 'Defina path para o caminho da pasta.',
+  entryShaWithPath: 'define sha junto com path.',
+  entryShaWithPathFix: 'Remova sha. Ele funciona apenas com repo.',
+  entryUnusablePath: (folder: string) =>
+    `possui um caminho que o BR-OpenSpec não consegue usar: ${folder}.`,
+  entryUnusablePathFix:
+    'Defina path com o caminho absoluto da pasta, ou com o caminho relativo à pasta deste arquivo.',
+  entryMissingSource: 'não informa onde os presets estão.',
+  entryMissingSourceFix:
+    'Defina repo e sha para vincular de um repositório Git, ou path para vincular de uma pasta local.',
+  useMissing: 'não lista nenhum preset em use.',
+  useMissingFix: 'Liste pelo menos um preset, por exemplo use: [meu-preset].',
+  useInvalidName: (value: string, description: string) =>
+    `lista '${value}' em use. O nome de um preset ${description}.`,
+  useInvalidNameFix:
+    'Use o nome de um arquivo na pasta presets da coleção, sem ".yaml".',
+  useDuplicateName: (name: string) => `lista '${name}' duas vezes em use.`,
+  useDuplicateNameFix: 'Liste cada preset apenas uma vez.',
+
+  // preset.ts
+  thatRepo: 'esse repositório',
+  shownPathInRepo: (relPath: string, repo: string) => `${relPath} em ${repo}`,
+  withUpdateStep: (fix: string) =>
+    `${fix} Se o preset já estiver vinculado, execute: openspec preset update`,
+  presetNotFound: (name: string, collectionName: string) =>
+    `Não existe preset chamado '${name}' em ${collectionName}.`,
+  presetNotFoundFix: (fileName: string) =>
+    `Verifique o nome. Um preset é um arquivo na pasta presets da coleção, como presets/${fileName}.`,
+  presetProblem: (name: string, collectionName: string, problem: string) =>
+    `O preset '${name}' de ${collectionName} ${problem}`,
+  fixFile: (fileToFix: string) => `Corrija ${fileToFix}.`,
+  cannotReadPreset: (reason: string) => `não pode ser lido: ${reason}`,
+  mustSetSchema: 'precisa definir schema.',
+  addSchemaFix: (fileToFix: string) => `Adicione schema em ${fileToFix}.`,
+  setsUnsupportedFields: (fields: string) =>
+    `define ${fields}, o que um preset não pode definir.`,
+  removeUnsupportedFieldsFix: (fileToFix: string, allowed: string) =>
+    `Remova de ${fileToFix}. Um preset pode definir ${allowed}.`,
+  invalidSettings: (problem: string) => `não é válido: ${problem}`,
+  schemaIsPath: (name: string) => `define schema como um caminho, ${name}.`,
+  schemaIsPathFix:
+    'Use o nome do schema: o nome da pasta na pasta schemas da coleção ou o nome de um esquema embutido.',
+  schemaOutsideCollection: (name: string) =>
+    `usa o esquema '${name}', que está fora da sua coleção de presets.`,
+  schemaOutsideCollectionFix: (dirToFix: string) =>
+    `Substitua ${dirToFix} por uma cópia do esquema.`,
+  schemaMissing: (name: string) =>
+    `usa o esquema '${name}', que não está na sua coleção de presets nem é embutido.`,
+  schemaMissingFix: (dirToFix: string) =>
+    `Adicione o esquema em ${dirToFix} ou use um esquema embutido.`,
+  schemaInvalid: (name: string, reason: string) =>
+    `usa o esquema '${name}', que não é válido: ${reason}`,
+  fixSchemaYaml: (fileToFix: string) => `Corrija ${fileToFix}.`,
+
+  // check.ts
+  invalidLifecycle: (name: string, collectionName: string, issues: string) =>
+    `O preset '${name}' de ${collectionName} possui ações de lifecycle inválidas: ${issues}`,
+  fixLifecycleIn: (filePath: string) => `Corrija lifecycle em ${filePath}.`,
+
+  // project.ts
+  noLinkedPresetNamed: (name: string) => `Não há preset vinculado chamado '${name}'. `,
+  changeUsesUnlinkedPreset: (changeName: string, presetName: string) =>
+    `A alteração '${changeName}' usa o preset '${presetName}', que não está vinculado. `,
+  linkedPresetsList: (linked: string) => `Presets vinculados: ${linked}.`,
+  noPresetsLinked: 'Este projeto não vincula nenhum preset.',
+  linkItFix: (alreadyUsed: boolean, safeName: string) =>
+    `${alreadyUsed ? 'Vincule novamente' : 'Vincule-o'} com: openspec preset add ${safeName} <repo-ou-caminho>`,
+  collectionNotDownloaded: (repo: string) =>
+    `A coleção de presets ${repo} ainda não foi baixada.`,
+  downloadWithListFix: 'Baixe com: openspec list',
+  collectionFolderMissing: (folder: string) =>
+    `A coleção de presets em ${folder} não existe nesta máquina.`,
+  linkFromRepoInsteadFix: (names: string) =>
+    `Para vincular esses presets de um repositório Git em vez da pasta, execute: openspec preset add ${names} <repo>`,
+
+  // add.ts
+  invalidPresetName: (name: string, description: string) =>
+    `'${name}' não pode ser o nome de um preset. O nome ${description}.`,
+  checkArgOrderFix:
+    'Verifique a ordem dos argumentos: os nomes dos presets vêm antes do repositório ou caminho.',
+  notFolderOrRepo:
+    'Isso não é uma pasta nesta máquina nem uma URL de repositório suportada pelo BR-OpenSpec.',
+  notFolderOrRepoFix:
+    'Informe o caminho de uma pasta ou uma URL como https://github.com/acme/presets ou git@github.com:acme/presets.git. Uma URL HTTPS não pode conter usuário ou senha.',
+  alreadyLinkedFrom: (name: string, collectionName: string) =>
+    `'${name}' já está vinculado de ${collectionName}.`,
+  editConfigByHandFix: (configPath: string) =>
+    `Para usar a pasta local no lugar, edite ${configPath} manualmente.`,
+  removeFromPresetsFirstFix: (name: string, configPath: string) =>
+    `Para usar este no lugar, remova '${name}' de presets em ${configPath} primeiro.`,
+  notFoundAtPinnedCommit: (name: string, repo: string) =>
+    `Não existe preset chamado '${name}' em ${repo} no commit vinculado por este projeto.`,
+  updateThenRetryFix:
+    'Se o preset for mais recente que esse commit, execute "openspec preset update" e depois repita este comando. Caso contrário, verifique o nome.',
+
+  // update.ts
+  repoNotLinked: 'Este projeto não vincula esse repositório.',
+  useLinkedRepoFix: (repos: string) => `Use um dos repositórios vinculados: ${repos}`,
+  noReposLinkedFix:
+    'Este projeto não vincula nenhum repositório. Vincule um com: openspec preset add <preset> <repo>',
+  configChangedWhileUpdating: (filePath: string) =>
+    `${filePath} foi alterado enquanto o BR-OpenSpec atualizava os presets.`,
+  runCommandAgainFix: 'Execute o comando novamente.',
+  cannotUpdateToLatest: (repo: string, sha: string, latest: string, message: string) =>
+    `Não foi possível atualizar ${repo} de ${sha} para ${latest}: ${message}`,
+  fixOrRemovePresetFix: (configPath: string) =>
+    `Corrija o preset nesse repositório ou remova-o de presets em ${configPath}.`,
+
+  // extract.ts
+  projectSettingsInvalid: (problem: string) =>
+    `As configurações do projeto não são válidas: ${problem}`,
+  fixConfigFileFix: (configPath: string) => `Corrija ${configPath}.`,
+  projectLifecycleInvalid: (issues: string) =>
+    `As ações de lifecycle do projeto não são válidas: ${issues}`,
+  alreadyLinkedInProject: (name: string) =>
+    `Este projeto já vincula um preset chamado '${name}'.`,
+  alreadyPresetFile: (name: string, presetPath: string) =>
+    `Já existe um preset chamado '${name}': ${presetPath}`,
+  alreadySchemaDir: (schemaName: string, dir: string) =>
+    `O preset usaria o esquema '${schemaName}', mas já existe um esquema com esse nome: ${dir}`,
+  cannotCreatePresetIncomplete: (reason: string, undoErrors: string, keptText: string) =>
+    `Não foi possível criar o preset: ${reason} E não foi possível reverter tudo: ${undoErrors}${keptText}`,
+  keptCopies: (kept: string) => ` Mantido ${kept} para que nada se perca.`,
+  keptJoiner: ' e ',
+  undoRestByHandFix: (folder: string) =>
+    `Desfaça o restante manualmente. Verifique ${folder} e a pasta openspec do projeto.`,
+  cannotCreatePresetFailed: (reason: string) =>
+    `Não foi possível criar o preset: ${reason} Nada foi alterado.`,
+  fixProblemThenRetryFix: 'Corrija o problema e execute o comando novamente.',
+  collectionMustBeFolder: 'A coleção de presets precisa ser uma pasta nesta máquina.',
+  giveFolderPathFix: 'Informe o caminho de uma pasta. Se ela não existir, o BR-OpenSpec a cria.',
+  useDifferentNameOrFolderFix: 'Use outro nome de preset ou outra pasta.',
+  cannotUseDefaultSchema: (message: string) =>
+    `Não foi possível usar o esquema padrão do projeto: ${message}`,
+  fixSchemaInConfigFix: (configPath: string) => `Corrija schema em ${configPath}.`,
+
+  // commands/workflow/shared.ts
+  presetAndSchemaTogether:
+    'Escolha --preset ou --schema. Eles não podem ser usados juntos.',
+  presetAndSchemaFix:
+    'Remova --schema para usar o esquema do preset, ou --preset para não usar preset.',
+
+  // commands/preset.ts
+  argumentsMissing:
+    'Informe pelo menos um preset e depois o repositório ou caminho para vinculá-lo.',
+  argumentsMissingFix: 'Use: openspec preset add <preset...> <repo-ou-caminho>',
+  linkedSummary: (names: string, from: string) => `Vinculado ${names} de ${from}.`,
+  alreadyLinkedSummary: (from: string, names: string) => `Já vinculado de ${from}: ${names}.`,
+  fromRepoAtSha: (from: string, sha: string) => `${from} em ${sha}`,
+  replacedLink: (name: string, folderPath: string) =>
+    `Vínculo para ${name} substituído em ${folderPath}.`,
+  newDefaultPreset: (preset: string, insteadOf: string) =>
+    `Novas alterações agora usam o preset ${preset} em vez do esquema ${insteadOf}.`,
+  nothingToUpdate:
+    'Nada para atualizar. Este projeto não vincula nenhum preset de um repositório.',
+  upToDate: (repo: string) => `${repo} já está atualizado.`,
+  updatedHeader: (repo: string, from: string, to: string) =>
+    `Atualizado ${repo}\nde ${from}\npara ${to}`,
+  cannotShowChanges: (names: string, reason: string) =>
+    `Não foi possível exibir o que mudou em ${names}. ${reason}`,
+  noChangesTo: (names: string) => `Nenhuma alteração em ${names}.`,
+  changesToHeader: (names: string) => `Alterações em ${names}:`,
+  createdPreset: (name: string, presetPath: string) =>
+    `Preset ${name} criado: ${presetPath}`,
+  updatedChangesLine: (changes: string) =>
+    `Alterações que agora o utilizam: ${changes}`,
+  warningLosingSettings: (settings: string, changes: string) =>
+    `Aviso: estas alterações não recebem mais ${settings} do projeto: ${changes}`,
+  localPathOnlyHint: (folder: string, name: string) =>
+    `\nO preset está vinculado pelo caminho local, o que funciona apenas nesta máquina. ` +
+    `Depois de enviar ${folder} para um repositório Git, vincule-o a partir dele:\n` +
+    `  openspec preset add ${name} <repo>`,
+  unknownErrorFallback: 'Erro desconhecido',
 };

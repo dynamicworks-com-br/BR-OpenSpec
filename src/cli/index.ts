@@ -4,7 +4,7 @@ import ora from 'ora';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { promises as fs } from 'fs';
-import { CLI_DESCRIPTIONS, CLI_MESSAGES, CONFIG_MESSAGES } from '../messages/index.js';
+import { CLI_DESCRIPTIONS, CLI_MESSAGES, CONFIG_MESSAGES, PRESET_MESSAGES, WORKFLOW_MESSAGES } from '../messages/index.js';
 import { UpdateCommand } from '../core/update.js';
 import {
   getAvailableCliUpdate,
@@ -27,6 +27,7 @@ import { ShowCommand } from '../commands/show.js';
 import { CompletionCommand } from '../commands/completion.js';
 import { FeedbackCommand } from '../commands/feedback.js';
 import { registerConfigCommand } from './commands/config.js';
+import { registerPresetCommand } from './commands/preset.js';
 import { registerSchemaCommand } from '../commands/schema.js';
 import { registerToolsCommand } from '../commands/tools.js';
 import {
@@ -53,6 +54,41 @@ import { maybeShowCompletionTip } from '../core/completion-tip.js';
 const program = new Command();
 const require = createRequire(import.meta.url);
 const { version } = require('../../package.json');
+
+async function failCliError(
+  error: unknown,
+  json?: { enabled?: boolean; payload?: Record<string, unknown>; fallbackCode?: string }
+): Promise<void> {
+  const { isPresetError } = await import('../core/presets/errors.js');
+  if (json?.enabled) {
+    const status = isPresetError(error)
+      ? [error.diagnostic]
+      : [{
+          severity: 'error',
+          code: json.fallbackCode ?? 'command_error',
+          message: error instanceof Error ? error.message : String(error),
+        }];
+    console.log(JSON.stringify({ ...(json.payload ?? {}), status }, null, 2));
+    process.exitCode = 1;
+    return;
+  }
+  console.log();
+  ora().fail(CLI_MESSAGES.error((error as Error).message));
+  if (isPresetError(error) && error.diagnostic.fix) {
+    console.error(PRESET_MESSAGES.fixPrefix(error.diagnostic.fix));
+  }
+  process.exitCode = process.exitCode ?? 1;
+}
+
+async function failChangeCommand(error: unknown, json: boolean | undefined): Promise<void> {
+  const { emitPresetFailure, isPresetError } = await import('../core/presets/errors.js');
+  if (isPresetError(error)) {
+    emitPresetFailure(json, {}, error);
+    return;
+  }
+  console.error(CLI_MESSAGES.error((error as Error).message));
+  process.exitCode = 1;
+}
 
 /**
  * Get the full command path for nested commands.
@@ -456,11 +492,12 @@ program
   .option('--archived', CLI_DESCRIPTIONS.listArchived)
   .option('--all', CLI_DESCRIPTIONS.listAllChanges)
   .action(async (options?: { specs?: boolean; changes?: boolean; sort?: string; json?: boolean; archived?: boolean; all?: boolean }) => {
+    let rootPath: string | undefined;
     try {
       const listCommand = new ListCommand();
       const mode: 'changes' | 'specs' = options?.specs ? 'specs' : 'changes';
       const sort = options?.sort === 'name' ? 'name' : 'recent';
-      const rootPath = await fs.realpath(process.cwd());
+      rootPath = await fs.realpath(process.cwd());
       if (options?.json && !hasLocalOpenSpecRoot(rootPath)) {
         const status = [buildNoOpenSpecRootStatus()];
         const body = options.specs
@@ -469,6 +506,8 @@ program
         console.log(JSON.stringify(body, null, 2));
         process.exit(1);
       }
+      const { prepareProjectPresets } = await import('../core/presets/project.js');
+      await prepareProjectPresets(rootPath, { json: options?.json });
       await listCommand.execute('.', mode, {
         sort,
         json: options?.json,
@@ -477,17 +516,23 @@ program
         root: { path: rootPath },
       });
     } catch (error) {
+      const { isPresetError } = await import('../core/presets/errors.js');
       if (options?.json) {
-        const message = error instanceof Error ? error.message : String(error);
-        const status = [{ severity: 'error', code: 'list_error', message }];
+        const status = isPresetError(error)
+          ? [error.diagnostic]
+          : [{ severity: 'error', code: 'list_error', message: error instanceof Error ? error.message : String(error) }];
+        const rootPart = isPresetError(error) && rootPath ? { root: { path: rootPath } } : {};
         const body = options.specs
-          ? { specs: [], status }
-          : { changes: [], status };
-        console.log(JSON.stringify(body));
+          ? { ...rootPart, specs: [], status }
+          : { ...rootPart, changes: [], status };
+        console.log(JSON.stringify(body, null, 2));
         process.exit(1);
       }
       console.log(); // Empty line for spacing
       ora().fail(CLI_MESSAGES.error((error as Error).message));
+      if (isPresetError(error) && error.diagnostic.fix) {
+        console.error(PRESET_MESSAGES.fixPrefix(error.diagnostic.fix));
+      }
       process.exit(1);
     }
   });
@@ -500,8 +545,7 @@ program
       const viewCommand = new ViewCommand();
       await viewCommand.execute('.');
     } catch (error) {
-      console.log(); // Empty line for spacing
-      ora().fail(CLI_MESSAGES.error((error as Error).message));
+      await failCliError(error);
       process.exit(1);
     }
   });
@@ -529,8 +573,7 @@ changeCmd
       const changeCommand = new ChangeCommand();
       await changeCommand.show(changeName, options);
     } catch (error) {
-      console.error(CLI_MESSAGES.error((error as Error).message));
-      process.exitCode = 1;
+      await failChangeCommand(error, options?.json);
     }
   });
 
@@ -566,8 +609,7 @@ changeCmd
       // a routine outcome, not an error: a change that fails validation.
       await changeCommand.validate(changeName, options);
     } catch (error) {
-      console.error(CLI_MESSAGES.error((error as Error).message));
-      process.exitCode = 1;
+      await failChangeCommand(error, options?.json);
     }
   });
 
@@ -583,14 +625,14 @@ program
       const archiveCommand = new ArchiveCommand();
       await archiveCommand.execute(changeName, options);
     } catch (error) {
-      console.log(); // Empty line for spacing
-      ora().fail(CLI_MESSAGES.error((error as Error).message));
+      await failCliError(error);
       process.exit(1);
     }
   });
 
 registerSpecCommand(program);
 registerConfigCommand(program);
+registerPresetCommand(program);
 registerSchemaCommand(program);
 registerToolsCommand(program);
 
@@ -612,8 +654,7 @@ program
       const validateCommand = new ValidateCommand();
       await validateCommand.execute(itemName, options);
     } catch (error) {
-      console.log();
-      ora().fail(CLI_MESSAGES.error((error as Error).message));
+      await failCliError(error, { enabled: options?.json });
       process.exit(1);
     }
   });
@@ -640,8 +681,7 @@ program
       const showCommand = new ShowCommand();
       await showCommand.execute(itemName, options ?? {});
     } catch (error) {
-      console.log();
-      ora().fail(CLI_MESSAGES.error((error as Error).message));
+      await failCliError(error, { enabled: options?.json });
       process.exit(1);
     }
   });
@@ -741,8 +781,7 @@ program
     try {
       await statusCommand(options);
     } catch (error) {
-      console.log();
-      ora().fail(CLI_MESSAGES.error((error as Error).message));
+      await failCliError(error, { enabled: options.json, fallbackCode: 'change_error' });
       process.exit(1);
     }
   });
@@ -753,13 +792,18 @@ program
   .description(CLI_DESCRIPTIONS.instructions)
   .option('--change <id>', CLI_DESCRIPTIONS.instructionsChange)
   .option('--schema <name>', CLI_DESCRIPTIONS.instructionsSchema)
+  .option('--preset <name>', CLI_DESCRIPTIONS.instructionsPreset)
   .option('--json', CLI_DESCRIPTIONS.instructionsJson)
   .action(async (artifactId: string | undefined, options: InstructionsOptions) => {
     try {
       // Superfícies de instrução de workflow são ramos reservados do comando, não artefatos.
-      // `create` não recebe --change nem --schema, então com qualquer uma dessas flags
-      // continua sendo leitura de artefato (esquemas customizados podem definir um artefato `create`).
-      if (artifactId === 'create' && !options.change && !options.schema) {
+      // `create` não recebe --change, então com essa flag continua sendo leitura
+      // de artefato (esquemas customizados podem definir um artefato `create`).
+      const isCreate = artifactId === 'create' && !options.change;
+      if (options.preset !== undefined && !isCreate) {
+        throw new Error(WORKFLOW_MESSAGES.presetOnlyWithCreate);
+      }
+      if (isCreate) {
         await createInstructionsCommand(options);
       } else if (artifactId === 'apply') {
         await applyInstructionsCommand(options);
@@ -769,8 +813,7 @@ program
         await instructionsCommand(artifactId, options);
       }
     } catch (error) {
-      console.log();
-      ora().fail(CLI_MESSAGES.error((error as Error).message));
+      await failCliError(error, { enabled: options.json, fallbackCode: 'change_error' });
       process.exit(1);
     }
   });
@@ -790,15 +833,11 @@ lifecycleCmd
       const { lifecycleActionsCommand } = await import('../commands/lifecycle.js');
       await lifecycleActionsCommand(options);
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      if (options.json) {
-        const status = [{ severity: 'error', code: 'lifecycle_error', message }];
-        const payload = options.at !== undefined ? { hook: options.at, status } : { status };
-        console.log(JSON.stringify(payload, null, 2));
-      } else {
-        console.log();
-        ora().fail(CLI_MESSAGES.error(message));
-      }
+      await failCliError(error, {
+        enabled: options.json,
+        payload: options.at !== undefined ? { hook: options.at } : undefined,
+        fallbackCode: 'lifecycle_error',
+      });
       process.exit(1);
     }
   });
@@ -828,8 +867,11 @@ program
     try {
       await schemasCommand(options);
     } catch (error) {
-      console.log();
-      ora().fail(CLI_MESSAGES.error((error as Error).message));
+      await failCliError(error, {
+        enabled: options.json,
+        payload: { schemas: [], root: null },
+        fallbackCode: 'schemas_error',
+      });
       process.exit(1);
     }
   });
@@ -841,13 +883,13 @@ newCmd
   .command('change <name>')
   .description(CLI_DESCRIPTIONS.newChange)
   .option('--description <text>', CLI_DESCRIPTIONS.newChangeDescription)
+  .option('--preset <name>', CLI_DESCRIPTIONS.newChangePreset)
   .option('--schema <name>', CLI_DESCRIPTIONS.newChangeSchema(DEFAULT_SCHEMA))
   .action(async (name: string, options: NewChangeOptions) => {
     try {
       await newChangeCommand(name, options);
     } catch (error) {
-      console.log();
-      ora().fail(CLI_MESSAGES.error((error as Error).message));
+      await failCliError(error);
       process.exit(1);
     }
   });

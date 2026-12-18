@@ -6,6 +6,7 @@
 
 import chalk from 'chalk';
 import { listSchemasWithInfo } from '../../core/artifact-graph/index.js';
+import { prepareProjectPresets } from '../../core/presets/project.js';
 import { WORKFLOW_MESSAGES } from '../../messages/index.js';
 import { FileSystemUtils } from '../../utils/file-system.js';
 
@@ -23,6 +24,7 @@ export interface SchemasOptions {
 
 export async function schemasCommand(options: SchemasOptions): Promise<void> {
   const projectRoot = FileSystemUtils.canonicalProjectRoot();
+  await prepareProjectPresets(projectRoot, { json: options.json });
   const schemas = listSchemasWithInfo(projectRoot);
 
   if (options.json) {

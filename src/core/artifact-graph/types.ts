@@ -73,37 +73,7 @@ export type Artifact = z.infer<typeof ArtifactSchema>;
 export type ApplyPhase = z.infer<typeof ApplyPhaseSchema>;
 export type SchemaYaml = z.infer<typeof SchemaYamlSchema>;
 
-// Per-change metadata schema
-// Note: schema field is validated at parse time against available schemas
-// using a lazy import to avoid circular dependencies
-export const ChangeMetadataSchema = z.object({
-  // Required: which workflow schema this change uses
-  schema: z.string().min(1, { message: 'schema is required' }),
-
-  // Optional: creation timestamp (ISO date string)
-  created: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, {
-      message: 'created must be YYYY-MM-DD format',
-    })
-    .optional(),
-
-  // Declares that this change intentionally has no spec deltas (pure refactor,
-  // tooling, or docs work). Validation accepts zero deltas, and the artifact
-  // graph counts artifacts whose `generates` path lives under specs/ as
-  // complete - that path prefix, not the artifact id, is the contract custom
-  // schemas inherit.
-  skip_specs: z.boolean().optional(),
-  // Declara que esta alteração pode aposentar uma capability: quando suas
-  // entradas REMOVED levam o último requisito que uma capability possui, o
-  // archive exclui o spec principal dessa capability em vez de abortar em um
-  // spec que não conseguiria escrever (#1302). Obrigatório porque a exclusão
-  // não é recuperável a partir da árvore de trabalho - só do git - então é
-  // decisão do autor, não uma inferência a partir da forma de um delta.
-  retire_capabilities: z.boolean().optional(),
-});
-
-export type ChangeMetadata = z.infer<typeof ChangeMetadataSchema>;
+export { ChangeMetadataSchema, type ChangeMetadata } from '../change-metadata/schema.js';
 
 // Runtime state types (not Zod - internal only)
 

@@ -467,6 +467,36 @@ export const COMMAND_REGISTRY: CommandDefinition[] = [
       {
         name: 'profile',
         description: CONFIG_MESSAGES.configureProfile,
+        acceptsPositional: true,
+        positionals: [{ name: 'name', optional: true }],
+        flags: [],
+      },
+    ],
+  },
+  {
+    name: 'preset',
+    description: CLI_DESCRIPTIONS.preset,
+    flags: [],
+    subcommands: [
+      {
+        name: 'add',
+        description: CLI_DESCRIPTIONS.presetAdd,
+        acceptsPositional: true,
+        positionals: [{ name: 'preset-and-repo-or-path', type: 'path', optional: true }],
+        flags: [],
+      },
+      {
+        name: 'update',
+        description: CLI_DESCRIPTIONS.presetUpdate,
+        acceptsPositional: true,
+        positionals: [{ name: 'repo', optional: true }],
+        flags: [],
+      },
+      {
+        name: 'extract',
+        description: CLI_DESCRIPTIONS.presetExtract,
+        acceptsPositional: true,
+        positionals: [{ name: 'preset' }, { name: 'path', type: 'path' }],
         flags: [],
       },
     ],

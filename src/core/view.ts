@@ -5,6 +5,8 @@ import { getTaskProgressForChange } from '../utils/task-progress.js';
 import { MarkdownParser } from './parsers/markdown-parser.js';
 import { discoverSpecFiles } from '../utils/spec-discovery.js';
 import { loadChangeContext, formatChangeStatus, type ChangeStatus } from './artifact-graph/index.js';
+import { prepareProjectPresets } from './presets/project.js';
+import { FileSystemUtils } from '../utils/file-system.js';
 import { VIEW_MESSAGES } from '../messages/index.js';
 
 export class ViewCommand {
@@ -15,6 +17,8 @@ export class ViewCommand {
       console.error(chalk.red(VIEW_MESSAGES.noOpenspecDir));
       process.exit(1);
     }
+
+    await prepareProjectPresets(FileSystemUtils.canonicalizeExistingPath(path.resolve(targetPath)));
 
     console.log(chalk.bold(`\n${VIEW_MESSAGES.dashboardTitle}\n`));
     console.log('═'.repeat(60));

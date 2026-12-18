@@ -20,6 +20,8 @@ import {
   getStatusIndicator,
   getStatusColor,
 } from './shared.js';
+import { isPresetError } from '../../core/presets/errors.js';
+import { prepareProjectPresets } from '../../core/presets/project.js';
 import { WORKFLOW_MESSAGES } from '../../messages/index.js';
 import { FileSystemUtils } from '../../utils/file-system.js';
 
@@ -48,6 +50,9 @@ interface BatchStatusDiagnostic {
 type BatchStatusEntry = ChangeStatus | { changeName: string; status: BatchStatusDiagnostic[] };
 
 function asBatchDiagnostic(error: unknown, code: string): BatchStatusDiagnostic {
+  if (isPresetError(error)) {
+    return error.diagnostic;
+  }
   return {
     severity: 'error',
     code,
@@ -73,6 +78,7 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
 
   try {
     const projectRoot = FileSystemUtils.canonicalProjectRoot();
+    await prepareProjectPresets(projectRoot, { json: options.json });
 
     // Single definition of "load one change's status" so the batch and
     // single-change payloads can never drift apart.
@@ -194,6 +200,9 @@ export function printStatusText(status: ChangeStatus): void {
 
   console.log(WORKFLOW_MESSAGES.changeLabel(status.changeName));
   console.log(WORKFLOW_MESSAGES.schemaLabel2(status.schemaName));
+  if (status.preset) {
+    console.log(WORKFLOW_MESSAGES.presetLabel(status.preset));
+  }
   if (skippedCount > 0) {
     console.log(WORKFLOW_MESSAGES.progressArtifactsSkipped(doneCount, total, skippedCount));
   } else {

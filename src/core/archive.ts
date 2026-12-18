@@ -20,10 +20,13 @@ import { discoverSpecFiles, findUnreadDeltaFiles, hasAnyFileUnder } from '../uti
 import {
   METADATA_FILENAME,
   formatUnknownChangeMetadataKeysMessage,
+  loadChangePreset,
   readRetireCapabilitiesMarker,
   readSkipSpecsMarker,
   readUnknownChangeMetadataKeys,
 } from '../utils/change-metadata.js';
+import { isPresetError } from './presets/errors.js';
+import { prepareProjectPresets } from './presets/project.js';
 import { confirmPrompt, isNonInteractivePromptError } from '../utils/interactive.js';
 import { FileSystemUtils } from '../utils/file-system.js';
 import { folderStyleNameProblem } from './id.js';
@@ -71,6 +74,7 @@ class ArchiveBlockedError extends Error {
 
 function toArchiveDiagnostic(error: unknown): ArchiveDiagnostic {
   if (error instanceof ArchiveBlockedError) return error.diagnostic;
+  if (isPresetError(error)) return error.diagnostic;
   if (error instanceof RetirementCleanupError) {
     return {
       severity: 'error',
@@ -1308,6 +1312,8 @@ export class ArchiveCommand {
       throw new Error(ARCHIVE_MESSAGES.noChangesDir);
     }
 
+    await prepareProjectPresets(targetPath, { json: options.json });
+
     const openspecDir = path.join(targetPath, 'openspec');
     // openspec/, changes/ e specs/ podem ser links do projeto para outro
     // diretório; archive/ não pode sair do diretório changes em que vive.
@@ -1375,6 +1381,9 @@ export class ArchiveCommand {
         ARCHIVE_MESSAGES.renameNestedChangeBeforeArchive(nested.nested[0])
       );
     }
+
+    // Stops if the change's preset can't be used, before anything is written.
+    loadChangePreset(changeDir, targetPath);
 
     const unknownMetadataKeys = readUnknownChangeMetadataKeys(changeDir);
     const unknownMetadataWarning =

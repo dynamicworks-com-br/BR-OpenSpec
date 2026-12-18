@@ -4,7 +4,8 @@ import { FileSystemUtils } from './file-system.js';
 import { writeChangeMetadata, validateSchemaName } from './change-metadata.js';
 import { formatLocalDate } from './date.js';
 import { readProjectConfig } from '../core/project-config.js';
-import { resolveSchema } from '../core/artifact-graph/resolver.js';
+import { loadSchemaFromDir, resolveSchemaDir } from '../core/artifact-graph/resolver.js';
+import type { Preset } from '../core/presets/preset.js';
 import { isSpecsArtifactPath } from '../core/artifact-graph/outputs.js';
 import { CHANGE_UTILS_MESSAGES } from '../messages/index.js';
 
@@ -25,6 +26,8 @@ function isNodeErrorCode(error: unknown, code: string): boolean {
 export interface CreateChangeOptions {
   /** The workflow schema to use (default: 'spec-driven') */
   schema?: string;
+  /** The preset the change uses. It's saved in place of a schema. */
+  preset?: Preset;
 }
 
 /**
@@ -143,9 +146,11 @@ export async function createChange(
     throw new Error(validation.error);
   }
 
-  // Determine schema: explicit option → project config → hardcoded default
+  // Determine schema: preset → explicit option → project config → hardcoded default
   let schemaName: string;
-  if (options.schema) {
+  if (options.preset) {
+    schemaName = options.preset.schema.name;
+  } else if (options.schema) {
     schemaName = options.schema;
   } else {
     // Try to read from project config
@@ -158,15 +163,19 @@ export async function createChange(
     }
   }
 
-  // Validate the resolved schema
-  validateSchemaName(schemaName, projectRoot);
+  // Validate the resolved schema. A preset's was checked when it was read.
+  if (!options.preset) {
+    validateSchemaName(schemaName, projectRoot);
+  }
 
   // Um schema cujos artefatos nunca escrevem em specs/ (ex.: só proposal.md +
   // tasks.md) produz uma alteração sem deltas por construção; sem o marcador
   // skip_specs ela nasceria inválida para `openspec validate`. Resolvido antes
   // de criar o diretório, para que um schema.yaml inválido falhe sem deixar
   // uma pasta pela metade.
-  const schema = resolveSchema(schemaName, projectRoot);
+  const schema = loadSchemaFromDir(
+    options.preset?.schema.dir ?? resolveSchemaDir(schemaName, projectRoot)
+  );
   const skipsSpecs = !schema.artifacts.some(artifact =>
     isSpecsArtifactPath(artifact.generates)
   );
@@ -185,9 +194,9 @@ export async function createChange(
     throw error;
   }
 
-  // Write metadata file with schema and creation date
+  // Write metadata file with preset or schema, and creation date
   writeChangeMetadata(changeDir, {
-    schema: schemaName,
+    ...(options.preset ? { preset: options.preset.name } : { schema: schemaName }),
     created: formatLocalDate(),
     ...(skipsSpecs ? { skip_specs: true } : {}),
   }, projectRoot);

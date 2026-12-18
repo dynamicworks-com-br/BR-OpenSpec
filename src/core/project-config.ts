@@ -115,12 +115,12 @@ export function loadOperationInputs(
  * entry by entry so one malformed operation never discards the valid ones.
  * Unknown operation IDs and unknown fields warn and are ignored.
  */
-function parseOperations(raw: unknown): OperationsConfig | undefined {
+function parseOperations(raw: unknown, warn: Warn): OperationsConfig | undefined {
   if (raw === undefined) {
     return undefined;
   }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    console.warn(PROJECT_CONFIG_MESSAGES.invalidOperationsField);
+    warn(PROJECT_CONFIG_MESSAGES.invalidOperationsField);
     return undefined;
   }
 
@@ -129,7 +129,7 @@ function parseOperations(raw: unknown): OperationsConfig | undefined {
 
   for (const [operationId, value] of Object.entries(raw)) {
     if (!supported.has(operationId)) {
-      console.warn(
+      warn(
         PROJECT_CONFIG_MESSAGES.unknownOperationId(operationId, OPERATION_IDS.join(', '))
       );
       continue;
@@ -137,14 +137,14 @@ function parseOperations(raw: unknown): OperationsConfig | undefined {
 
     const typedOperationId = operationId as OperationId;
     if (!value || typeof value !== 'object' || Array.isArray(value)) {
-      console.warn(PROJECT_CONFIG_MESSAGES.invalidOperationEntry(operationId));
+      warn(PROJECT_CONFIG_MESSAGES.invalidOperationEntry(operationId));
       continue;
     }
 
     const operation = value as Record<string, unknown>;
     const unknownFields = Object.keys(operation).filter((field) => field !== 'guidance');
     if (unknownFields.length > 0) {
-      console.warn(
+      warn(
         PROJECT_CONFIG_MESSAGES.unknownOperationFields(operationId, unknownFields.join(', '))
       );
     }
@@ -155,13 +155,13 @@ function parseOperations(raw: unknown): OperationsConfig | undefined {
 
     const guidanceResult = z.array(z.string()).safeParse(operation.guidance);
     if (!guidanceResult.success) {
-      console.warn(PROJECT_CONFIG_MESSAGES.operationGuidanceMustBeArray(operationId));
+      warn(PROJECT_CONFIG_MESSAGES.operationGuidanceMustBeArray(operationId));
       continue;
     }
 
     const guidance = guidanceResult.data.filter((entry) => entry.length > 0);
     if (guidance.length < guidanceResult.data.length) {
-      console.warn(PROJECT_CONFIG_MESSAGES.emptyGuidanceForOperation(operationId));
+      warn(PROJECT_CONFIG_MESSAGES.emptyGuidanceForOperation(operationId));
     }
     if (guidance.length > 0) {
       operations[typedOperationId] = { guidance };
@@ -270,6 +270,99 @@ function describeYamlType(value: unknown): string {
   return PROJECT_CONFIG_MESSAGES.yamlOther(type);
 }
 
+type Warn = (message: string) => void;
+
+/** Settings that a project's config.yaml and a preset can both have. */
+export type Settings = Pick<ProjectConfig, 'context' | 'rules' | 'operations'> & {
+  schema?: string;
+};
+
+/**
+ * Parses the settings that config.yaml and presets share. Each field is
+ * checked on its own: a bad value is left out with a warning.
+ */
+export function parseSettings(raw: Record<string, unknown>, warn: Warn): Settings {
+  const config: Settings = {};
+
+  // Parse schema field using Zod
+  const schemaField = z.string().min(1);
+  const schemaResult = schemaField.safeParse(raw.schema);
+  if (schemaResult.success) {
+    config.schema = schemaResult.data;
+  } else if (raw.schema !== undefined) {
+    warn(PROJECT_CONFIG_MESSAGES.invalidSchemaField);
+  }
+
+  // Parse context field with size limit
+  if (raw.context !== undefined) {
+    const contextField = z.string();
+    const contextResult = contextField.safeParse(raw.context);
+
+    if (contextResult.success) {
+      const contextSize = Buffer.byteLength(contextResult.data, 'utf-8');
+      if (contextSize > MAX_CONTEXT_SIZE) {
+        warn(
+          PROJECT_CONFIG_MESSAGES.contextTooLarge((contextSize / 1024).toFixed(1), String(MAX_CONTEXT_SIZE / 1024))
+        );
+        warn(PROJECT_CONFIG_MESSAGES.ignoringContextField);
+      } else {
+        config.context = contextResult.data;
+      }
+    } else {
+      warn(PROJECT_CONFIG_MESSAGES.invalidContextField);
+    }
+  }
+
+  // Parse rules field using Zod
+  if (raw.rules !== undefined) {
+    const rulesField = z.record(z.string(), z.array(z.string()));
+
+    // First check if it's an object structure (guard against null since typeof null === 'object')
+    if (typeof raw.rules === 'object' && raw.rules !== null && !Array.isArray(raw.rules)) {
+      // IDs de artefato não são restritos à convenção de nomes embutida,
+      // então chaves como "constructor" continuam válidas para schemas
+      // customizados. Um mapa sem protótipo preserva essas chaves como
+      // dados sem deixar "__proto__" alterar o protótipo do objeto de lookup.
+      const parsedRules: Record<string, string[]> = Object.create(null);
+      let hasValidRules = false;
+
+      for (const [artifactId, rules] of Object.entries(raw.rules)) {
+        const rulesArrayResult = z.array(z.string()).safeParse(rules);
+
+        if (rulesArrayResult.success) {
+          // Filter out empty strings
+          const validRules = rulesArrayResult.data.filter((r) => r.length > 0);
+          if (validRules.length > 0) {
+            parsedRules[artifactId] = validRules;
+            hasValidRules = true;
+          }
+          if (validRules.length < rulesArrayResult.data.length) {
+            warn(
+              PROJECT_CONFIG_MESSAGES.emptyRulesForArtifact(artifactId)
+            );
+          }
+        } else {
+          warn(describeRulesShapeError(artifactId, rules));
+        }
+      }
+
+      if (hasValidRules) {
+        config.rules = parsedRules;
+      }
+    } else {
+      warn(PROJECT_CONFIG_MESSAGES.invalidRulesField);
+    }
+  }
+
+  // Parse operations field (per-operation advisory guidance)
+  const operations = parseOperations(raw.operations, warn);
+  if (operations) {
+    config.operations = operations;
+  }
+
+  return config;
+}
+
 /**
  * Read and parse openspec/config.yaml from project root.
  * Uses resilient parsing - validates each field independently using Zod safeParse.
@@ -304,83 +397,7 @@ export function readProjectConfig(projectRoot: string): ProjectConfig | null {
       return null;
     }
 
-    const config: Partial<ProjectConfig> = {};
-
-    // Parse schema field using Zod
-    const schemaField = z.string().min(1);
-    const schemaResult = schemaField.safeParse(raw.schema);
-    if (schemaResult.success) {
-      config.schema = schemaResult.data;
-    } else if (raw.schema !== undefined) {
-      console.warn(PROJECT_CONFIG_MESSAGES.invalidSchemaField);
-    }
-
-    // Parse context field with size limit
-    if (raw.context !== undefined) {
-      const contextField = z.string();
-      const contextResult = contextField.safeParse(raw.context);
-
-      if (contextResult.success) {
-        const contextSize = Buffer.byteLength(contextResult.data, 'utf-8');
-        if (contextSize > MAX_CONTEXT_SIZE) {
-          console.warn(
-            PROJECT_CONFIG_MESSAGES.contextTooLarge((contextSize / 1024).toFixed(1), String(MAX_CONTEXT_SIZE / 1024))
-          );
-          console.warn(PROJECT_CONFIG_MESSAGES.ignoringContextField);
-        } else {
-          config.context = contextResult.data;
-        }
-      } else {
-        console.warn(PROJECT_CONFIG_MESSAGES.invalidContextField);
-      }
-    }
-
-    // Parse rules field using Zod
-    if (raw.rules !== undefined) {
-      const rulesField = z.record(z.string(), z.array(z.string()));
-
-      // First check if it's an object structure (guard against null since typeof null === 'object')
-      if (typeof raw.rules === 'object' && raw.rules !== null && !Array.isArray(raw.rules)) {
-        // IDs de artefato não são restritos à convenção de nomes embutida,
-        // então chaves como "constructor" continuam válidas para schemas
-        // customizados. Um mapa sem protótipo preserva essas chaves como
-        // dados sem deixar "__proto__" alterar o protótipo do objeto de lookup.
-        const parsedRules: Record<string, string[]> = Object.create(null);
-        let hasValidRules = false;
-
-        for (const [artifactId, rules] of Object.entries(raw.rules)) {
-          const rulesArrayResult = z.array(z.string()).safeParse(rules);
-
-          if (rulesArrayResult.success) {
-            // Filter out empty strings
-            const validRules = rulesArrayResult.data.filter((r) => r.length > 0);
-            if (validRules.length > 0) {
-              parsedRules[artifactId] = validRules;
-              hasValidRules = true;
-            }
-            if (validRules.length < rulesArrayResult.data.length) {
-              console.warn(
-                PROJECT_CONFIG_MESSAGES.emptyRulesForArtifact(artifactId)
-              );
-            }
-          } else {
-            console.warn(describeRulesShapeError(artifactId, rules));
-          }
-        }
-
-        if (hasValidRules) {
-          config.rules = parsedRules;
-        }
-      } else {
-        console.warn(PROJECT_CONFIG_MESSAGES.invalidRulesField);
-      }
-    }
-
-    // Parse operations field (per-operation advisory guidance)
-    const operations = parseOperations(raw.operations);
-    if (operations) {
-      config.operations = operations;
-    }
+    const config: Partial<ProjectConfig> = parseSettings(raw, (message) => console.warn(message));
 
     // Parse githubCopilot preferences (only cloudAgent is recognized today).
     if (raw.githubCopilot !== undefined) {

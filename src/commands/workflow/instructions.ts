@@ -11,13 +11,13 @@ import * as fs from 'fs';
 import {
   loadChangeContext,
   generateInstructions,
-  resolveSchema,
+  loadSchemaFromDir,
   resolveArtifactOutputs,
   type ArtifactInstructions,
 } from '../../core/artifact-graph/index.js';
 import { isSpecsArtifactPath } from '../../core/artifact-graph/outputs.js';
 import { findUnreadDeltaFiles } from '../../utils/spec-discovery.js';
-import { METADATA_FILENAME, sanitizeInline } from '../../utils/change-metadata.js';
+import { loadChangePreset, METADATA_FILENAME, sanitizeInline } from '../../utils/change-metadata.js';
 import {
   buildNoOpenSpecRootStatus,
   hasLocalOpenSpecRoot,
@@ -25,6 +25,7 @@ import {
   type OperationLifecycleFields,
 } from '../../core/lifecycle.js';
 import {
+  choosePresetForNewChange,
   validateChangeExists,
   validateSchemaExists,
   type TaskItem,
@@ -37,6 +38,10 @@ import {
   readProjectConfig,
   type ProjectConfig,
 } from '../../core/project-config.js';
+import { emitPresetFailure, isPresetError } from '../../core/presets/errors.js';
+import type { Preset } from '../../core/presets/preset.js';
+import { prepareProjectPresets } from '../../core/presets/project.js';
+import { combineSettings } from '../../core/presets/settings.js';
 import { parseLocatedTaskLines, type ParsedTask } from '../../utils/task-progress.js';
 import { WORKFLOW_MESSAGES } from '../../messages/index.js';
 import { FileSystemUtils } from '../../utils/file-system.js';
@@ -48,6 +53,7 @@ import { FileSystemUtils } from '../../utils/file-system.js';
 export interface InstructionsOptions {
   change?: string;
   schema?: string;
+  preset?: string;
   json?: boolean;
 }
 
@@ -75,6 +81,7 @@ export async function instructionsCommand(
 
   try {
     const projectRoot = FileSystemUtils.canonicalProjectRoot();
+    await prepareProjectPresets(projectRoot, { json: options.json });
     const changeName = await validateChangeExists(options.change, projectRoot);
 
     // Validate schema if explicitly provided
@@ -143,6 +150,7 @@ export function printInstructionsText(instructions: ArtifactInstructions, isBloc
       ` schema="${escapeEnvelopeAttribute(schemaName)}">`
   );
   console.log();
+  printPresetLine(instructions);
 
   // Artifacts skipped via skip_specs get no creation directive: emitting the
   // task/template anyway would prompt an agent to write spec files that
@@ -458,7 +466,7 @@ export async function generateApplyInstructions(
   const changeDir = context.changeDir;
 
   // Get the full schema to access the apply phase configuration
-  const schema = resolveSchema(context.schemaName, projectRoot);
+  const schema = loadSchemaFromDir(context.schemaDir);
   const applyConfig = schema.apply;
 
   // Determine required artifacts and tracking file from schema
@@ -466,7 +474,10 @@ export async function generateApplyInstructions(
   const requiredArtifactIds = applyConfig?.requires ?? schema.artifacts.map((a) => a.id);
   const tracksFile = applyConfig?.tracks ?? null;
   const schemaInstruction = applyConfig?.instruction ?? null;
-  const operationInputs = loadOperationInputs(options.projectConfig ?? null, 'apply');
+  const operationInputs = loadOperationInputs(
+    combineSettings(context.preset, options.projectConfig ?? null),
+    'apply'
+  );
 
   // Check which required artifacts are missing. Artifacts the change skips
   // via skip_specs count as present - their files must not exist, and
@@ -605,6 +616,7 @@ export async function generateApplyInstructions(
     changeName,
     changeDir,
     schemaName: context.schemaName,
+    ...(context.preset ? { preset: context.preset.name } : {}),
     contextFiles,
     progress: { total, complete, remaining },
     tasks,
@@ -628,6 +640,7 @@ export async function applyInstructionsCommand(options: ApplyInstructionsOptions
 
   try {
     const projectRoot = FileSystemUtils.canonicalProjectRoot();
+    await prepareProjectPresets(projectRoot, { json: options.json });
     const changeName = await validateChangeExists(options.change, projectRoot);
 
     // Validate schema if explicitly provided
@@ -638,13 +651,17 @@ export async function applyInstructionsCommand(options: ApplyInstructionsOptions
     // One parsed config snapshot supplies schema fallback, context, and
     // operation guidance for this command.
     const projectConfig = readProjectConfig(projectRoot);
+    const preset = loadChangePreset(
+      path.join(projectRoot, 'openspec', 'changes', changeName),
+      projectRoot
+    );
 
     // generateApplyInstructions uses loadChangeContext which auto-detects schema
     const instructions: ApplyInstructions = {
       ...(await generateApplyInstructions(projectRoot, changeName, options.schema, {
         projectConfig,
       })),
-      ...loadOperationLifecycle(projectRoot, 'apply'),
+      ...loadOperationLifecycle(projectRoot, 'apply', preset),
     };
 
     spinner?.stop();
@@ -666,6 +683,9 @@ export function printApplyInstructionsText(instructions: ApplyInstructions): voi
 
   console.log(WORKFLOW_MESSAGES.applyTitle(changeName));
   console.log(WORKFLOW_MESSAGES.schemaLabel(schemaName));
+  if (instructions.preset) {
+    console.log(WORKFLOW_MESSAGES.presetLabel(instructions.preset));
+  }
   console.log();
 
   // Warning for blocked state
@@ -736,13 +756,23 @@ export function printApplyInstructionsText(instructions: ApplyInstructions): voi
  * Builds the read-only runtime inputs for archiving a change: the project
  * context and the archive operation guidance from an already-read config.
  */
+/** Names the preset in use, on a line of its own. */
+function printPresetLine({ preset }: { preset?: string }): void {
+  if (preset) {
+    console.log(WORKFLOW_MESSAGES.presetLabel(preset));
+    console.log();
+  }
+}
+
 export function generateArchiveInstructions(
   changeName: string,
-  projectConfig: ProjectConfig | null
+  projectConfig: ProjectConfig | null,
+  preset?: Preset
 ): ArchiveInstructions {
   return {
     changeName,
-    ...loadOperationInputs(projectConfig, 'archive'),
+    ...(preset ? { preset: preset.name } : {}),
+    ...loadOperationInputs(combineSettings(preset, projectConfig), 'archive'),
   };
 }
 
@@ -755,12 +785,17 @@ export async function archiveInstructionsCommand(options: ArchiveInstructionsOpt
 
   try {
     const projectRoot = FileSystemUtils.canonicalProjectRoot();
+    await prepareProjectPresets(projectRoot, { json: options.json });
     const changeName = await validateChangeExists(options.change, projectRoot);
 
+    const preset = loadChangePreset(
+      path.join(projectRoot, 'openspec', 'changes', changeName),
+      projectRoot
+    );
     const projectConfig = readProjectConfig(projectRoot);
     const instructions: ArchiveInstructions = {
-      ...generateArchiveInstructions(changeName, projectConfig),
-      ...loadOperationLifecycle(projectRoot, 'archive'),
+      ...generateArchiveInstructions(changeName, projectConfig, preset),
+      ...loadOperationLifecycle(projectRoot, 'archive', preset),
     };
 
     spinner?.stop();
@@ -780,6 +815,7 @@ export async function archiveInstructionsCommand(options: ArchiveInstructionsOpt
 export function printArchiveInstructionsText(instructions: ArchiveInstructions): void {
   console.log(WORKFLOW_MESSAGES.archiveInputsTitle(instructions.changeName));
   console.log();
+  printPresetLine(instructions);
   printOperationInputsText(instructions);
   printLifecycleText(instructions);
 }
@@ -789,7 +825,7 @@ export function printArchiveInstructionsText(instructions: ArchiveInstructions):
  * change, only the project root's context and Create lifecycle actions.
  */
 export async function createInstructionsCommand(
-  options: Pick<InstructionsOptions, 'json'>
+  options: Omit<InstructionsOptions, 'change'>
 ): Promise<void> {
   const projectRoot = FileSystemUtils.canonicalProjectRoot();
   if (!hasLocalOpenSpecRoot(projectRoot)) {
@@ -804,11 +840,42 @@ export async function createInstructionsCommand(
     return;
   }
 
+  let preset: Preset | undefined;
+  try {
+    await prepareProjectPresets(projectRoot, { json: options.json });
+    preset = choosePresetForNewChange(options, projectRoot);
+    if (options.schema) {
+      validateSchemaExists(options.schema, projectRoot);
+    }
+  } catch (error) {
+    if (!options.json) {
+      throw error;
+    }
+    if (isPresetError(error)) {
+      emitPresetFailure(true, { root: { path: projectRoot } }, error);
+      return;
+    }
+    const message = error instanceof Error ? error.message : String(error);
+    console.log(
+      JSON.stringify(
+        {
+          root: { path: projectRoot },
+          status: [{ severity: 'error', code: 'change_error', message }],
+        },
+        null,
+        2
+      )
+    );
+    process.exitCode = 1;
+    return;
+  }
+
   // Create has no operation guidance; it shares only the project context.
-  const context = readProjectConfig(projectRoot)?.context;
+  const context = combineSettings(preset, readProjectConfig(projectRoot))?.context;
   const instructions: CreateInstructions = {
+    ...(preset ? { preset: preset.name } : {}),
     ...(context !== undefined && context.trim().length > 0 ? { context } : {}),
-    ...loadOperationLifecycle(projectRoot, 'create'),
+    ...loadOperationLifecycle(projectRoot, 'create', preset),
   };
 
   if (options.json) {
@@ -818,6 +885,7 @@ export async function createInstructionsCommand(
 
   console.log(WORKFLOW_MESSAGES.createInputsTitle);
   console.log();
+  printPresetLine(instructions);
   printOperationInputsText(instructions);
   printLifecycleText(instructions);
 }
