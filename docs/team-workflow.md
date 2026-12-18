@@ -2,9 +2,9 @@
 
 Everything in the other guides works the same whether you're solo or on a team of twenty. What changes on a team is the questions around the edges: where do the specs live, how do teammates review a plan, and how does any of this fit the pull-request flow we already have?
 
-The short answer: a change is just files, and BR-OpenSpec never touches git. So it fits your existing workflow instead of replacing it. This page spells out the conventions that work well.
+The short answer: a change is just files, and BR-OpenSpec never commits, pushes, or pulls your project. So it fits your existing workflow instead of replacing it. This page spells out the conventions that work well.
 
-## One rule: BR-OpenSpec doesn't touch git
+## One rule: BR-OpenSpec doesn't commit or sync your project
 
 BR-OpenSpec reads and writes plain Markdown under `openspec/`. It never commits, branches, pushes, or pulls in your project. That means:
 
@@ -65,9 +65,10 @@ Because changes are separate folders, they don't collide:
 
 ## When planning outgrows one repo
 
-Everything above assumes the plan lives in the code repo's own `openspec/` folder, which is the right default. When work genuinely spans several repos — one feature touching three services, or requirements one team owns and others consume — keep one `openspec/` per repo and coordinate by convention: matching change names across repos, links between the proposals, and each repo's specs describing its own side of the behavior.
+Everything above assumes the plan lives in the code repo's own `openspec/` folder, which is the right default. When work genuinely spans several repos — one feature touching three services, or requirements one team owns and others consume — keep one `openspec/` per repo and coordinate by convention: matching change names across repos, links between the proposals, and each repo's specs describing its own side of the behavior. If multiple repositories should share the same schema, rules, guidance, and lifecycle actions, link a [preset collection](presets.md).
 
 ## Where to go next
 
+- [Presets](presets.md) — share the same OpenSpec setup across multiple repositories.
 - [Reviewing a Change](reviewing-changes.md) — the review pass, now inside your PR.
 - [Writing Good Specs](writing-specs.md) — including how to right-size a change so it fits one branch.

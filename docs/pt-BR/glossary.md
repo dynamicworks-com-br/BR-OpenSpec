@@ -60,6 +60,12 @@ Os termos estão agrupados por tópico e em ordem alfabética dentro de cada gru
 
 ## Personalização
 
+**Ação de lifecycle.** Uma instrução consultiva em `openspec/config.yaml` (`lifecycle:`) vinculada a um hook do fluxo de trabalho, como `change.create.before`, `change.apply.completed` ou um hook `custom.*`. As ações operam em modo `suggest` ou `auto`. Veja [Ações de Lifecycle](lifecycle-actions.md).
+
+**Coleção de presets.** Um repositório Git ou pasta local que reúne arquivos `presets/*.yaml` e os schemas referenciados por eles. Veja [Presets](presets.md).
+
+**Preset.** Uma configuração compartilhada do BR-OpenSpec (`presets/<nome>.yaml`) vinculada a um projeto: um schema, além de contexto, regras, orientações de operação e ações de lifecycle opcionais. Veja [Presets](presets.md).
+
 **Schema.** A definição de quais artefatos um fluxo de trabalho tem e como eles dependem uns dos outros. O padrão embutido é `spec-driven` (proposta → specs → design → tarefas). Você pode bifurcá-lo ou escrever o seu. Veja [Personalização](customization.md#schemas-personalizados).
 
 **Template.** Um arquivo Markdown dentro de um schema que molda o que a IA gera para um dado artefato. Editar um template muda a saída da IA imediatamente, sem rebuild.

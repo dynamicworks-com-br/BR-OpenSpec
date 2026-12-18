@@ -2,9 +2,9 @@
 
 Tudo nos outros guias funciona igual quer você esteja sozinho ou numa equipe de vinte. O que muda numa equipe são as perguntas nas bordas: onde as specs vivem, como colegas revisam um plano, e como qualquer coisa disso se encaixa no fluxo de pull request que já temos?
 
-A resposta curta: uma mudança é só arquivos, e o BR-OpenSpec nunca toca no git. Então ele se encaixa no seu fluxo de trabalho existente em vez de substituí-lo. Esta página explicita as convenções que funcionam bem.
+A resposta curta: uma mudança é só arquivos, e o BR-OpenSpec nunca commita, dá push ou faz pull no seu projeto. Então ele se encaixa no seu fluxo de trabalho existente em vez de substituí-lo. Esta página explicita as convenções que funcionam bem.
 
-## Uma regra: o BR-OpenSpec não toca no git
+## Uma regra: o BR-OpenSpec não commita nem sincroniza seu projeto
 
 O BR-OpenSpec lê e escreve Markdown puro sob `openspec/`. Ele nunca commita, cria branches, dá push ou pull no seu projeto. Isso significa:
 
@@ -65,9 +65,10 @@ Como mudanças são pastas separadas, elas não colidem:
 
 ## Quando o planejamento supera um repo
 
-Tudo acima assume que o plano vive na pasta `openspec/` do próprio repo de código, que é o padrão certo. Quando o trabalho genuinamente atravessa vários repos — uma funcionalidade tocando três serviços, ou requisitos que uma equipe mantém e outras consomem — mantenha um `openspec/` por repo e coordene por convenção: nomes de mudança iguais entre repos, links entre as propostas, e as specs de cada repo descrevendo o seu próprio lado do comportamento.
+Tudo acima assume que o plano vive na pasta `openspec/` do próprio repo de código, que é o padrão certo. Quando o trabalho genuinamente atravessa vários repos — uma funcionalidade tocando três serviços, ou requisitos que uma equipe mantém e outras consomem — mantenha um `openspec/` por repo e coordene por convenção: nomes de mudança iguais entre repos, links entre as propostas, e as specs de cada repo descrevendo o seu próprio lado do comportamento. Se vários repositórios precisarem compartilhar o mesmo schema, regras, orientações e ações de lifecycle, vincule uma [coleção de presets](presets.md).
 
 ## Para onde ir em seguida
 
+- [Presets](presets.md) — compartilhe a mesma configuração do BR-OpenSpec em vários repositórios.
 - [Revisando uma Mudança](reviewing-changes.md) — a passada de revisão, agora dentro do seu PR.
 - [Escrevendo Boas Specs](writing-specs.md) — incluindo como dimensionar uma mudança para que caiba numa branch.

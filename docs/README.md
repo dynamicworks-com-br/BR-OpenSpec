@@ -75,6 +75,8 @@ That second one matters more than it looks. BR-OpenSpec has two halves: a comman
 | Doc | What it gives you |
 |-----|-------------------|
 | [Customization](customization.md) | Project config, custom schemas, shared context |
+| [Presets](presets.md) | Share schemas, rules, guidance, and lifecycle actions across repos |
+| [Lifecycle Actions](lifecycle-actions.md) | Declarative checkpoints before or after Create, Apply, and Archive |
 | [Multi-Language](multi-language.md) | Generate artifacts in languages other than English |
 | [Supported Tools](supported-tools.md) | The 30+ AI tools BR-OpenSpec integrates with, and where files land |
 | [Community Showcase](community.md) | Projects and resources built with and for BR-OpenSpec |

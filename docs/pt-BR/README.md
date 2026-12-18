@@ -75,6 +75,8 @@ A segunda importa mais do que parece. O BR-OpenSpec tem duas metades: uma ferram
 | Doc | O que ele oferece |
 |-----|-------------------|
 | [Personalização](customization.md) | Configuração do projeto, schemas personalizados, contexto compartilhado |
+| [Presets](presets.md) | Compartilhe schemas, regras, orientações e ações de lifecycle entre repos |
+| [Ações de Lifecycle](lifecycle-actions.md) | Checkpoints declarativos antes ou depois de Create, Apply e Archive |
 | [Multi-Idioma](multi-language.md) | Gere artefatos em idiomas diferentes do inglês |
 | [Ferramentas Suportadas](supported-tools.md) | As 30+ ferramentas de IA com que o BR-OpenSpec se integra, e onde os arquivos vão parar |
 | [Vitrine da Comunidade](community.md) | Projetos e recursos feitos com e para o BR-OpenSpec |

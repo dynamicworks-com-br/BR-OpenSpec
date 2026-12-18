@@ -10,8 +10,9 @@ A CLI do BR-OpenSpec (`openspec`) fornece comandos de terminal para configuraç�
 | **Navegação** | `list`, `view`, `show`, `version` | Explorar mudanças, specs e informações de versão/instalação |
 | **Validação** | `validate` | Verificar mudanças, specs e configuração de lifecycle |
 | **Ciclo de vida** | `archive`, `lifecycle actions` | Finalizar mudanças concluídas e inspecionar checkpoints de lifecycle |
-| **Fluxo de trabalho** | `status`, `instructions`, `templates`, `schemas` | Suporte ao fluxo de trabalho orientado a artefatos |
+| **Fluxo de trabalho** | `status`, `instructions`, `templates`, `schemas`, `new change` | Suporte ao fluxo de trabalho orientado a artefatos |
 | **Schemas** | `schema init`, `schema fork`, `schema validate`, `schema which` | Criar e gerenciar fluxos de trabalho personalizados |
+| **Presets** | `preset add`, `preset update`, `preset extract` | Vincular, atualizar e extrair presets compartilhados do projeto |
 | **Configuração** | `config` | Visualizar e modificar configurações |
 | **Utilitários** | `feedback`, `completion` | Feedback e integração com o shell |
 
@@ -102,10 +103,10 @@ específicas do projeto.
 
 | Opção | Descrição |
 |-------|-----------|
-| `--tools <list>` | Configurar ferramentas de IA de forma não interativa. Use `all`, `none` ou lista separada por vírgulas |
+| `--tools <list>` | Configurar ferramentas de IA de forma não interativa. Use `all`, `none` ou lista separada por vírgulas. Sem `--force`, sai com `1` se for descartar edições em skills globais |
 | `--scope <scope>` | Onde as skills ficam: `global` (esta máquina, compartilhado entre projetos; padrão quando todas as ferramentas escolhidas suportam) ou `project` (versionado em `.agents/skills/`) |
 | `--language <language>` | Escrever os artefatos neste idioma ao criar uma nova configuração |
-| `--force` | Limpar arquivos legados automaticamente sem solicitar confirmação |
+| `--force` | Limpar arquivos legados e descartar edições afetadas em skills globais sem solicitar confirmação |
 | `--profile <profile>` | Substituir o perfil global para esta execução do init (`core` ou `custom`) |
 | `--no-animation` | Exibir uma tela de boas-vindas estática em vez da animada |
 | `--copilot-cloud` | Configurar os [arquivos do Copilot coding agent (nuvem)](supported-tools.md#copilot-coding-agent-nuvem-do-github) do GitHub sem solicitar confirmação |
@@ -113,7 +114,7 @@ específicas do projeto.
 
 `--profile custom` usa os fluxos de trabalho atualmente selecionados na configuração global (`openspec config profile`).
 
-Para novas configurações, `--scope` tem precedência sobre `OPENSPEC_SKILLS_SCOPE` e, depois, sobre a configuração global `skillsScope`. `--scope global` em um projeto existente instala skills globais e remove as cópias gerenciadas do projeto.
+Para novas configurações, o BR-OpenSpec escolhe o escopo das skills nesta ordem: `1. --scope` → `2. OPENSPEC_SKILLS_SCOPE` → `3. Configuração global skillsScope` (padrão global, salvo quando uma ferramenta exige escopo de projeto ou o Copilot em nuvem está habilitado). Projetos existentes mantêm as skills locais a menos que você passe `--scope global`, que instala as skills globais primeiro e depois remove as cópias gerenciadas do projeto.
 
 A animação de boas-vindas também é ignorada quando a variável de ambiente `OPENSPEC_NO_ANIMATION` está definida (qualquer valor, inclusive vazio), quando `NO_COLOR` está definida com um valor não vazio, ou quando a preferência de movimento reduzido do sistema operacional está ativada (Reduce Motion do macOS, animações desabilitadas do GNOME).
 
@@ -194,11 +195,15 @@ openspec update --dry-run --json
 
 **Pré-visualizando uma atualização (`--dry-run`):**
 
-`--dry-run` lista cada arquivo que o `update` adicionaria, alteraria ou excluiria sem gravar nada em disco. Com `--dry-run --json`, o stdout emite um único documento JSON com `changes`, `notes` e `failures` (e, em caso de erro, um array `status` com código de saída 1).
+`--dry-run` lista cada arquivo que o `update` adicionaria, alteraria ou excluiria sem gravar nada em disco (e pula a verificação de atualização da CLI). Com `--dry-run --json`, o stdout emite um único documento JSON com `changes`, `notes`, `failures`, `asks` (indica se uma execução interativa faria prompts; sempre `false` com `--force`) e o campo opcional `globalSkills` quando skills globais puderem mudar (`write`: `"definite"` | `"possible"`, `changes[]` com `path`, `action` e `edit`: `"clean"` | `"edited"` | `"unknown"`, além de `toolSelectionPending` opcional). Em caso de falha, um array `status` é emitido com código de saída `1`. Verifique sempre o código de saída e `failures`, mesmo quando `asks` for `false`.
+
+**Skills globais editadas:**
+
+Antes de substituir ou remover skills globais editadas por você ou que não podem ser verificadas, uma execução interativa pede confirmação. Recusar (ou executar sem terminal quando a confirmação for necessária) sai com código `1` sem alterar skills globais nem do projeto; use `--force` para descartar edições globais afetadas sem mudar de escopo.
 
 **Migrando um projeto para skills globais:**
 
-Quando executado interativamente em um projeto que ainda mantém skills locais (sem `skillsScope: project`), o `openspec update` pergunta se você quer mantê-las no projeto (gravando `skillsScope: project` em `openspec/config.yaml`) ou migrar para skills globais. Execuções não interativas mantêm o escopo atual.
+Execute `openspec init --scope global` para migrar um projeto existente para skills globais, mesmo depois de salvar `skillsScope: project`. Quando executado interativamente em um projeto que ainda mantém skills locais sem `skillsScope: project`, o `openspec update` também pergunta se você quer mantê-las no projeto (gravando `skillsScope: project` em `openspec/config.yaml`) ou migrar para skills globais. Execuções não interativas mantêm o escopo atual.
 
 **Dicas de atualização standalone e Nix:**
 
@@ -470,6 +475,8 @@ Validando add-dark-mode...
 }
 ```
 
+Com `--all`, quando `openspec/config.yaml` declara um bloco `lifecycle:`, a validação inclui também um item `config/lifecycle` (`"type": "config"`, `"id": "lifecycle"`, adicionando `config` em `summary.byType`). Uma configuração inválida em `lifecycle:` reprova a validação exibindo `Detalhes: openspec lifecycle actions`. `--changes`, `--specs` e execuções de item único nunca validam `lifecycle:`.
+
 ---
 
 ## Comandos de Ciclo de Vida
@@ -568,20 +575,26 @@ Passe `--yes` (e o nome da mudança) de antemão para pular a ida e volta.
 
 ### `openspec lifecycle actions`
 
-Inspecionar as ações de lifecycle declaradas em `lifecycle:` no `openspec/config.yaml`. Somente leitura — nunca executa comandos nem modifica arquivos.
+Inspecionar as ações de lifecycle declaradas em `lifecycle:` no `openspec/config.yaml` (e nos presets vinculados). Somente leitura — nunca executa comandos nem modifica arquivos. Veja [Ações de Lifecycle](lifecycle-actions.md).
 
 ```bash
 openspec lifecycle actions
-openspec lifecycle actions --at change.apply.completed
-openspec lifecycle actions --json
+openspec lifecycle actions --at change.apply.before
+openspec lifecycle actions --at change.apply.before --json
 ```
 
 **Opções:**
 
 | Opção | Descrição |
 |-------|-----------|
-| `--at <hook>` | Filtrar por um hook específico (`change.create.before`, `change.create.completed`, `change.apply.before`, `change.apply.completed`, `change.archive.before`, `change.archive.completed`) |
-| `--json` | Saída estruturada em JSON (`root`, `hooks`, `status`) |
+| `--at <hook>` | Filtrar por um hook nativo (`change.create.before`, `change.create.completed`, `change.apply.before`, `change.apply.completed`, `change.archive.before`, `change.archive.completed`) ou um hook `custom.`, exibindo as instruções das ações |
+| `--json` | Saída estruturada em JSON (`root: { path }`, `hooks` ou `actions`, lista opcional `presets`, ou `status` em erro) |
+
+**JSON e códigos de saída:**
+
+- Sem `--at`, `--json` retorna `{ root: { path }, hooks: [{ hook, actions }] }` (além de `presets: [{ name, hooks | error }]` quando houver presets vinculados).
+- Com `--at <hook>`, `--json` retorna `{ hook, root: { path }, actions }` (com instruções, `actions: []` se nenhum trigger corresponder, além de `presets` quando vinculados). Em texto, cada preset aparece sob `Preset: <nome>` após o cabeçalho `Ações de lifecycle (...)`.
+- Sai com `0` quando válido (inclusive sem ações configuradas); sai com `1` em hook inválido (`invalid_lifecycle_hook`), bloco `lifecycle:` inválido (`invalid_lifecycle_config`) ou vínculo de preset quebrado (`preset_*`).
 
 ---
 
@@ -608,16 +621,18 @@ em camadas, por exemplo `100-add-feature` ou `00001-add-auth`.
 | Opção | Descrição |
 |--------|-------------|
 | `--description <texto>` | Descrição a adicionar ao `README.md` da mudança |
-| `--schema <nome>` | Schema de fluxo de trabalho a usar |
+| `--preset <nome>` | [Preset](presets.md) vinculado a usar (padrão: primeiro preset vinculado em `openspec/config.yaml`). Não pode ser combinado com `--schema` |
+| `--schema <nome>` | Schema de fluxo de trabalho a usar (sem preset). Não pode ser combinado com `--preset` |
 
 **Exemplos:**
 
 ```bash
 openspec new change add-billing-api
+openspec new change add-billing-api --preset lightweight-tdd
 openspec new change ticket-123-add-notifications --schema spec-driven
 ```
 
-Quando o schema selecionado não tem nenhum artefato que escreva sob `specs/` — um fluxo só com proposal e tasks, por exemplo — o `new change` grava `skip_specs: true` no `.openspec.yaml` da mudança para você, para que ela já nasça válida. O marcador só precisa ser acrescentado à mão para uma mudança cujo schema tem, sim, um artefato de specs.
+Quando o projeto vincula presets, `.openspec.yaml` grava `preset: <nome>` em vez de `schema: <nome>`, e a saída exibe `Preset: <nome>` abaixo de `Esquema:`. Quando o schema selecionado não tem nenhum artefato que escreva sob `specs/` — um fluxo só com proposal e tasks, por exemplo — o `new change` grava `skip_specs: true` no `.openspec.yaml` da mudança para você, para que ela já nasça válida. O marcador só precisa ser acrescentado à mão para uma mudança cujo schema tem, sim, um artefato de specs.
 
 ---
 
@@ -676,7 +691,7 @@ Progresso: 2/4 artefatos concluídos
 [-] tasks (bloqueado por: design)
 ```
 
-Uma mudança que declara `skip_specs: true` mostra seu estágio de specs como `[~] specs (ignorado: a alteração declara skip_specs)` e o exclui da contagem de progresso.
+Uma mudança que declara `skip_specs: true` mostra seu estágio de specs como `[~] specs (ignorado: a alteração declara skip_specs)` e o exclui da contagem de progresso. Se a mudança usa um [preset](presets.md), uma linha `Preset:` aparece após `Esquema:` no modo texto, e `--json` inclui `"preset": "<nome>"`.
 
 Com `--all`, o mesmo bloco é impresso uma vez por mudança, separado por uma linha em branco. Uma mudança que falha ao carregar aparece como `✗ <mudança>: <erro>` e as demais continuam sendo exibidas.
 
@@ -756,7 +771,8 @@ openspec instructions [artifact] [options]
 | Opção | Descrição |
 |-------|-----------|
 | `--change <id>` | Nome da mudança (obrigatório no modo não interativo) |
-| `--schema <name>` | Substituição de schema |
+| `--preset <nome>` | [Preset](presets.md) vinculado para usar no `create` (padrão: primeiro preset vinculado). Não pode ser combinado com `--schema` |
+| `--schema <name>` | Substituição de schema (com `create`, opta por não usar preset) |
 | `--json` | Saída em formato JSON |
 
 **Casos especiais:** Use `create` para obter as entradas de lifecycle pré-criação (`root`, `lifecycle`, `lifecycleError`) antes de chamar `openspec new change` (sai com 1 emitindo `root: null` e `code: "no_openspec_root"` quando não há diretório `openspec/`). Use `apply` para obter instruções de implementação de tarefas e ações de lifecycle do Apply. Use `archive` para obter as entradas atuais de arquivamento, somente leitura (`context`, `operationGuidance` e ações de lifecycle do Archive) de uma mudança válida; ele não arquiva nem modifica nada.
@@ -783,10 +799,11 @@ openspec instructions design --change add-dark-mode --json
 **A saída inclui:**
 
 - Conteúdo do template para o artefato
-- Contexto do projeto a partir da configuração
+- Contexto do projeto e configurações do preset (com `Preset:` no texto e `preset` no JSON quando ativo)
 - Conteúdo dos artefatos de dependência
 - Regras por artefato definidas na configuração
 - Contexto atual do projeto e orientação da operação correspondente para `apply`/`archive`
+- Para `create`, `apply` e `archive`: objeto opcional `lifecycle` (`before`, `completed`, `handling`) quando há ações configuradas (`### Ações de lifecycle` no modo texto), ou `lifecycleError` (`message`, `issues`, `fix`) se `lifecycle:` for inválido (`### Erro na configuração de lifecycle` no modo texto, mantendo saída `0`)
 
 As entradas da operação são lidas do projeto atual a cada invocação. O
 contexto do projeto é uma entrada obrigatória em nível de prompt: os agentes o
@@ -1049,6 +1066,44 @@ spec-driven resolvido a partir de: package
 
 ---
 
+## Comandos de Preset
+
+Vincule, atualize e extraia [presets](presets.md) compartilhados definidos em `openspec/config.yaml`.
+
+### `openspec preset add <preset...> <repo-ou-caminho>`
+
+Vincular um ou mais presets de uma URL de repositório Git ou caminho de pasta local em `openspec/config.yaml`.
+
+```bash
+openspec preset add strict-tdd lightweight-tdd https://github.com/acme/openspec-presets
+openspec preset add strict-tdd ../openspec-presets
+```
+
+- Repositórios Git são fixados no hash `sha` do commit mais recente do branch padrão; se o repo já estiver vinculado, o commit existente é mantido (rode `openspec preset update` antes para avançar para um commit mais novo).
+- Caminhos locais são salvos em relação à pasta `openspec/` (ou mantidos como informados quando absolutos). Vincular um preset de repositório Git substitui um vínculo anterior de pasta local para esse mesmo nome.
+- Sai com `1` sem alterar `openspec/config.yaml` se algum preset não puder ser baixado/validado ou se o nome colidir com outro preset vinculado.
+
+### `openspec preset update [repo]`
+
+Atualizar presets vinculados a repositórios Git para o commit mais recente do branch padrão (`repo` restringe a atualização a um repositório específico). Presets vinculados via `path:` não mudam.
+
+```bash
+openspec preset update
+openspec preset update https://github.com/acme/openspec-presets
+```
+
+Imprime um diff em Markdown dos presets e schemas alterados, pronto para descrições de pull requests. Sai com `1` sem alterar `openspec/config.yaml` caso um repositório esteja inacessível ou inválido.
+
+### `openspec preset extract <preset> <caminho>`
+
+Mover `rules`, `operations`, `lifecycle` e o schema padrão do projeto para `presets/<preset>.yaml` dentro de `<caminho>` (criando a pasta se não existir), vincular o novo preset em `openspec/config.yaml` e converter mudanças ativas com esse schema padrão para o preset. O `context` permanece no projeto.
+
+```bash
+openspec preset extract strict-tdd ../openspec-presets
+```
+
+---
+
 ## Comandos de Configuração
 
 ### `openspec config`
@@ -1070,7 +1125,7 @@ openspec config <subcommand> [options]
 | `unset <key>` | Remover uma chave |
 | `reset` | Redefinir para os padrões |
 | `edit` | Abrir no `$EDITOR` |
-| `profile [preset]` | Configurar perfil de fluxo de trabalho interativamente ou via preset |
+| `profile [name]` | Configurar perfil de fluxo de trabalho interativamente ou pelo nome |
 
 **Exemplos:**
 
@@ -1102,7 +1157,7 @@ openspec config edit
 # Configurar perfil com assistente baseado em ações
 openspec config profile
 
-# Preset rápido: alternar fluxos de trabalho para core (mantém o modo de entrega)
+# Atalho: alternar fluxos de trabalho para core
 openspec config profile core
 ```
 
@@ -1228,6 +1283,7 @@ também fica em silêncio se você já tem completions instaladas. Defina
 | `OPENSPEC_INSTALL_NAME` | Nome de arquivo de destino para `openspec install` e `install.sh`/`install.ps1` |
 | `OPENSPEC_VERSION` | Versão de release a instalar via `install.sh`/`install.ps1` (ex.: `3.0.0`) |
 | `npm_config_registry` | Registry consultado pela verificação de versão via npm. Precisa ser uma URL `https://` (URLs sem TLS desativam a verificação). Nenhum arquivo `.npmrc` é lido |
+| `XDG_DATA_HOME` | Define o diretório de cache de download de presets para `$XDG_DATA_HOME/openspec/presets/` |
 
 ---
 
@@ -1236,4 +1292,6 @@ também fica em silêncio se você já tem completions instaladas. Defina
 - [Comandos](commands.md) - Comandos AI com barra (`/openspec-propose`, `/openspec-apply-change`, etc.)
 - [Fluxos de Trabalho](workflows.md) - Padrões comuns e quando usar cada comando
 - [Personalização](customization.md) - Criar schemas e templates personalizados
+- [Presets](presets.md) - Compartilhar schemas, regras, orientações e ações de lifecycle entre projetos
+- [Ações de Lifecycle](lifecycle-actions.md) - Checkpoints declarativos para Create, Apply e Archive
 - [Primeiros Passos](getting-started.md) - Guia de configuração inicial

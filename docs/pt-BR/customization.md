@@ -4,7 +4,8 @@ O BR-OpenSpec oferece três níveis de personalização:
 
 | Nível | O que faz | Ideal para |
 |-------|-----------|------------|
-| **Configuração de Projeto** | Define padrões, injeta contexto/regras | A maioria das equipes |
+| **Configuração de Projeto** | Define padrões, injeta contexto/regras, configura ações de lifecycle | A maioria das equipes |
+| **Presets** | Compartilha schema, regras, orientações e ações de lifecycle entre repos | Equipes multi-repositório |
 | **Schemas Personalizados** | Define seus próprios artefatos de fluxo de trabalho | Equipes com processos únicos |
 | **Substituições Globais** | Compartilha schemas entre todos os projetos | Usuários avançados |
 
@@ -19,6 +20,7 @@ O arquivo `openspec/config.yaml` é a maneira mais fácil de personalizar o BR-O
 - **Adicionar regras por artefato** - Regras personalizadas para artefatos específicos
 - **Adicionar orientação por operação** - Preferências consultivas para o trabalho de apply e archive
 - **Configurar ações de lifecycle** - Checkpoints declarativos antes ou depois de Create, Apply e Archive
+- **Vincular presets** - Reutilizar configurações compartilhadas de uma coleção de presets em vários repositórios
 - **Lembrar escolhas de integração e escopo** - por exemplo, `skillsScope: project` ou o opt-in do [Copilot coding agent (nuvem) do GitHub](supported-tools.md#copilot-coding-agent-nuvem-do-github)
 
 ### Configuração Rápida
@@ -188,7 +190,25 @@ Modos:
 - `suggest` (padrão): o agente pergunta ao usuário antes de executar a ação
 - `auto`: o agente executa a ação automaticamente no checkpoint
 
-Inspecione as ações configuradas sem executar nada com `openspec lifecycle actions [--at <hook>] [--json]` e valide o bloco `lifecycle:` na CI com `openspec validate --all`.
+Inspecione as ações configuradas sem executar nada com `openspec lifecycle actions [--at <hook>] [--json]` e valide o bloco `lifecycle:` na CI com `openspec validate --all`. Hooks personalizados usam o prefixo `custom.` seguido de segmentos em kebab-case separados por ponto (`custom.security-review.completed`). Diferentemente das chaves comuns de conveniência, campos desconhecidos ou malformados em `lifecycle:` invalidam todo o bloco para que erros de configuração apareçam explicitamente. Veja o guia completo em [Ações de Lifecycle](lifecycle-actions.md).
+
+### Presets (`presets`)
+
+Vincule configurações reutilizáveis de uma [coleção de presets](presets.md) em `openspec/config.yaml` (ou gerencie-as com `openspec preset add`, `update` e `extract`):
+
+```yaml
+presets:
+  - repo: https://github.com/acme/openspec-presets
+    sha: 3f9c2e1a7b5d4c0e9f8a1b2c3d4e5f6a7b8c9d0e
+    use: [strict-tdd, lightweight-tdd]
+  - path: ../../my-presets
+    use: [experimental]
+```
+
+- Cada entrada aponta para um repositório Git (`repo` + hash `sha` completo de 40 caracteres + lista `use` não vazia) ou para uma pasta local (`path` + lista `use` não vazia).
+- O primeiro preset listado torna-se o padrão para novas mudanças (`openspec new change`).
+- Um arquivo de preset (`presets/<nome>.yaml`) exige `schema` e aceita `context`, `rules`, `operations` e `lifecycle` opcionais. Qualquer problema em `presets:` ou em um preset vinculado interrompe comandos do projeto até a correção (código de saída 1; erros em JSON usam códigos iniciados por `preset_`).
+- Presets vinculados a repositórios Git são mantidos em cache local em `~/.local/share/openspec/presets/` no macOS/Linux ou `%LOCALAPPDATA%\openspec\presets\` no Windows (`$XDG_DATA_HOME/openspec/presets/` quando `XDG_DATA_HOME` está definida). Veja [Presets](presets.md).
 
 ### Escopo de Skills no Projeto (`skillsScope`)
 
@@ -469,6 +489,7 @@ Schemas da comunidade não são embutidos no core do BR-OpenSpec — eles vivem 
 | `e2e-runbooks` | @Lukk17 | [Lukk17/openspec-schemas](https://github.com/Lukk17/openspec-schemas/tree/master/openspec/schemas/e2e-runbooks) | Runbooks de teste end-to-end no nível da capability. Cada capability ganha uma spec imutável, um template de tasks imutável e um registro de execução com timestamp por execução. As asserções cobrem apenas comportamento observável (status HTTP, corpo da resposta, estado persistido — nunca substrings de log); cada execução registra início/fim em UTC, duração e a melhor estimativa de consumo de tokens de LLM. |
 | `anvil` | @jikkujoyce | [jikkujoyce/openspec-schemas](https://github.com/jikkujoyce/openspec-schemas/tree/main/schemas/anvil) | Fluxo spec-driven com disciplina de TDD e uma etapa de revisão adversarial. Fluxo: `proposal` → `specs` → `design` → `review` → `test-plan` → `tasks` → `apply` → `verify`. O `review` é escrito por um revisor de contexto novo e somente leitura (um segundo modelo, quando disponível) e emite uma linha `VERDICT:` dizendo ao agente para condicionar `test-plan`, `tasks` e `apply`; o BR-OpenSpec só verifica se os artefatos existem, então faça o gate valer com seu próprio CI ou hook. O `test-plan` mapeia cada cenário da spec para um teste nomeado e funciona também como um registro red/green que o `verify` audita. |
 | `ml-research` | @tsenst | [idealo/openspec-schemas](https://github.com/idealo/openspec-schemas/tree/main/openspec/schemas/ml-research) | Fluxo de experimento de machine learning. Fluxo: `proposal` → `design` → `evaluation` → `tasks` → `apply` → `specs`. O `evaluation` fixa métricas, critérios de sucesso e a condição de falsificação antes da execução; o `apply` escreve `results.md`; `specs` registra apenas achados sustentados por evidência (hipóteses refutadas incluídas) como requisitos `Finding:` com blocos `Evidence:` ligados. |
+| `ks-gated` | @MiLoe255 | [MiLoe255/ks-kompass](https://github.com/MiLoe255/ks-kompass/tree/main/schemas/ks-gated) | Exige que cada mudança seja classificada por criticidade e nível de delegação à IA antes das tarefas, fazendo o agente pedir confirmação a uma pessoa antes de implementar. |
 
 > Quer contribuir com um schema da comunidade? Abra uma issue com o link do seu repositório, ou envie um PR adicionando uma linha a esta tabela.
 
@@ -476,4 +497,6 @@ Schemas da comunidade não são embutidos no core do BR-OpenSpec — eles vivem 
 
 ## Veja Também
 
+- [Presets](presets.md) - Compartilhar schemas, regras, orientações e ações de lifecycle entre projetos
+- [Ações de Lifecycle](lifecycle-actions.md) - Checkpoints e hooks em Create, Apply e Archive
 - [Referência CLI: Comandos de Schema](cli.md#schema-commands) - Documentação completa dos comandos

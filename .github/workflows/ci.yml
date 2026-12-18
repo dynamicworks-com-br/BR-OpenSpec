@@ -184,6 +184,8 @@ jobs:
           pnpm exec vitest run
           test/setup-docs-claims.test.ts
           test/upgrade-to-3-docs-claims.test.ts
+          test/lifecycle-docs-claims.test.ts
+          test/presets-docs-claims.test.ts
           test/pnpm-workspace-config.test.ts
           test/ci-docs-only.test.ts
           test/core/templates/schema-docs-instruction-parity.test.ts

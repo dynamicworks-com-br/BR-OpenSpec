@@ -60,6 +60,12 @@ Terms are grouped by topic, then alphabetized within each group.
 
 ## Customization
 
+**Lifecycle action.** An advisory instruction in `openspec/config.yaml` (`lifecycle:`) attached to a workflow hook such as `change.create.before`, `change.apply.completed`, or a `custom.*` hook. Actions run in `suggest` or `auto` mode. See [Lifecycle Actions](lifecycle-actions.md).
+
+**Preset.** A shared OpenSpec configuration file (`presets/<name>.yaml`) that a project links: a schema, plus optional context, rules, operation guidance, and lifecycle actions. See [Presets](presets.md).
+
+**Preset collection.** A Git repository or local folder holding `presets/*.yaml` files and the schemas they reference. See [Presets](presets.md).
+
 **Schema.** The definition of which artifacts a workflow has and how they depend on one another. The built-in default is `spec-driven` (proposal → specs → design → tasks). You can fork it or write your own. See [Customization](customization.md#custom-schemas).
 
 **Template.** A Markdown file inside a schema that shapes what the AI generates for a given artifact. Editing a template changes the AI's output immediately, with no rebuild.
