@@ -332,7 +332,8 @@ program
         }
 
         // A dry run reports the plan and nothing else: no network check, no
-        // upgrade prompt, no output that would break --json.
+        // upgrade prompt, no output that would break --json. Its `asks` therefore
+        // excludes the CLI upgrade prompt below.
         if (options?.dryRun) {
           const [{ UpdateCommand }, { formatUpdatePlan }] = await Promise.all([
             import('../core/update.js'),
@@ -414,6 +415,7 @@ program
               changes: [],
               notes: [],
               failures: [],
+              asks: false,
               status: [{ severity: 'error', code: 'update_error', message }],
             },
             null,

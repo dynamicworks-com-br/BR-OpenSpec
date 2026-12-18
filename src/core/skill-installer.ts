@@ -42,7 +42,7 @@ export function projectSkillText(toolId: string, shared: string): string {
 type Targets = { scope: SkillScope; cwd?: string; agents: readonly string[] };
 
 /** The hash GitHub reports for a skill folder holding these files (paths inside the folder). */
-function skillFolderHash(files: ReadonlyMap<string, string>): string {
+export function skillFolderHash(files: ReadonlyMap<string, string>): string {
   const gitObject = (type: string, body: Buffer) =>
     createHash('sha1').update(`${type} ${body.length}\0`).update(body).digest();
   const tree = (entries: [string, string][]): Buffer => {
@@ -63,14 +63,7 @@ function skillFolderHash(files: ReadonlyMap<string, string>): string {
   return tree([...files]).toString('hex');
 }
 
-/**
- * Records global skills in the `skills` package's lock file as coming from this
- * release's GitHub tag in the BR-OpenSpec fork, which holds the same PT-BR text,
- * so `npx skills update -g`, `list` and `remove` treat them like any skill
- * installed from GitHub without replacing them with upstream English templates.
- */
-async function recordGlobalSkills(names: readonly string[], expected: ReadonlyMap<string, ReadonlyMap<string, string>>, version: string): Promise<void> {
-  if (!names.length) return;
+export async function readGlobalSkillLock() {
   const stateHome = process.env.XDG_STATE_HOME;
   const lockPath = stateHome
     ? path.join(stateHome, 'skills', '.skill-lock.json')
@@ -83,6 +76,18 @@ async function recordGlobalSkills(names: readonly string[], expected: ReadonlyMa
   } catch {
     // Nothing usable there yet.
   }
+  return { lockPath, lock };
+}
+
+/**
+ * Records global skills in the `skills` package's lock file as coming from this
+ * release's GitHub tag in the BR-OpenSpec fork, which holds the same PT-BR text,
+ * so `npx skills update -g`, `list` and `remove` treat them like any skill
+ * installed from GitHub without replacing them with upstream English templates.
+ */
+async function recordGlobalSkills(names: readonly string[], expected: ReadonlyMap<string, ReadonlyMap<string, string>>, version: string): Promise<void> {
+  if (!names.length) return;
+  const { lockPath, lock } = await readGlobalSkillLock();
   const now = new Date().toISOString();
   for (const name of names) {
     lock.skills[name] = {

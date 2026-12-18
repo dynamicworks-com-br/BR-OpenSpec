@@ -85,7 +85,7 @@ export const CLI_DESCRIPTIONS = {
   // Idioma dos artefatos gerados (`openspec init --language`). Usada tanto no
   // help do commander quanto no registry de completions, como no upstream.
   language: 'Escreve os novos artefatos do BR-OpenSpec neste idioma',
-  force: 'Limpa arquivos legados automaticamente sem perguntar',
+  force: 'Limpa arquivos legados e descarta alterações em skills globais afetadas sem perguntar',
   profile: 'Sobrescreve o perfil da configuração global (core ou custom)',
   noAnimation: 'Exibe uma tela de boas-vindas estática em vez da animada',
   copilotCloud: 'Configura os arquivos do Copilot coding agent (nuvem) do GitHub sem perguntar',
@@ -101,7 +101,7 @@ export const CLI_DESCRIPTIONS = {
   toolsOption: 'Configura ferramentas de IA não interativamente. Use "all", "none" ou IDs separados por vírgula',
 
   // Opções — update
-  updateForce: 'Força atualização mesmo quando as ferramentas estão atualizadas',
+  updateForce: 'Regrava skills atuais e descarta alterações em skills globais afetadas sem perguntar',
   updateDryRun: 'Informa o que a atualização alteraria sem gravar nada',
   updateJson: 'Com --dry-run, imprime as alterações planejadas em JSON',
   jsonRequiresDryRun: '--json só está disponível com --dry-run.',
@@ -702,8 +702,12 @@ export const INIT_MESSAGES = {
   projectHasCopilotCloudCannotMove:
     'Este projeto tem os arquivos do Copilot coding agent (nuvem) configurados, e esse agente só enxerga skills mantidas no projeto, portanto ele mantém suas próprias skills. Nada foi alterado. Para mudar mesmo assim e desativar os arquivos de nuvem, adicione --no-copilot-cloud.',
   noGlobalSkillsInstalled: 'Nenhuma skill global foi instalada. Este projeto mantém suas próprias skills.',
+  projectKeptSkillsChooseWorkflow:
+    'Este projeto manteve suas skills. Escolha um fluxo de trabalho com "openspec config profile" antes de mudar para skills globais.',
   commitRemovedFilesHint:
-    'Faça commit dos arquivos removidos. Depois de fazer pull desse commit, cada pessoa do time executa openspec update no terminal e responde Sim para configurar suas ferramentas, ou executa openspec init --tools <ids> em um script.',
+    'Faça commit dos arquivos removidos e de quaisquer alterações de configuração. Depois de fazer pull desse commit, cada pessoa do time executa openspec update no terminal e responde Sim para configurar suas ferramentas, ou executa openspec init --tools <ids> em um script.',
+  commitUpdatedConfigHint:
+    'Faça commit da configuração atualizada do BR-OpenSpec. Depois de fazer pull desse commit, cada pessoa do time executa openspec update no terminal e responde Sim para configurar suas ferramentas, ou executa openspec init --tools <ids> em um script.',
   filesHaveOwnChanges: (files: string) =>
     `Estes arquivos têm alterações suas, portanto o projeto mantém a cópia local: ${files}. Nada foi removido. Exclua-os ou mova suas alterações para uma skill com outro nome e execute novamente.`,
   removedProjectOwnSkills: 'Skills próprias do BR-OpenSpec removidas deste projeto',
@@ -1408,6 +1412,8 @@ export const UPDATE_MESSAGES = {
     'Configurar as skills do BR-OpenSpec para suas ferramentas de codificação nesta máquina?',
   globalSkillsDryRunNote:
     'O update também atualizará as skills do BR-OpenSpec instaladas para esta máquina em ~/.agents/skills.',
+  globalSkillsDryRunNeedsApproval: 'Estas alterações globais exigem sua aprovação em um terminal:',
+  globalSkillsDryRunRefresh: 'O update atualizará estas skills globais:',
   staleGlobalSkillsHint:
     'As skills globais estão desatualizadas. Execute openspec update fora deste projeto para atualizá-las.',
   globalSkillsUpToDate: (count: number, version: string) =>
@@ -1435,6 +1441,10 @@ export const UPDATE_PLAN_MESSAGES = {
     'Movimentações de um diretório de ferramenta renomeado são listadas como uma atualização não interativa as faria. No terminal, o update pergunta primeiro, e recusar mantém esses arquivos onde estão.',
   legacyArtifactsNote:
     'Foram encontrados artefatos legados do BR-OpenSpec. O update só os limpa com --force ou quando você confirma no terminal, portanto este plano os deixa intactos; --dry-run --force lista essa limpeza.',
+  ifSetupGlobalSkills: 'Se você configurar skills globais:',
+  onlySharedFilesShown:
+    'Somente os arquivos compartilhados são exibidos. A configuração verifica alterações nas pastas de ferramentas depois que você escolher suas ferramentas.',
+  ifSwitchToGlobalSkills: 'Se você mudar para skills globais:',
 };
 
 // ═══════════════════════════════════════════════════════════
@@ -3556,6 +3566,36 @@ export const GLOBAL_SKILLS_MESSAGES = {
     `Outra execução do openspec ainda está alterando as skills desta máquina. Execute novamente quando ela terminar. Se nenhuma outra execução estiver rodando, exclua ${lockPath}`,
   removedSkillsNotInProfile: (count: number, names: string, done: boolean) =>
     `${done ? (count === 1 ? 'Removida' : 'Removidas') : 'O update removerá'} ${count} skill${count === 1 ? '' : 's'} que seu perfil de fluxo de trabalho não inclui: ${names}. Para mantê-${count === 1 ? 'la' : 'las'}, adicione ${count === 1 ? 'o fluxo de trabalho dela' : 'os fluxos de trabalho delas'} com: openspec config profile`,
+  editedOrUnverifiedHeader:
+    'Estes arquivos são compartilhados entre projetos. Eles contêm alterações ou não puderam ser verificados:',
+  discardAndUpdatePrompt: 'Descartar essas alterações e atualizar as skills globais?',
+  globalSkillsLeftUnchanged: (movesProject: boolean, canAsk: boolean) =>
+    'As skills globais permaneceram inalteradas. ' +
+    (movesProject ? 'Este projeto manteve suas próprias skills. ' : '') +
+    'Salve suas alterações fora das pastas de skill listadas antes de tentar novamente.' +
+    (canAsk
+      ? ''
+      : ' Para revisar as alterações, execute novamente em um terminal sem --tools. Use --force para descartá-las.'),
+};
+
+// ═══════════════════════════════════════════════════════════
+// Core — Escopo de skills do projeto (src/core/project-skills-scope.ts)
+// ═══════════════════════════════════════════════════════════
+
+export const PROJECT_SKILLS_SCOPE_MESSAGES = {
+  configNotWritable: 'O arquivo de configuração não tem permissão de escrita.',
+  configMustBeYamlMapping: 'A configuração deve ser um mapeamento YAML válido.',
+  skillsScopeUsesAnchorOrAlias:
+    'A configuração skillsScope usa uma âncora ou alias YAML. Separe-a de quaisquer configurações vinculadas primeiro.',
+  savedScopeCommitHint: (file: string) =>
+    `Salvo "skillsScope: project". Faça commit de ${file} para compartilhar esta escolha com o time.`,
+  couldNotSaveLocation: (file: string, reason: string) =>
+    `Não foi possível salvar o local das skills em ${file}. ${reason}\n` +
+    'O update pode perguntar novamente. Para manter as skills neste repositório, defina "skillsScope: project" manualmente.',
+  fixInvalidYaml: 'Corrija o YAML inválido.',
+  couldNotClearScope: (file: string, reason: string) =>
+    `Não foi possível remover skillsScope de ${file}. ${reason}\n` +
+    'As skills do projeto foram mantidas. Verifique as permissões e bloqueios do arquivo e tente mudar novamente.',
 };
 
 // ═══════════════════════════════════════════════════════════

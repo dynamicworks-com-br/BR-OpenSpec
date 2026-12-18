@@ -536,3 +536,38 @@ export function removeMarkerBlock(
   }
   return result.trimEnd() + newline;
 }
+
+const PRIVATE_FILE_MODE = 0o600;
+
+export async function writeFileAtomically(
+  filePath: string,
+  content: string,
+  permissions?: { mode: number; gid?: number }
+): Promise<void> {
+  const dirPath = path.dirname(filePath);
+  await FileSystemUtils.createDirectory(dirPath);
+  const tempPath = path.join(
+    dirPath,
+    `.${path.basename(filePath)}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`
+  );
+
+  try {
+    await fs.writeFile(tempPath, content, {
+      encoding: 'utf-8',
+      mode: PRIVATE_FILE_MODE,
+    });
+    // Keep the temporary file private until complete. An explicit chmod
+    // preserves shared project permissions even under a stricter umask.
+    if (permissions) {
+      const { mode, gid } = permissions;
+      if (process.platform !== 'win32' && gid !== undefined && (await fs.stat(tempPath)).gid !== gid) {
+        await fs.chown(tempPath, -1, gid);
+      }
+      await fs.chmod(tempPath, mode);
+    }
+    await fs.rename(tempPath, filePath);
+  } catch (error) {
+    await fs.rm(tempPath, { force: true }).catch(() => undefined);
+    throw error;
+  }
+}

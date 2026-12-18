@@ -38,7 +38,7 @@ import {
   formatIdeRestart,
 } from './shared/index.js';
 import { reconcileCommandFiles, formatKeptCommandFiles } from './shared/command-reconcile.js';
-import { keepsProjectSkills, rememberProjectSkills } from './project-skills-scope.js';
+import { keepsProjectSkills, rememberProjectSkillsAndReport } from './project-skills-scope.js';
 import { expectedSkillFiles, projectSkillText } from './skill-installer.js';
 import { normalizeGeneratedFile } from './shared/generated-fingerprint.js';
 import { resolveSkillLinkDir, usesSharedSkills } from './shared/skill-paths.js';
@@ -173,11 +173,13 @@ export class UpdateCommand {
   private readonly dryRun: boolean;
   private editedGlobalPromptsReported = false;
   private recorder: UpdatePlanRecorder | null = null;
+  /** Whether a dry run reached a prompt that an interactive update shows. */
+  private asks = false;
   /** Whether BR-OpenSpec's skills are installed for this machine. */
   private hasGlobalSkills = false;
   /** The workflows the project update settled on, for the global refresh that follows it. */
   private settledWorkflows: readonly string[] | undefined;
-  private removedGlobalSkills: string | undefined;
+  private globalPlan?: UpdatePlan['globalSkills'];
   private ops: UpdateFileOps = realFileOps;
   /**
    * Set when legacy files were found but their cleanup did not run (no
@@ -202,7 +204,24 @@ export class UpdateCommand {
       throw new Error(UPDATE_PLAN_MESSAGES.planRequiresDryRun);
     }
     await this.execute(projectPath);
-    return this.recorder?.getPlan() ?? { changes: [], notes: [], failures: [] };
+    return {
+      ...(this.recorder?.getPlan() ?? { changes: [], notes: [], failures: [] }),
+      asks: this.asks,
+      ...(this.globalPlan && { globalSkills: this.globalPlan }),
+    };
+  }
+
+  /**
+   * Whether to prompt the user now. Every prompt checks this first. A dry run
+   * records the prompt in `asks` and carries on as a non-interactive update.
+   */
+  private shouldPrompt(): boolean {
+    if (this.force) return false;
+    if (this.dryRun) {
+      this.asks = true;
+      return false;
+    }
+    return isInteractive();
   }
 
   /** Prints progress on a real run, stays quiet while planning. */
@@ -235,7 +254,8 @@ export class UpdateCommand {
     this.hasGlobalSkills = globalSkills.skills.length > 0;
     if (!this.dryRun) rememberProject(resolvedProjectPath);
     this.settledWorkflows = undefined;
-    this.removedGlobalSkills = undefined;
+    this.globalPlan = undefined;
+    this.asks = false;
 
     // With the global skills installed, update works from anywhere; a project is optional.
     // The home folder holds the global skills, so it is never updated as a project of its own.
@@ -247,56 +267,56 @@ export class UpdateCommand {
     // A project keeps its own when it has them, when its config says so (an
     // empty profile leaves no files), or when they still sit under a tool's
     // old folder, which this update is about to move.
+    const savedProjectScope = hasProject && keepsProjectSkills(resolvedProjectPath);
     const keepsOwnSkills =
       hasProject &&
       (hasProjectSkills ||
-        keepsProjectSkills(resolvedProjectPath) ||
+        savedProjectScope ||
         findLegacyToolMigrations(resolvedProjectPath).length > 0);
-    if (hasProject && !this.dryRun && isInteractive() && !this.force) {
+    const offersSwitch = hasProjectSkills && !savedProjectScope;
+    const offersSetup =
+      hasProject &&
+      !keepsOwnSkills &&
+      !this.hasGlobalSkills &&
+      process.env.OPENSPEC_SKILLS_SCOPE !== 'project';
+    if (offersSwitch && this.shouldPrompt()) {
       const { select, confirm } = await import('@inquirer/prompts');
-      const { InitCommand } = await import('./init.js');
-      if (hasProjectSkills && !keepsProjectSkills(resolvedProjectPath)) {
-        const scope = await select({
-          message: UPDATE_MESSAGES.scopePromptMessage,
-          choices: [
-            { name: UPDATE_MESSAGES.scopeKeepInProject, value: 'project' },
-            { name: UPDATE_MESSAGES.scopeSwitchToGlobal, value: 'global' },
-          ],
-          default: 'project',
-        });
-        if (scope === 'project') {
-          // A config that can't be written must not stop the update: the choice is asked again next time.
-          const saved = await rememberProjectSkills(resolvedProjectPath).catch(() => undefined);
-          console.log(
-            saved
-              ? UPDATE_MESSAGES.commitConfigChoiceHint(
-                  FileSystemUtils.toPosixPath(path.relative(resolvedProjectPath, saved))
-                )
-              : UPDATE_MESSAGES.couldNotSaveScopeChoice
-          );
-        } else {
-          const cloud = await isCopilotCloudEnabled(resolvedProjectPath);
-          if (!cloud || await confirm({ message: UPDATE_MESSAGES.turnOffCopilotCloudConfirm, default: false })) {
-            await new InitCommand({
-              scope,
-              tools: getConfiguredToolsForProfileSync(resolvedProjectPath).join(','),
-              copilotCloud: cloud ? false : undefined,
-            }).execute(resolvedProjectPath);
-            return;
-          }
+      const scope = await select({
+        message: UPDATE_MESSAGES.scopePromptMessage,
+        choices: [
+          { name: UPDATE_MESSAGES.scopeKeepInProject, value: 'project' },
+          { name: UPDATE_MESSAGES.scopeSwitchToGlobal, value: 'global' },
+        ],
+        default: 'project',
+      });
+      if (scope === 'project') {
+        await rememberProjectSkillsAndReport(resolvedProjectPath);
+      } else {
+        const cloud = await isCopilotCloudEnabled(resolvedProjectPath);
+        if (!cloud || (await confirm({ message: UPDATE_MESSAGES.turnOffCopilotCloudConfirm, default: false }))) {
+          const { InitCommand } = await import('./init.js');
+          // Init already carries the project's tools over. Passing --tools here
+          // would suppress the separate confirmation for edited global files.
+          await new InitCommand({
+            scope,
+            copilotCloud: cloud ? false : undefined,
+          }).execute(resolvedProjectPath);
+          return;
         }
-      } else if (
-        !keepsOwnSkills &&
-        !this.hasGlobalSkills &&
-        process.env.OPENSPEC_SKILLS_SCOPE !== 'project' &&
-        (await confirm({ message: UPDATE_MESSAGES.setupGlobalSkillsConfirm, default: false }))
-      ) {
+      }
+    } else if (offersSetup && this.shouldPrompt()) {
+      const { confirm } = await import('@inquirer/prompts');
+      if (await confirm({ message: UPDATE_MESSAGES.setupGlobalSkillsConfirm, default: false })) {
+        const { InitCommand } = await import('./init.js');
         await new InitCommand({ scope: 'global' }).execute(resolvedProjectPath);
         return;
       }
     }
     if (keepsOwnSkills || !this.hasGlobalSkills) {
       await this.updateProject(projectPath);
+      if (this.dryRun && !this.force && (offersSwitch || offersSetup)) {
+        await this.refreshGlobalSkills(resolvedProjectPath, offersSetup ? 'setup' : 'switch');
+      }
       // Skills in one tool's home folder alone can be what a release before 2.2 left there, not an install to point at.
       if (keepsOwnSkills && globalSkills.agents.includes('universal') && !this.dryRun) {
         await this.mentionStaleGlobalSkills();
@@ -314,14 +334,7 @@ export class UpdateCommand {
       }
     }
     try {
-      const refreshed = await this.refreshGlobalSkills(resolvedProjectPath);
-      if (this.dryRun) {
-        if (refreshed) {
-          const recorder = this.recorder ?? (this.recorder = new UpdatePlanRecorder(resolvedProjectPath));
-          recorder.addNote('global-skills', UPDATE_MESSAGES.globalSkillsDryRunNote);
-          if (this.removedGlobalSkills) recorder.addNote('removed-skills', this.removedGlobalSkills);
-        }
-      }
+      await this.refreshGlobalSkills(resolvedProjectPath);
     } catch (error) {
       // Both failed: the project's error must not be lost behind this one.
       if (projectError instanceof Error && error instanceof Error) {
@@ -366,23 +379,45 @@ export class UpdateCommand {
     }
   }
 
-  /**
-   * Bring the skills kept for this machine to this CLI's version and the
-   * current profile. Returns whether anything changed, or in a dry run whether
-   * anything would.
-   */
-  private async refreshGlobalSkills(planRoot: string): Promise<boolean> {
-    const { describeRemovedSkills, describeSkillsError, installGlobalSkills } =
+  /** A scope choice can lead to init instead of the default project update. */
+  private async refreshGlobalSkills(planRoot: string, preview?: 'switch' | 'setup'): Promise<void> {
+    const { describeRemovedSkills, describeSkillsError, installGlobalSkills, supportsGlobalSkills } =
       await import('./global-skills.js');
-    let changed = false;
     try {
+      // A switch carries the project's tools over. First-time setup lets
+      // the user choose tools later, so only the shared folder is known.
+      const toolIds = preview === 'switch' ? getConfiguredToolsForProfileSync(planRoot) : undefined;
+      if (toolIds?.some((id) => !supportsGlobalSkills(id))) return;
+      // A switch uses the original project, before any planned local updates.
+      const migration = toolIds?.length ? computeProfileMigration(planRoot, getAvailableTools(planRoot)) : null;
       const result = await installGlobalSkills({
-        workflows: this.globalWorkflows(),
+        toolIds,
+        movesProject: preview === 'switch',
+        workflows: migration?.workflows ?? this.globalWorkflows(),
         version: OPENSPEC_VERSION,
-        force: this.force,
+        overwriteEdits: this.force,
+        rewriteCurrent: this.force,
         dryRun: this.dryRun,
       });
-      changed = !result.unchanged;
+      if (this.dryRun) {
+        if (result.unchanged) return;
+        const needsApproval = !this.force && result.changes.some((file) => file.edit !== 'clean');
+        const write = preview || needsApproval ? 'possible' : 'definite';
+        this.globalPlan = { write, changes: result.changes };
+        if (preview === 'setup') this.globalPlan.toolSelectionPending = true;
+        if (preview) return;
+        const recorder = (this.recorder ??= new UpdatePlanRecorder(planRoot));
+        if (needsApproval) this.shouldPrompt();
+        recorder.addNote(
+          'global-skills',
+          needsApproval
+            ? UPDATE_MESSAGES.globalSkillsDryRunNeedsApproval
+            : UPDATE_MESSAGES.globalSkillsDryRunRefresh
+        );
+        const removed = describeRemovedSkills(result.removedSkills, false);
+        if (removed && !needsApproval) recorder.addNote('removed-skills', removed);
+        return;
+      }
       const count = result.skills.length;
       this.log(
         result.unchanged
@@ -392,12 +427,8 @@ export class UpdateCommand {
             : chalk.yellow(UPDATE_MESSAGES.globalSkillsRemovedEmptyProfile)
       );
       // A profile with no workflows has its own line above.
-      const removed =
-        !result.unchanged && (this.dryRun || result.skills.length > 0)
-          ? describeRemovedSkills(result.removedSkills, !this.dryRun)
-          : undefined;
-      if (removed && this.dryRun) this.removedGlobalSkills = removed;
-      else if (removed) this.log(chalk.yellow(removed));
+      const removed = result.skills.length ? describeRemovedSkills(result.removedSkills) : undefined;
+      if (removed) this.log(chalk.yellow(removed));
     } catch (error) {
       const message = UPDATE_MESSAGES.couldNotUpdateGlobalSkills(describeSkillsError(error));
       // A plan reports what would fail; it does not fail itself.
@@ -405,7 +436,6 @@ export class UpdateCommand {
       // Outside a project nothing has made the plan yet.
       (this.recorder ??= new UpdatePlanRecorder(planRoot)).addFailure('global-skills', message);
     }
-    return changed;
   }
 
   private async updateProject(projectPath: string): Promise<void> {
@@ -442,9 +472,7 @@ export class UpdateCommand {
     if (this.dryRun) {
       await this.planLegacyToolMoves(resolvedProjectPath, 'before-generation');
     }
-    const declinedMigrations = this.dryRun
-      ? []
-      : await this.offerConsentedLegacyMigrations(resolvedProjectPath);
+    const declinedMigrations = await this.offerConsentedLegacyMigrations(resolvedProjectPath);
 
     // Use detected tool directories to preserve existing opsx skills/commands.
     const detectedTools = getAvailableTools(resolvedProjectPath, this.view);
@@ -1200,7 +1228,7 @@ export class UpdateCommand {
 
       this.log(chalk.yellow(legacyMigrationNotice(migration)));
 
-      if (!this.force && isInteractive()) {
+      if (this.shouldPrompt()) {
         const { confirm } = await import('@inquirer/prompts');
         let shouldMigrate: boolean;
         try {
@@ -1223,6 +1251,9 @@ export class UpdateCommand {
           continue;
         }
       }
+
+      // A dry run has already planned these moves (planLegacyToolMoves).
+      if (this.dryRun) continue;
 
       for (const applied of migrateLegacyToolDirs(projectPath, [migration.toolId])) {
         if (hasMovableContent(applied)) {
@@ -1272,37 +1303,35 @@ export class UpdateCommand {
       }
     }
 
-    // A dry run plans a non-interactive update, so it never prompts.
-    const canPrompt = !this.dryRun && isInteractive();
-
     const projectDetection = omitGlobalLegacyPromptFiles(detection);
     const hasProjectRemovals = hasRepoLocalLegacyRemovals(detection);
     const hasGlobalPrompts = detection.globalSlashCommandFiles.length > 0;
-    const onlyReleasedOutput =
+    const projectFilesUnedited =
       !this.force &&
       hasProjectRemovals &&
-      !(canPrompt && hasGlobalPrompts) &&
       (await legacyCleanupDeletesOnlyReleasedOutput(projectPath, detection));
-    if (onlyReleasedOutput) {
+    const promptForCleanup = (hasGlobalPrompts || !projectFilesUnedited) && this.shouldPrompt();
+    const removeWithoutPrompt = projectFilesUnedited && !promptForCleanup;
+    if (removeWithoutPrompt) {
       this.log(chalk.dim(UPDATE_MESSAGES.unchangedLegacyAutoRemoved));
       this.log();
     }
 
-    if (this.force || onlyReleasedOutput) {
+    if (this.force || removeWithoutPrompt) {
       const legacyUpgrade = await this.upgradeLegacyTools(
         projectPath,
-        onlyReleasedOutput ? projectDetection : detection,
-        canPrompt && !onlyReleasedOutput,
+        removeWithoutPrompt ? projectDetection : detection,
+        false,
         desiredWorkflows,
         delivery
       );
-      if (onlyReleasedOutput && (legacyUpgrade.failedTools ?? []).length > 0) {
+      if (removeWithoutPrompt && (legacyUpgrade.failedTools ?? []).length > 0) {
         this.legacyCleanupSkipped = true;
         this.log(chalk.yellow(UPDATE_MESSAGES.keptLegacyAfterSetupFailure));
         return legacyUpgrade;
       }
       await this.performImmediateLegacyCleanup(projectPath, detection, legacyUpgrade);
-      if (onlyReleasedOutput && hasGlobalPrompts) {
+      if (removeWithoutPrompt && hasGlobalPrompts) {
         this.log(chalk.dim(UPDATE_MESSAGES.leftGlobalPromptsInHome(detection.globalSlashCommandFiles.length)));
         return legacyUpgrade;
       }
@@ -1315,7 +1344,7 @@ export class UpdateCommand {
       };
     }
 
-    if (!canPrompt) {
+    if (!promptForCleanup) {
       this.legacyCleanupSkipped = hasProjectRemovals;
       this.log(chalk.yellow(UPDATE_MESSAGES.forceLegacyHint));
       this.log();
@@ -1337,7 +1366,7 @@ export class UpdateCommand {
       const legacyUpgrade = await this.upgradeLegacyTools(
         projectPath,
         detection,
-        canPrompt,
+        true,
         desiredWorkflows,
         delivery
       );
