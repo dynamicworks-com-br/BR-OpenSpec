@@ -3,11 +3,11 @@
   "upstreamRepo": "Fission-AI/OpenSpec",
   "upstreamRemote": "upstream",
   "upstreamBranch": "main",
-  "lastSyncedCommit": "5ef1c351f2e66fff6a15a39d61b352746afd57b0",
-  "lastSyncedVersion": "@fission-ai/openspec@2.2.0 (+1: 5ef1c351)",
-  "lastSyncedDate": "2026-12-01",
+  "lastSyncedCommit": "3a369962f6b0345c59a553a38c7d1fe4ffe85aa0",
+  "lastSyncedVersion": "@fission-ai/openspec@2.4.1 (+4: 3a369962)",
+  "lastSyncedDate": "2026-12-18",
   "deferred": [
-    "Subsistema workspace/stores beta (src/core/workspace, src/core/store, src/core/context-store, src/core/planning-home, src/core/root-selection.ts, src/core/file-state.ts, src/core/change-status-policy.ts, src/commands/workspace, initiative, openspec doctor, --store) — inclui os commits anteriores e, desta sync, 18a75a5d, c4990101, os testes de store de 433cda3d e o helper failWithError/shared-output.ts",
+    "Subsistema workspace/stores beta (src/core/workspace, src/core/store, src/core/context-store, src/core/planning-home, src/core/root-selection.ts, src/core/file-state.ts, src/core/change-status-policy.ts, src/commands/workspace, initiative, openspec doctor, --store) — inclui os commits anteriores e, nas syncs 2.2.0–2.4.1, 18a75a5d, c4990101, e6dd0c84, c3dcc736, os testes de store de 433cda3d e o helper failWithError/shared-output.ts",
     "website/ Cloudflare (65a7233f parcial, 0a99f410), workflow de beta prerelease (8e9e457c), job release-upgrades (d97d7e2d) e bumps exclusivos de website/",
     "docs-lab/** (2.x) e install.md (f1b521df) + as skills de autoria de docs (.agents/skills/{write,draft,verify}-openspec-docs) — docs-lab é a fonte do website, adiado junto com ele; o conteúdo relevante de cada hunk foi levado para docs/ EN + docs/pt-BR/",
     "docs/agent-contract.md — página inexistente no fork",
@@ -74,6 +74,16 @@
       "tag": "synced/upstream-v2.2.0",
       "scope": "Bloco A até pós-v2.2.0 (89 commits analisados; 24 commits temáticos L0–Z2): quebra 3.0 skills-only em .agents/skills via skills@1.9.0 com escopo global padrão (--scope global|project), upgrade seguro + update --dry-run/--json com fingerprints BR+upstream, aposentadoria de delivery e Amazon Q, roteador /openspec com references preservando code-review, um texto por skill, Lifecycle Actions sem stores (config, validação, CLI, instructions create e checkpoints Create/Apply/Archive), binários standalone Bun + openspec install + binaries.yml + version-check standalone/Nix sem Homebrew, Node >=22.20.0 + Vitest 5 + chalk 6, correções de parser/validate/archive/CLI/completion/templates + correção de B-1 (propose) e B-2 (list --json), docs EN+PT-BR migradas de /opsx:* para skills com upgrade-to-3.md e testes de paridade, specs espelhadas sem stores, 14 skills regeneradas e changeset major 3.0.0. Adiados: stores/workspace/doctor/--store, website, docs-lab, release-upgrades. Pulados: Version Packages, changelog/changesets upstream, Homebrew, pnpm 10 e Changesets 3.x.",
       "plan": "PLANO-sync-upstream-20261201.md"
+    },
+    {
+      "date": "2026-12-18",
+      "fromCommit": "5ef1c351f2e66fff6a15a39d61b352746afd57b0",
+      "toCommit": "3a369962f6b0345c59a553a38c7d1fe4ffe85aa0",
+      "toVersion": "@fission-ai/openspec@2.4.1 (+4: 3a369962)",
+      "branch": "sync/upstream_20261218",
+      "tag": "synced/upstream-v2.4.1",
+      "scope": "Bloco A até pós-v2.4.1 (22 commits analisados; 7 commits temáticos + metadados): bumps de segurança e ajustes de CI, leitura isolada de config sem Zod nem descoberta de skills, asks + globalSkills em update --dry-run --json, persistência de skillsScope: project no init e proteção a skills globais editadas, verificação de raiz no roteador + project-config.md, Presets compartilhados (openspec preset add|update|extract e --preset em new change / instructions create sem stores/doctor), remoção de testes redundantes de adapters/delivery/prosa, docs bilíngues EN+PT-BR de Lifecycle Actions, Presets e schema ks-gated com lifecycle/presets-docs-claims no CI e changeset minor. Adiados: e6dd0c84/c3dcc736 (stores), doctor, --store, website, docs-lab. Pulados: Version Packages, 05124771 (tags sem escopo), bumps exclusivos de website/.",
+      "plan": "PLANO-sync-upstream-20261218.md"
     }
   ]
 }
