@@ -37,18 +37,18 @@ Nossa filosofia:
 > [!TIP]
 > **Novo fluxo de trabalho disponível!** Reconstruímos o BR-OpenSpec com um novo fluxo de trabalho guiado por artefatos.
 >
-> Execute `/opsx:propose "sua ideia"` para começar. → [Saiba mais aqui](docs/pt-BR/opsx.md)
+> Execute `/openspec-propose "sua ideia"` para começar. → [Saiba mais aqui](docs/pt-BR/opsx.md)
 
 <p align="center">
   Siga <a href="https://x.com/0xTab">@0xTab no X</a> para atualizações.
 </p>
 
-<!-- TODO: Add GIF demo of /opsx:propose → /opsx:archive workflow -->
+<!-- TODO: Add GIF demo of /openspec-propose → /openspec-archive-change workflow -->
 
 ## Veja em ação
 
 ```text
-Você: /opsx:explore
+Você: /openspec-explore
 IA:   O que você gostaria de explorar?
 Você: Quero dark mode, mas não sei como fazê-lo de forma limpa.
 IA:   Deixe-me olhar sua configuração de estilos...
@@ -57,7 +57,7 @@ IA:   Deixe-me olhar sua configuração de estilos...
       dependências. Dimensiono?
 Você: Sim, vamos em frente.
 
-Você: /opsx:propose add-dark-mode
+Você: /openspec-propose add-dark-mode
 IA:   Criado openspec/changes/add-dark-mode/
       ✓ proposal.md — por que estamos fazendo isso, o que está mudando
       ✓ specs/       — requisitos e cenários
@@ -65,7 +65,7 @@ IA:   Criado openspec/changes/add-dark-mode/
       ✓ tasks.md     — checklist de implementação
       Pronto para implementação!
 
-Você: /opsx:apply
+Você: /openspec-apply-change
 IA:   Implementando tarefas...
       ✓ 1.1 Adicionar provedor de contexto de tema
       ✓ 1.2 Criar componente de alternância
@@ -73,7 +73,7 @@ IA:   Implementando tarefas...
       ✓ 2.2 Conectar localStorage
       Todas as tarefas concluídas!
 
-Você: /opsx:archive
+Você: /openspec-archive-change
 IA:   Arquivado em openspec/changes/archive/2025-01-23-add-dark-mode/
       Specs atualizadas. Pronto para a próxima funcionalidade.
 ```
@@ -112,13 +112,19 @@ O BR-OpenSpec é construído com o BR-OpenSpec — navegue pelas [specs](openspe
 
 ## Início Rápido
 
-**Requer Node.js 20.19.0 ou superior.**
-
-Instale o BR-OpenSpec globalmente:
+Instale o BR-OpenSpec (sem precisar de Node.js). No macOS ou Linux, no terminal:
 
 ```bash
-npm install -g @dynamicworks/br-openspec@latest
+curl -fsSL https://raw.githubusercontent.com/dynamicworks-com-br/BR-OpenSpec/main/scripts/binary/install.sh | sh
 ```
+
+No Windows, no PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/dynamicworks-com-br/BR-OpenSpec/main/scripts/binary/install.ps1 | iex
+```
+
+Prefere um gerenciador de pacotes? `npm install -g @dynamicworks/br-openspec@latest` (requer Node.js 22.20.0 ou superior).
 
 Em seguida, navegue até o diretório do seu projeto e inicialize:
 
@@ -129,22 +135,24 @@ openspec init
 
 Agora fale com a sua IA:
 
-- **Ainda não sabe o que construir?** Comece com `/opsx:explore`, um parceiro de raciocínio sem risco algum que lê seu código, pesa opções e molda um plano antes que qualquer coisa seja escrita. ([Guia Explore](docs/pt-BR/explore.md))
-- **Já sabe o que quer?** Vá direto para `/opsx:propose <o-que-você-quer-construir>`.
+- **Ainda não sabe o que construir?** Comece com `/openspec-explore`, um parceiro de raciocínio sem risco algum que lê seu código, pesa opções e molda um plano antes que qualquer código seja escrito. ([Guia Explore](docs/pt-BR/explore.md))
+- **Já sabe o que quer?** Vá direto para `/openspec-propose <o-que-você-quer-construir>`.
 
-Ambos estão no perfil padrão. Se você quiser o fluxo de trabalho expandido (`/opsx:new`, `/opsx:continue`, `/opsx:ff`, `/opsx:verify`, `/opsx:code-review`, `/opsx:bulk-archive`, `/opsx:onboard`), selecione-o com `openspec config profile` e aplique com `openspec update`.
+Ambos estão no perfil padrão (junto com a skill roteadora `/openspec`). Se você quiser o fluxo de trabalho expandido (`/openspec-new-change`, `/openspec-continue-change`, `/openspec-ff-change`, `/openspec-verify-change`, `/openspec-code-review`, `/openspec-bulk-archive-change`, `/openspec-onboard`), selecione-o com `openspec config profile` e aplique com `openspec update`.
+
+Vindo da 2.x e dos comandos `/opsx:*`? Veja [Upgrade para o 3.0](docs/pt-BR/upgrade-to-3.md).
 
 > [!NOTE]
-> Não tem certeza se sua ferramenta é suportada? [Veja a lista completa](docs/pt-BR/supported-tools.md) – suportamos mais de 25 ferramentas e crescendo.
+> Não tem certeza se sua ferramenta é suportada? [Veja a lista completa](docs/pt-BR/supported-tools.md) – suportamos mais de 40 ferramentas e crescendo.
 >
-> Também funciona com pnpm, yarn, bun e nix. [Veja as opções de instalação](docs/pt-BR/installation.md).
+> Também funciona com npm, pnpm, yarn, bun, Deno e Nix. [Veja as opções de instalação](docs/pt-BR/installation.md).
 
 ## Documentação
 
-**Comece aqui:** a **[Home da Documentação](docs/pt-BR/README.md)** mapeia tudo. Novo no BR-OpenSpec? Leia [Primeiros Passos](docs/pt-BR/getting-started.md), depois [Como os Comandos Funcionam](docs/pt-BR/how-commands-work.md) (onde você realmente digita `/opsx:propose`).
+**Comece aqui:** a **[Home da Documentação](docs/pt-BR/README.md)** mapeia tudo. Novo no BR-OpenSpec? Leia [Primeiros Passos](docs/pt-BR/getting-started.md), depois [Como os Comandos Funcionam](docs/pt-BR/how-commands-work.md) (onde você realmente digita `/openspec-propose`).
 
 → **[Primeiros Passos](docs/pt-BR/getting-started.md)**: primeiros passos<br>
-→ **[Explore Primeiro](docs/pt-BR/explore.md)**: pense com `/opsx:explore` antes de se comprometer<br>
+→ **[Explore Primeiro](docs/pt-BR/explore.md)**: pense com `/openspec-explore` antes de se comprometer<br>
 → **[Como os Comandos Funcionam](docs/pt-BR/how-commands-work.md)**: onde os slash commands rodam vs a CLI<br>
 → **[Conceitos Essenciais em Resumo](docs/pt-BR/overview.md)**: todo o modelo mental, uma página<br>
 → **[Exemplos e Receitas](docs/pt-BR/examples.md)**: mudanças reais, do início ao fim<br>
@@ -157,6 +165,7 @@ Ambos estão no perfil padrão. Se você quiser o fluxo de trabalho expandido (`
 → **[Conceitos](docs/pt-BR/concepts.md)**: como tudo se encaixa<br>
 → **[Multi-Idioma](docs/pt-BR/multi-language.md)**: suporte a múltiplos idiomas<br>
 → **[Personalização](docs/pt-BR/customization.md)**: faça do seu jeito<br>
+→ **[Upgrade para o 3.0](docs/pt-BR/upgrade-to-3.md)**: migrando dos comandos da 2.x para as skills compartilhadas/globais do 3.0<br>
 → **[FAQ](docs/pt-BR/faq.md)** · **[Solução de Problemas](docs/pt-BR/troubleshooting.md)** · **[Glossário](docs/pt-BR/glossary.md)**: ajuda rápida
 
 
@@ -188,7 +197,9 @@ Assistentes de codificação com IA são poderosos, mas imprevisíveis quando os
 
 ## Atualizando o BR-OpenSpec
 
-**Atualize o pacote**
+**Atualize a CLI**
+
+Na instalação standalone, rode `openspec install`. Se instalou via npm:
 
 ```bash
 npm install -g @dynamicworks/br-openspec@latest
@@ -196,7 +207,7 @@ npm install -g @dynamicworks/br-openspec@latest
 
 **Atualize as instruções do agente**
 
-Execute dentro de cada projeto para regenerar a orientação da IA e garantir que os slash commands mais recentes estejam ativos:
+Rode uma vez para atualizar as skills globais na sua máquina. Se sua equipe versiona as skills no Git (`--scope project`), rode em cada projeto que as versiona:
 
 ```bash
 openspec update
@@ -218,7 +229,7 @@ openspec tools --remove windsurf
 
 **Higiene de contexto**: O BR-OpenSpec se beneficia de uma janela de contexto limpa. Limpe seu contexto antes de iniciar a implementação e mantenha uma boa higiene de contexto ao longo da sua sessão.
 
-**Palavras-chave do formato de spec ficam em inglês**: O BR-OpenSpec é PT-BR first, mas o formato de spec é um protocolo lido pelas ferramentas. Os marcadores estruturais (`## ADDED Requirements`, `### Requirement:`, `#### Scenario:`) e as palavras-chave normativas/de cenário (RFC 2119 — `MUST`, `SHALL`, `SHOULD`, `MAY`, … — além de `WHEN`, `THEN`, `AND`, `GIVEN`, `ELSE`) são sempre escritas em inglês e em CAIXA ALTA; apenas o texto descritivo fica em português. Traduzir essas palavras-chave quebra o `openspec validate`. Veja a lista completa em [AGENTS.md](AGENTS.md#reserved-english-terms-never-translate).
+**Palavras-chave do formato de spec ficam em inglês**: O BR-OpenSpec é PT-BR first, mas o formato de spec é um protocolo lido pelas ferramentas. Os marcadores estruturais (`## ADDED Requirements`, `### Requirement:`, `#### Scenario:`) e as palavras-chave normativas/de cenário (RFC 2119 — `MUST`, `SHALL`, `SHOULD`, `MAY`, … — além de `WHEN`, `THEN`, `AND`, `GIVEN`, `ELSE`) são sempre escritas em inglês e em CAIXA ALTA; apenas o texto descritivo fica em português. Omitir `SHALL`/`MUST` em um requisito faz o `openspec validate` emitir um WARNING (erro só com `--strict`); traduzir os marcadores estruturais quebra o parsing de specs e mudanças. Veja a lista completa em [AGENTS.md](AGENTS.md#reserved-english-terms-never-translate).
 
 ## Contribuindo
 
@@ -247,7 +258,9 @@ O BR-OpenSpec coleta estatísticas de uso anônimas.
 
 Coletamos apenas nomes de comandos e versão para entender padrões de uso. Sem argumentos, caminhos, conteúdo ou PII. Desativado automaticamente em CI.
 
-**Desativar:** `export OPENSPEC_TELEMETRY=0` ou `export DO_NOT_TRACK=1`
+**Desativar (qualquer uma das opções basta):**
+- `openspec config set telemetry.enabled false` (configuração global; ausente significa ligado)
+- `export OPENSPEC_TELEMETRY=0` ou `export DO_NOT_TRACK=1` (o ambiente tem precedência sobre a configuração)
 
 </details>
 

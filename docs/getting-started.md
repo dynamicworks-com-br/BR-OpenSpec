@@ -5,7 +5,7 @@ This guide explains how BR-OpenSpec works after you've installed and initialized
 > **Where do I type these commands?** Two places, and mixing them up is the most common early stumble.
 >
 > - `openspec ...` commands (like `openspec init`) run in your **terminal**.
-> - `/opsx:...` commands (like `/opsx:propose`) run in your **AI assistant's chat**, the same box where you'd ask it to write code.
+> - `/openspec-...` commands (like `/openspec-propose`) run in your **AI assistant's chat**, the same box where you'd ask it to write code.
 >
 > There's no separate "interactive mode" to start. You just type the slash command in chat and your assistant takes it from there. Full explanation: [How Commands Work](how-commands-work.md).
 
@@ -14,19 +14,19 @@ This guide explains how BR-OpenSpec works after you've installed and initialized
 The whole loop, with each step labeled by where it happens:
 
 ```text
-TERMINAL   $ npm install -g @dynamicworks/br-openspec@latest
+TERMINAL   $ curl -fsSL https://raw.githubusercontent.com/dynamicworks-com-br/BR-OpenSpec/main/scripts/binary/install.sh | sh
 TERMINAL   $ cd your-project && openspec init
-AI CHAT      /opsx:explore                    (optional: think it through first)
-AI CHAT      /opsx:propose add-dark-mode      (AI drafts the plan; you review it)
-AI CHAT      /opsx:apply                      (AI builds it)
-AI CHAT      /opsx:archive                    (specs updated, change filed away)
+AI CHAT      /openspec-explore                    (optional: think it through first)
+AI CHAT      /openspec-propose add-dark-mode      (AI drafts the plan; you review it)
+AI CHAT      /openspec-apply-change                      (AI builds it)
+AI CHAT      /openspec-archive-change                    (specs updated, change filed away)
 ```
 
-Two terminal steps to set up, then you live in chat. The rest of this guide unpacks what each step does and what you'll see.
+Two terminal steps to set up, then you live in chat. (Windows, npm, and other ways to install are in [Installation](installation.md).) The rest of this guide unpacks what each step does and what you'll see.
 
 **Don't want to do the terminal part yourself?** Paste the [setup prompt](installation.md#install-with-your-ai-assistant) into your assistant and it handles both lines, then reports what it created.
 
-> **Not sure what to build yet? Start with `/opsx:explore`.** It's a no-stakes thinking partner that reads your codebase, weighs options, and sharpens a fuzzy idea into a concrete plan, all before any artifact or code exists. When the picture is clear, it hands off to `/opsx:propose`. This is the single best habit for working with an AI that will otherwise confidently build the wrong thing. See the [Explore guide](explore.md).
+> **Not sure what to build yet? Start with `/openspec-explore`.** It's a no-stakes thinking partner that reads your codebase, weighs options, and sharpens a fuzzy idea into a concrete plan, all before any code gets written. When the picture is clear, it hands off to `/openspec-propose`. This is the single best habit for working with an AI that will otherwise confidently build the wrong thing. See the [Explore guide](explore.md).
 
 ## How It Works
 
@@ -35,16 +35,16 @@ BR-OpenSpec helps you and your AI coding assistant agree on what to build before
 **Default quick path (core profile):**
 
 ```text
-/opsx:explore ──► /opsx:propose ──► /opsx:apply ──► /opsx:sync ──► /opsx:archive
+/openspec-explore ──► /openspec-propose ──► /openspec-apply-change ──► /openspec-sync-specs ──► /openspec-archive-change
    (optional)
 ```
 
-Start with `/opsx:explore` when you're figuring out what to do, or jump straight to `/opsx:propose` when you already know. Explore is in the default profile, so it's always there when you want it.
+Start with `/openspec-explore` when you're figuring out what to do, or jump straight to `/openspec-propose` when you already know. Explore is in the default profile, so it's always there when you want it.
 
 **Expanded path (custom workflow selection):**
 
 ```text
-/opsx:new ──► /opsx:ff or /opsx:continue ──► /opsx:apply ──► /opsx:verify ──► /opsx:archive
+/openspec-new-change ──► /openspec-ff-change or /openspec-continue-change ──► /openspec-apply-change ──► /openspec-verify-change ──► /openspec-archive-change
 ```
 
 The default global profile is `core`, which includes `propose`, `explore`, `apply`, `update`, `sync`, and `archive`. You can enable the expanded workflow commands with `openspec config profile` and then `openspec update`.
@@ -152,7 +152,7 @@ Let's walk through adding dark mode to an application.
 ### 1. Start the Change (Default)
 
 ```text
-You: /opsx:propose add-dark-mode
+You: /openspec-propose add-dark-mode
 
 AI:  Created openspec/changes/add-dark-mode/
      ✓ proposal.md — why we're doing this, what's changing
@@ -162,7 +162,7 @@ AI:  Created openspec/changes/add-dark-mode/
      Ready for implementation!
 ```
 
-If you've enabled the expanded workflow profile, you can also do this as two steps: `/opsx:new` then `/opsx:ff` (or `/opsx:continue` incrementally).
+If you've enabled the expanded workflow profile, you can also do this as two steps: `/openspec-new-change` then `/openspec-ff-change` (or `/openspec-continue-change` incrementally).
 
 ### 2. What Gets Created
 
@@ -230,7 +230,7 @@ The system SHALL allow users to choose between light and dark themes.
 ### 3. Implement
 
 ```
-You: /opsx:apply
+You: /openspec-apply-change
 
 AI:  Working through tasks...
      ✓ 1.1 Created ThemeContext with light/dark state
@@ -246,7 +246,7 @@ During implementation, if you discover the design needs adjustment, just update 
 ### 4. Archive
 
 ```
-You: /opsx:archive
+You: /openspec-archive-change
 
 AI:  Archiving add-dark-mode...
      ✓ Merged specs into openspec/specs/ui/spec.md
@@ -276,7 +276,7 @@ openspec view
 
 ## Next Steps
 
-- [Explore First](explore.md) - Use `/opsx:explore` to think through an idea before you commit
+- [Explore First](explore.md) - Use `/openspec-explore` to think through an idea before you commit
 - [Reviewing a Change](reviewing-changes.md) - What to check in the plan the AI drafts, before any code
 - [Writing Good Specs](writing-specs.md) - What a strong requirement and scenario look like
 - [Using BR-OpenSpec in an Existing Project](existing-projects.md) - Start on a large brownfield codebase

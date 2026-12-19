@@ -2,9 +2,9 @@
 
 Everything in the other guides works the same whether you're solo or on a team of twenty. What changes on a team is the questions around the edges: where do the specs live, how do teammates review a plan, and how does any of this fit the pull-request flow we already have?
 
-The short answer: a change is just files, and BR-OpenSpec never touches git. So it fits your existing workflow instead of replacing it. This page spells out the conventions that work well.
+The short answer: a change is just files, and BR-OpenSpec never commits, pushes, or pulls your project. So it fits your existing workflow instead of replacing it. This page spells out the conventions that work well.
 
-## One rule: BR-OpenSpec doesn't touch git
+## One rule: BR-OpenSpec doesn't commit or sync your project
 
 BR-OpenSpec reads and writes plain Markdown under `openspec/`. It never commits, branches, pushes, or pulls in your project. That means:
 
@@ -19,17 +19,17 @@ The workflow that works well maps a change onto a branch and a pull request:
 ```
 git switch -c add-dark-mode        start a branch, as usual
    │
-/opsx:propose add-dark-mode        draft the plan (proposal + specs + tasks)
+/openspec-propose add-dark-mode        draft the plan (proposal + specs + tasks)
    │
 REVIEW THE PLAN                    you read it before any code — see Reviewing a Change
    │
-/opsx:apply                        build it; artifacts + code change together
+/openspec-apply-change                        build it; artifacts + code change together
    │
 git commit && open a PR            the PR contains the spec delta AND the code
    │
 teammate reviews, merges
    │
-/opsx:archive                      fold the delta into specs/, move the change to archive/
+/openspec-archive-change                      fold the delta into specs/, move the change to archive/
 ```
 
 The plan and the code live side by side in the same branch, so your teammates review both together, and six months later the archived spec still explains why the code looks the way it does.
@@ -53,7 +53,7 @@ Archiving folds a change's deltas into your main `openspec/specs/` and moves the
 - **Archive after the PR merges (recommended).** The branch carries the active change; once it's merged to your main branch, archive there (often a tiny follow-up commit or a scheduled cleanup). This keeps the shared `specs/` moving forward only with work that actually shipped.
 - **Archive inside the PR.** Simpler for small teams: the same PR that adds the code also syncs and archives. The tradeoff is that your `specs/` diff and your code diff land together, which can make the PR noisier.
 
-Pick one and be consistent. Either way, `/opsx:archive` checks that tasks are complete and offers to sync first, so nothing merges half-finished by accident.
+Pick one and be consistent. Either way, `/openspec-archive-change` checks that tasks are complete and offers to sync first, so nothing merges half-finished by accident.
 
 ## Two people, parallel changes
 
@@ -65,9 +65,10 @@ Because changes are separate folders, they don't collide:
 
 ## When planning outgrows one repo
 
-Everything above assumes the plan lives in the code repo's own `openspec/` folder, which is the right default. When work genuinely spans several repos — one feature touching three services, or requirements one team owns and others consume — keep one `openspec/` per repo and coordinate by convention: matching change names across repos, links between the proposals, and each repo's specs describing its own side of the behavior.
+Everything above assumes the plan lives in the code repo's own `openspec/` folder, which is the right default. When work genuinely spans several repos — one feature touching three services, or requirements one team owns and others consume — keep one `openspec/` per repo and coordinate by convention: matching change names across repos, links between the proposals, and each repo's specs describing its own side of the behavior. If multiple repositories should share the same schema, rules, guidance, and lifecycle actions, link a [preset collection](presets.md).
 
 ## Where to go next
 
+- [Presets](presets.md) — share the same OpenSpec setup across multiple repositories.
 - [Reviewing a Change](reviewing-changes.md) — the review pass, now inside your PR.
 - [Writing Good Specs](writing-specs.md) — including how to right-size a change so it fits one branch.

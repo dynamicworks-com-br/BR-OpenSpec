@@ -11,7 +11,7 @@ vi.mock('@inquirer/prompts', () => ({
 }));
 
 async function runConfigCommand(args: string[]): Promise<void> {
-  const { registerConfigCommand } = await import('../../src/commands/config.js');
+  const { registerConfigCommand } = await import('../../src/cli/commands/config.js');
   const program = new Command();
   registerConfigCommand(program);
   await program.parseAsync(['node', 'openspec', 'config', ...args]);
@@ -98,29 +98,36 @@ describe('config profile interactive flow', () => {
       'openspec-update-change',
       'openspec-sync-specs',
       'openspec-archive-change',
+      // The router, installed with every profile.
+      'openspec',
     ];
+    // As 2.0 writes them: one shared copy, Claude's links to it, Claude listed.
     for (const dirName of coreSkillDirs) {
-      const skillPath = path.join(projectDir, '.claude', 'skills', dirName, 'SKILL.md');
-      fs.mkdirSync(path.dirname(skillPath), { recursive: true });
-      fs.writeFileSync(skillPath, `name: ${dirName}\n`, 'utf-8');
+      const sharedDir = path.join(projectDir, '.agents', 'skills', dirName);
+      fs.mkdirSync(sharedDir, { recursive: true });
+      fs.writeFileSync(path.join(sharedDir, 'SKILL.md'), `name: ${dirName}\n`, 'utf-8');
+      const linkPath = path.join(projectDir, '.claude', 'skills', dirName);
+      fs.mkdirSync(path.dirname(linkPath), { recursive: true });
+      fs.symlinkSync(
+        process.platform === 'win32' ? sharedDir : path.join('..', '..', '.agents', 'skills', dirName),
+        linkPath,
+        process.platform === 'win32' ? 'junction' : 'dir'
+      );
     }
-
-    const coreCommands = ['propose', 'explore', 'apply', 'update', 'sync', 'archive'];
-    for (const commandId of coreCommands) {
-      const commandPath = path.join(projectDir, '.claude', 'commands', 'opsx', `${commandId}.md`);
-      fs.mkdirSync(path.dirname(commandPath), { recursive: true });
-      fs.writeFileSync(commandPath, `# ${commandId}\n`, 'utf-8');
-    }
+    fs.writeFileSync(path.join(projectDir, '.agents', 'skills', '.openspec-target'), 'claude own-files\n', 'utf-8');
   }
 
   function addExtraVerifyWorkflowArtifacts(projectDir: string): void {
-    const verifySkillPath = path.join(projectDir, '.claude', 'skills', 'openspec-verify-change', 'SKILL.md');
-    fs.mkdirSync(path.dirname(verifySkillPath), { recursive: true });
-    fs.writeFileSync(verifySkillPath, 'name: openspec-verify-change\n', 'utf-8');
-
-    const verifyCommandPath = path.join(projectDir, '.claude', 'commands', 'opsx', 'verify.md');
-    fs.mkdirSync(path.dirname(verifyCommandPath), { recursive: true });
-    fs.writeFileSync(verifyCommandPath, '# verify\n', 'utf-8');
+    // As 2.0 writes it: the shared copy and Claude's link to it.
+    const dirName = 'openspec-verify-change';
+    const sharedDir = path.join(projectDir, '.agents', 'skills', dirName);
+    fs.mkdirSync(sharedDir, { recursive: true });
+    fs.writeFileSync(path.join(sharedDir, 'SKILL.md'), `name: ${dirName}\n`, 'utf-8');
+    fs.symlinkSync(
+      process.platform === 'win32' ? sharedDir : path.join('..', '..', '.agents', 'skills', dirName),
+      path.join(projectDir, '.claude', 'skills', dirName),
+      process.platform === 'win32' ? 'junction' : 'dir'
+    );
   }
 
   beforeEach(() => {
@@ -134,6 +141,12 @@ describe('config profile interactive flow', () => {
     originalExitCode = process.exitCode;
 
     process.env.XDG_CONFIG_HOME = tempDir;
+    // Never the real home: Codex prompts there would count as a tool here.
+    process.env.CODEX_HOME = path.join(tempDir, 'codex-home');
+    // Nor for global-skill tools (MiniMax Code's ~/.minimax/skills): an
+    // in-process update would detect and rewrite them.
+    process.env.HOME = path.join(tempDir, 'home');
+    process.env.USERPROFILE = path.join(tempDir, 'home');
     process.chdir(tempDir);
     (process.stdout as NodeJS.WriteStream & { isTTY?: boolean }).isTTY = true;
     process.exitCode = undefined;
@@ -155,37 +168,20 @@ describe('config profile interactive flow', () => {
     vi.clearAllMocks();
   });
 
-  it('delivery-only action should not invoke workflow checkbox prompt', async () => {
-    const { saveGlobalConfig, getGlobalConfig } = await import('../../src/core/global-config.js');
-    const { select, checkbox } = await getPromptMocks();
-
-    saveGlobalConfig({ featureFlags: {}, profile: 'core', delivery: 'both', workflows: ['propose', 'explore', 'apply', 'sync', 'archive'] });
-    select.mockResolvedValueOnce('delivery');
-    select.mockResolvedValueOnce('skills');
-
-    await runConfigCommand(['profile']);
-
-    expect(checkbox).not.toHaveBeenCalled();
-    expect(select).toHaveBeenCalledTimes(2);
-    expect(getGlobalConfig().delivery).toBe('skills');
-  });
-
   it('action picker should use configure wording and describe each path', async () => {
     const { saveGlobalConfig } = await import('../../src/core/global-config.js');
     const { select } = await getPromptMocks();
 
-    saveGlobalConfig({ featureFlags: {}, profile: 'core', delivery: 'both', workflows: ['propose', 'explore', 'apply', 'sync', 'archive'] });
+    saveGlobalConfig({ featureFlags: {}, profile: 'core', delivery: 'both', workflows: ['propose', 'explore', 'apply', 'update', 'sync', 'archive'] });
     select.mockResolvedValueOnce('keep');
 
     await runConfigCommand(['profile']);
 
     const firstCall = select.mock.calls[0][0];
     expect(firstCall.message).toBe('O que você deseja configurar?');
+    // OpenSpec 2.0 installs skills only, so there is no delivery to configure.
+    expect(firstCall.choices.map((choice: { value: string }) => choice.value)).toEqual(['workflows', 'keep']);
     expect(firstCall.choices).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        value: 'delivery',
-        description: 'Altera onde os fluxos de trabalho são instalados',
-      }),
       expect.objectContaining({
         value: 'workflows',
         description: 'Altera quais ações de fluxo de trabalho estão disponíveis',
@@ -202,7 +198,7 @@ describe('config profile interactive flow', () => {
     const { ALL_WORKFLOWS } = await import('../../src/core/profiles.js');
     const { select, checkbox } = await getPromptMocks();
 
-    saveGlobalConfig({ featureFlags: {}, profile: 'core', delivery: 'both', workflows: ['propose', 'explore', 'apply', 'sync', 'archive'] });
+    saveGlobalConfig({ featureFlags: {}, profile: 'core', delivery: 'both', workflows: ['propose', 'explore', 'apply', 'update', 'sync', 'archive'] });
     select.mockResolvedValueOnce('workflows');
     checkbox.mockResolvedValueOnce(['propose', 'explore']);
 
@@ -212,12 +208,20 @@ describe('config profile interactive flow', () => {
     expect(checkbox).toHaveBeenCalledTimes(1);
     const checkboxCall = checkbox.mock.calls[0][0];
     expect(checkboxCall.pageSize).toBe(ALL_WORKFLOWS.length);
-    expect(checkboxCall.theme).toEqual({
-      icon: {
-        checked: '[x]',
-        unchecked: '[ ]',
-      },
+    // `instructions` foi removida no @inquirer/checkbox v5; a dica de teclas
+    // localizada entra por theme.style.keysHelpTip.
+    expect(checkboxCall).not.toHaveProperty('instructions');
+    expect(checkboxCall.theme.icon).toEqual({
+      checked: '[x]',
+      unchecked: '[ ]',
     });
+    expect(typeof checkboxCall.theme.style.keysHelpTip).toBe('function');
+    const keysHelpTip = checkboxCall.theme.style.keysHelpTip([
+      ['space', 'select'],
+      ['⏎', 'submit'],
+    ]);
+    expect(keysHelpTip).toContain('espaço');
+    expect(keysHelpTip).toContain('alternar');
     const proposeChoice = checkboxCall.choices.find((choice: { value: string }) => choice.value === 'propose');
     const onboardChoice = checkboxCall.choices.find((choice: { value: string }) => choice.value === 'onboard');
     expect(proposeChoice.checked).toBe(true);
@@ -225,30 +229,13 @@ describe('config profile interactive flow', () => {
     expect(getGlobalConfig().workflows).toEqual(['propose', 'explore']);
   });
 
-  it('delivery picker should mark current option inline', async () => {
-    const { saveGlobalConfig } = await import('../../src/core/global-config.js');
-    const { select } = await getPromptMocks();
-
-    saveGlobalConfig({ featureFlags: {}, profile: 'custom', delivery: 'commands', workflows: ['explore'] });
-    select.mockResolvedValueOnce('delivery');
-    select.mockResolvedValueOnce('commands');
-
-    await runConfigCommand(['profile']);
-
-    expect(select).toHaveBeenCalledTimes(2);
-    const secondCall = select.mock.calls[1][0];
-    expect(secondCall.choices).toEqual(expect.arrayContaining([
-      expect.objectContaining({ value: 'commands', name: 'Apenas commands [atual]' }),
-    ]));
-  });
-
   it('workflow picker should use friendly names with descriptions', async () => {
     const { saveGlobalConfig } = await import('../../src/core/global-config.js');
     const { select, checkbox } = await getPromptMocks();
 
-    saveGlobalConfig({ featureFlags: {}, profile: 'core', delivery: 'both', workflows: ['propose', 'explore', 'apply', 'sync', 'archive'] });
+    saveGlobalConfig({ featureFlags: {}, profile: 'core', delivery: 'both', workflows: ['propose', 'explore', 'apply', 'update', 'sync', 'archive'] });
     select.mockResolvedValueOnce('workflows');
-    checkbox.mockResolvedValueOnce(['propose', 'explore', 'apply', 'sync', 'archive']);
+    checkbox.mockResolvedValueOnce(['propose', 'explore', 'apply', 'update', 'sync', 'archive']);
 
     await runConfigCommand(['profile']);
 
@@ -270,15 +257,15 @@ describe('config profile interactive flow', () => {
 
   it('selecting current values only should be a no-op and should not ask apply', async () => {
     const { saveGlobalConfig, getGlobalConfigPath } = await import('../../src/core/global-config.js');
-    const { select, confirm } = await getPromptMocks();
+    const { select, checkbox, confirm } = await getPromptMocks();
 
-    saveGlobalConfig({ featureFlags: {}, profile: 'core', delivery: 'both', workflows: ['propose', 'explore', 'apply', 'sync', 'archive'] });
+    saveGlobalConfig({ featureFlags: {}, profile: 'core', delivery: 'both', workflows: ['propose', 'explore', 'apply', 'update', 'sync', 'archive'] });
     const configPath = getGlobalConfigPath();
     const beforeContent = fs.readFileSync(configPath, 'utf-8');
 
     fs.mkdirSync(path.join(tempDir, 'openspec'), { recursive: true });
-    select.mockResolvedValueOnce('delivery');
-    select.mockResolvedValueOnce('both');
+    select.mockResolvedValueOnce('workflows');
+    checkbox.mockResolvedValueOnce(['propose', 'explore', 'apply', 'update', 'sync', 'archive']);
 
     await runConfigCommand(['profile']);
 
@@ -288,11 +275,35 @@ describe('config profile interactive flow', () => {
     expect(consoleLogSpy).toHaveBeenCalledWith('Nenhuma alteração na configuração.');
   });
 
+  it('should preserve a custom profile when dependency expansion matches the core set', async () => {
+    const { saveGlobalConfig, getGlobalConfig, getGlobalConfigPath } = await import('../../src/core/global-config.js');
+    const { select, checkbox, confirm } = await getPromptMocks();
+
+    saveGlobalConfig({
+      featureFlags: {},
+      profile: 'custom',
+      delivery: 'both',
+      workflows: ['propose', 'explore', 'apply', 'update', 'archive'],
+    });
+    const configPath = getGlobalConfigPath();
+    const beforeContent = fs.readFileSync(configPath, 'utf-8');
+
+    select.mockResolvedValueOnce('workflows');
+    checkbox.mockResolvedValueOnce(['propose', 'explore', 'apply', 'update', 'sync', 'archive']);
+
+    await runConfigCommand(['profile']);
+
+    expect(getGlobalConfig().profile).toBe('custom');
+    expect(fs.readFileSync(configPath, 'utf-8')).toBe(beforeContent);
+    expect(confirm).not.toHaveBeenCalled();
+    expect(consoleLogSpy).toHaveBeenCalledWith('Nenhuma alteração na configuração.');
+  });
+
   it('keep action should warn when project files drift from global config', async () => {
     const { saveGlobalConfig } = await import('../../src/core/global-config.js');
     const { select } = await getPromptMocks();
 
-    saveGlobalConfig({ featureFlags: {}, profile: 'core', delivery: 'both', workflows: ['propose', 'explore', 'apply', 'sync', 'archive'] });
+    saveGlobalConfig({ featureFlags: {}, profile: 'core', delivery: 'both', workflows: ['propose', 'explore', 'apply', 'update', 'sync', 'archive'] });
     setupDriftedProjectArtifacts(tempDir);
     select.mockResolvedValueOnce('keep');
 
@@ -306,7 +317,7 @@ describe('config profile interactive flow', () => {
     const { saveGlobalConfig } = await import('../../src/core/global-config.js');
     const { select } = await getPromptMocks();
 
-    saveGlobalConfig({ featureFlags: {}, profile: 'core', delivery: 'both', workflows: ['propose', 'explore', 'apply', 'sync', 'archive'] });
+    saveGlobalConfig({ featureFlags: {}, profile: 'core', delivery: 'both', workflows: ['propose', 'explore', 'apply', 'update', 'sync', 'archive'] });
     setupSyncedCoreBothArtifacts(tempDir);
     select.mockResolvedValueOnce('keep');
 
@@ -318,12 +329,12 @@ describe('config profile interactive flow', () => {
 
   it('effective no-op after prompts should warn when project files drift', async () => {
     const { saveGlobalConfig } = await import('../../src/core/global-config.js');
-    const { select, confirm } = await getPromptMocks();
+    const { select, checkbox, confirm } = await getPromptMocks();
 
-    saveGlobalConfig({ featureFlags: {}, profile: 'core', delivery: 'both', workflows: ['propose', 'explore', 'apply', 'sync', 'archive'] });
+    saveGlobalConfig({ featureFlags: {}, profile: 'core', delivery: 'both', workflows: ['propose', 'explore', 'apply', 'update', 'sync', 'archive'] });
     setupDriftedProjectArtifacts(tempDir);
-    select.mockResolvedValueOnce('delivery');
-    select.mockResolvedValueOnce('both');
+    select.mockResolvedValueOnce('workflows');
+    checkbox.mockResolvedValueOnce(['propose', 'explore', 'apply', 'update', 'sync', 'archive']);
 
     await runConfigCommand(['profile']);
 
@@ -336,7 +347,7 @@ describe('config profile interactive flow', () => {
     const { saveGlobalConfig } = await import('../../src/core/global-config.js');
     const { select } = await getPromptMocks();
 
-    saveGlobalConfig({ featureFlags: {}, profile: 'core', delivery: 'both', workflows: ['propose', 'explore', 'apply', 'sync', 'archive'] });
+    saveGlobalConfig({ featureFlags: {}, profile: 'core', delivery: 'both', workflows: ['propose', 'explore', 'apply', 'update', 'sync', 'archive'] });
     setupSyncedCoreBothArtifacts(tempDir);
     addExtraVerifyWorkflowArtifacts(tempDir);
     select.mockResolvedValueOnce('keep');
@@ -349,18 +360,18 @@ describe('config profile interactive flow', () => {
 
   it('changed config should save and ask apply when inside project', async () => {
     const { saveGlobalConfig, getGlobalConfig } = await import('../../src/core/global-config.js');
-    const { select, confirm } = await getPromptMocks();
+    const { select, checkbox, confirm } = await getPromptMocks();
 
-    saveGlobalConfig({ featureFlags: {}, profile: 'core', delivery: 'both', workflows: ['propose', 'explore', 'apply', 'sync', 'archive'] });
+    saveGlobalConfig({ featureFlags: {}, profile: 'core', delivery: 'both', workflows: ['propose', 'explore', 'apply', 'update', 'sync', 'archive'] });
     fs.mkdirSync(path.join(tempDir, 'openspec'), { recursive: true });
 
-    select.mockResolvedValueOnce('delivery');
-    select.mockResolvedValueOnce('skills');
+    select.mockResolvedValueOnce('workflows');
+    checkbox.mockResolvedValueOnce(['propose', 'explore', 'apply']);
     confirm.mockResolvedValueOnce(false);
 
     await runConfigCommand(['profile']);
 
-    expect(getGlobalConfig().delivery).toBe('skills');
+    expect(getGlobalConfig().workflows).toEqual(['propose', 'explore', 'apply']);
     expect(confirm).toHaveBeenCalledWith({
       message: 'Aplicar alterações a este projeto agora?',
       default: true,
@@ -369,7 +380,7 @@ describe('config profile interactive flow', () => {
 
   it('confirmed project apply should update in process without resolving openspec from PATH', async () => {
     const { saveGlobalConfig, getGlobalConfig } = await import('../../src/core/global-config.js');
-    const { select, confirm } = await getPromptMocks();
+    const { select, checkbox, confirm } = await getPromptMocks();
 
     saveGlobalConfig({ featureFlags: {}, profile: 'core', delivery: 'both', workflows: ['propose', 'explore', 'apply', 'update', 'sync', 'archive'] });
     fs.mkdirSync(path.join(tempDir, 'openspec'), { recursive: true });
@@ -377,31 +388,31 @@ describe('config profile interactive flow', () => {
     fs.mkdirSync(emptyBinDir);
     vi.stubEnv('PATH', emptyBinDir);
 
-    select.mockResolvedValueOnce('delivery');
-    select.mockResolvedValueOnce('skills');
+    select.mockResolvedValueOnce('workflows');
+    checkbox.mockResolvedValueOnce(['propose', 'explore', 'apply']);
     confirm.mockResolvedValueOnce(true);
 
     await runConfigCommand(['profile']);
 
-    expect(getGlobalConfig().delivery).toBe('skills');
+    expect(getGlobalConfig().workflows).toEqual(['propose', 'explore', 'apply']);
     expect(process.exitCode).toBeUndefined();
     expect(consoleErrorSpy).not.toHaveBeenCalled();
     expect(consoleLogSpy).toHaveBeenCalledWith('Nenhuma ferramenta configurada encontrada.');
-    expect(consoleLogSpy).toHaveBeenCalledWith('Configuração atualizada. Execute `openspec update` nos seus projetos para aplicar.');
+    expect(consoleLogSpy).toHaveBeenCalledWith('Execute `openspec update` nos seus outros projetos para aplicar.');
   });
 
   it('confirmed project apply should report the update failure reason', async () => {
     const { saveGlobalConfig } = await import('../../src/core/global-config.js');
     const { UpdateCommand } = await import('../../src/core/update.js');
-    const { select, confirm } = await getPromptMocks();
+    const { select, checkbox, confirm } = await getPromptMocks();
 
     saveGlobalConfig({ featureFlags: {}, profile: 'core', delivery: 'both', workflows: ['propose', 'explore', 'apply', 'update', 'sync', 'archive'] });
     fs.mkdirSync(path.join(tempDir, 'openspec'), { recursive: true });
     const executeSpy = vi.spyOn(UpdateCommand.prototype, 'execute')
       .mockRejectedValueOnce(new Error('permission denied'));
 
-    select.mockResolvedValueOnce('delivery');
-    select.mockResolvedValueOnce('skills');
+    select.mockResolvedValueOnce('workflows');
+    checkbox.mockResolvedValueOnce(['propose', 'explore', 'apply']);
     confirm.mockResolvedValueOnce(true);
 
     try {

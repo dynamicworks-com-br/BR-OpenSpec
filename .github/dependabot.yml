@@ -1,5 +1,16 @@
 version: 2
 
+# Dependabot does not manage two dependency surfaces in this repo:
+#   1. pnpm `overrides` (package.json, required by pnpm 9.15.9) — transitive
+#      version pins that remediate advisories Dependabot can't otherwise reach.
+#      It never bumps or removes these; review them periodically once upstream
+#      ranges include the patched versions.
+
+#   2. The Nix flake (flake.nix / flake.lock). Update nixpkgs manually with
+#      `nix flake update`; there is no Dependabot ecosystem for Nix. Note that the
+#      pnpmDeps FOD hash in flake.nix must be regenerated on any lockfile change
+#      (`scripts/update-flake.sh`).
+
 updates:
   # Published CLI package
   - package-ecosystem: npm
@@ -16,6 +27,13 @@ updates:
       semver-minor-days: 7
       semver-patch-days: 3
     open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: "@types/node"
+        update-types:
+          - version-update:semver-major
+      - dependency-name: "typescript"
+        update-types:
+          - version-update:semver-major
     commit-message:
       prefix: chore
       include: scope

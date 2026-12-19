@@ -2,7 +2,9 @@
 
 ## Purpose
 Provide programmatic utilities for creating and validating OpenSpec change directories.
+
 ## Requirements
+
 ### Requirement: Change Creation
 The system SHALL provide a function to create new change directories programmatically.
 
@@ -75,4 +77,3 @@ The system SHALL record the `created` value in metadata for a newly created chan
 - **AND** the current instant is `2026-07-14T16:30:00.000Z`
 - **WHEN** the user creates a change
 - **THEN** the new change's `.openspec.yaml` contains `created: 2026-07-15`
-

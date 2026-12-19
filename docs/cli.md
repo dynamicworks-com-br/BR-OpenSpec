@@ -1,17 +1,18 @@
 # CLI Reference
 
-The BR-OpenSpec CLI (`openspec`) provides terminal commands for project setup, validation, status inspection, and management. These commands complement the AI slash commands (like `/opsx:propose`) documented in [Commands](commands.md).
+The BR-OpenSpec CLI (`openspec`) provides terminal commands for project setup, validation, status inspection, and management. These commands complement the AI slash commands (like `/openspec-propose`) documented in [Commands](commands.md).
 
 ## Summary
 
 | Category | Commands | Purpose |
 |----------|----------|---------|
-| **Setup** | `init`, `update` | Initialize and update BR-OpenSpec in your project |
-| **Browsing** | `list`, `view`, `show` | Explore changes and specs |
-| **Validation** | `validate` | Check changes and specs for issues |
-| **Lifecycle** | `archive` | Finalize completed changes |
-| **Workflow** | `status`, `instructions`, `templates`, `schemas` | Artifact-driven workflow support |
+| **Setup** | `init`, `update`, `install`, `tools` | Initialize, update skills, manage tools, or install the standalone binary |
+| **Browsing** | `list`, `view`, `show`, `version` | Explore changes, specs, and CLI version/install info |
+| **Validation** | `validate` | Check changes, specs, and lifecycle config for issues |
+| **Lifecycle** | `archive`, `lifecycle actions` | Finalize completed changes and inspect lifecycle checkpoints |
+| **Workflow** | `status`, `instructions`, `templates`, `schemas`, `new change` | Artifact-driven workflow support |
 | **Schemas** | `schema init`, `schema fork`, `schema validate`, `schema which` | Create and manage custom workflows |
+| **Presets** | `preset add`, `preset update`, `preset extract` | Link, update, and extract shared project presets |
 | **Config** | `config` | View and modify settings |
 | **Utility** | `feedback`, `completion` | Feedback and shell integration |
 
@@ -42,10 +43,25 @@ These commands support `--json` output for programmatic use by AI agents and scr
 | `openspec list` | Browse changes/specs | `--json` for structured data |
 | `openspec show <item>` | Read content | `--json` for parsing |
 | `openspec validate` | Check for issues | `--all --json` for bulk validation |
-| `openspec status` | See artifact progress | `--json` for structured status |
-| `openspec instructions` | Get next steps | `--json` for agent instructions |
+| `openspec status` | See artifact progress | `--json` for structured status; `--all --json` for every active change in one report |
+| `openspec instructions` | Get next steps | `--json` for agent instructions (`create`, artifact IDs, `apply`, `archive`) |
+| `openspec lifecycle actions` | Inspect configured hooks | `--at <hook> --json` for read-only lifecycle actions |
+| `openspec update --dry-run` | Preview update changes | `--dry-run --json` for planned file changes |
+| `openspec version` | Check version/install info | `--json` (and `--check --json`) for structured version report |
 | `openspec templates` | Find template paths | `--json` for path resolution |
 | `openspec schemas` | List available schemas | `--json` for schema discovery |
+
+The JSON shape is language-neutral and matches upstream: field names, artifact
+ids, statuses, diagnostic codes (`change_error`, `severity: "error"`), and issue
+levels (`ERROR`, `WARNING`, `INFO`) are stable. The human-readable text carried
+inside those fields is Portuguese, because BR-OpenSpec's message catalog is
+pt-BR. That covers `issues[].message` from `openspec validate --json` and from
+`openspec validate --archived --json`, `status[].message` from
+`openspec status --all --json`, and `warning` from both
+`openspec instructions --json` and `openspec show --json --diff`. Parse on the
+keys and codes, never on the message text. (Some illustrative sample outputs on
+this page keep English placeholder text for readability; the shipped strings are
+pt-BR.)
 
 ---
 
@@ -67,11 +83,15 @@ These options work with all commands:
 
 Initialize BR-OpenSpec in your project. Creates the folder structure and configures AI tool integrations.
 
-Default behavior uses global config defaults: profile `core`, delivery `both`, workflows `propose, explore, apply, update, sync, archive`.
+Default behavior installs **skills only** using global config defaults: profile `core` (`propose, explore, apply, update, sync, archive`, plus the `/openspec` router skill) and global scope when all selected tools have a global skills directory. See [Upgrade to 3.0](upgrade-to-3.md).
 
 ```
 openspec init [path] [options]
 ```
+
+Use `--language <language>` to add a language instruction to a new project's
+`openspec/config.yaml`. For an existing project, edit the config's `context`
+field so BR-OpenSpec never overwrites project-specific guidance.
 
 **Arguments:**
 
@@ -83,18 +103,22 @@ openspec init [path] [options]
 
 | Option | Description |
 |--------|-------------|
-| `--tools <list>` | Configure AI tools non-interactively. Use `all`, `none`, or comma-separated list |
-| `--force` | Auto-cleanup legacy files without prompting |
+| `--tools <list>` | Configure AI tools non-interactively. Use `all`, `none`, or comma-separated list. Without `--force`, exits `1` if it would discard edited global skills |
+| `--scope <scope>` | Where skills live: `global` (this machine, shared across projects; default when all chosen tools support it) or `project` (committed in `.agents/skills/`) |
+| `--language <language>` | Write artifacts in this language when creating a new config |
+| `--force` | Auto-cleanup legacy files and discard affected global skill edits without prompting |
 | `--profile <profile>` | Override global profile for this init run (`core` or `custom`) |
 | `--no-animation` | Show a static welcome screen instead of the animated one |
+| `--copilot-cloud` | Set up GitHub Copilot [cloud coding-agent files](supported-tools.md#github-copilot-cloud-coding-agent) without prompting |
+| `--no-copilot-cloud` | Skip GitHub Copilot cloud coding-agent files without prompting |
 
 `--profile custom` uses whatever workflows are currently selected in global config (`openspec config profile`).
 
+For new setups, BR-OpenSpec resolves skill scope in this order: `1. --scope` → `2. OPENSPEC_SKILLS_SCOPE` → `3. Global skillsScope setting` (defaulting to global unless a chosen tool requires project scope or hosted Copilot is enabled). Existing projects keep their repo skills unless you pass `--scope global`, which installs global skills first and then removes the project's managed copies.
+
 The welcome animation is also skipped when the `OPENSPEC_NO_ANIMATION` environment variable is set (any value, including empty), when `NO_COLOR` is set to a non-empty value, or when the OS reduced-motion preference is enabled (macOS Reduce Motion, GNOME animations disabled).
 
-**Supported tool IDs (`--tools`)** — `windsurf` is also accepted, as an alias for `devin`: `amazon-q`, `antigravity`, `auggie`, `bob`, `claude`, `cline`, `codex`, `devin`, `codebuddy`, `continue`, `costrict`, `crush`, `cursor`, `factory`, `forgecode`, `gemini`, `github-copilot`, `iflow`, `junie`, `kilocode`, `kimi`, `kiro`, `lingma`, `opencode`, `pi`, `qoder`, `qwen`, `roocode`, `trae`, `vibe`, `agents`
-
-> This list mirrors `AI_TOOLS` in `src/core/config.ts`. See [Supported Tools](supported-tools.md) for each tool's skill and command paths.
+> Run `openspec init --help` for the full list of supported tool IDs (including agents discovered via the `skills` package). See [Supported Tools](supported-tools.md) for where skills are installed.
 
 **Examples:**
 
@@ -108,6 +132,9 @@ openspec init ./my-project
 # Non-interactive: configure for Claude and Cursor
 openspec init --tools claude,cursor
 
+# Non-interactive: configure global MiniMax Code skills
+openspec init --tools minimax-code
+
 # Configure for all supported tools
 openspec init --tools all
 
@@ -118,7 +145,7 @@ openspec init --profile core
 openspec init --force
 ```
 
-**What it creates:**
+**What it creates (with `--scope project`):**
 
 ```
 openspec/
@@ -126,18 +153,17 @@ openspec/
 ├── changes/            # Proposed changes
 └── config.yaml         # Project configuration
 
-.claude/skills/         # Claude Code skills (if claude selected)
-.cursor/skills/         # Cursor skills (if cursor selected)
-.cursor/commands/       # Cursor OPSX commands (if delivery includes commands)
-.agents/skills/         # Shared skills for AGENTS.md-compatible tools (if agents selected)
-... (other tool configs)
+.agents/skills/         # Shared skills (+ .openspec-target)
+.claude/skills/         # Links to .agents/skills/openspec-* (if claude selected)
 ```
+
+With the default global scope, skills live in `~/.agents/skills/` (plus linked global folders like `~/.claude/skills/`) and only `openspec/` is created in the project.
 
 ---
 
 ### `openspec update`
 
-Update BR-OpenSpec instruction files after upgrading the CLI. Re-generates AI tool configuration files using your current global profile, selected workflows, and delivery mode.
+Update BR-OpenSpec skills after upgrading the CLI. Refreshes installed skills for your current global profile and selected workflows, removes untouched legacy command files from 2.x, and preserves any command files you edited.
 
 ```
 openspec update [path] [options]
@@ -154,14 +180,63 @@ openspec update [path] [options]
 | Option | Description |
 |--------|-------------|
 | `--force` | Force update even when files are up to date |
+| `--dry-run` | Report what the update would change without writing anything |
+| `--json` | With `--dry-run`, print the planned changes as JSON |
 
 **Example:**
 
 ```bash
-# Update instruction files after npm upgrade
-npm install -g @dynamicworks/br-openspec@latest
+# Refresh skills after upgrading the CLI
 openspec update
+
+# Preview what update would change without writing anything
+openspec update --dry-run --json
 ```
+
+**Previewing an update (`--dry-run`):**
+
+`--dry-run` reports every file `update` would add, change, or delete without writing to disk (and skips the CLI upgrade check). With `--dry-run --json`, stdout contains one JSON document with `changes`, `notes`, `failures`, `asks` (whether an interactive run would prompt; always `false` with `--force`), and optional `globalSkills` when global skill files could change (`write`: `"definite"` | `"possible"`, `changes[]` with `path`, `action`, and `edit`: `"clean"` | `"edited"` | `"unknown"`, plus optional `toolSelectionPending`). On failure, a `status` array is emitted with exit code `1`. Check both the exit code and `failures` even when `asks` is `false`.
+
+**Edited global skills:**
+
+When replacing or removing global skill files you have edited or BR-OpenSpec cannot verify, an interactive update asks before overwriting. Declining (or running non-interactively when confirmation is required) exits `1` without changing global or project skills; pass `--force` to discard affected global edits without changing scope.
+
+**Switching a project to global skills:**
+
+Run `openspec init --scope global` to move an existing project to global skills, even after saving `skillsScope: project`. When run interactively in a project that currently stores skills locally without `skillsScope: project`, `openspec update` also asks whether to keep skills in the project (writing `skillsScope: project` to `openspec/config.yaml`) or switch to global skills. Non-interactive runs keep the current scope.
+
+**Standalone and Nix update hints:**
+
+For standalone binary installs, `openspec update` checks GitHub Releases (only releases with `SHA256SUMS` attached) and suggests `openspec install`. For Nix store installs, it advises updating through Nix instead of npm.
+
+---
+
+### `openspec install`
+
+Install the standalone `openspec` binary (runs without Node.js). Run it from a package-manager install to switch, or from an existing standalone binary to upgrade in place.
+
+```bash
+openspec install          # newest complete release
+openspec install 3.0.0    # a specific release
+```
+
+- **From a package manager**: downloads and verifies the archive against `SHA256SUMS`, installs to `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\br-openspec`), and prints the command to uninstall your old package-manager copy without removing it automatically.
+- **From a standalone binary**: replaces the running executable in place, keeping its folder and filename.
+
+---
+
+### `openspec version`
+
+Report the installed BR-OpenSpec version and install context (`global`, `project`, `temporary`, `source`, or `standalone`), without contacting the network unless `--check` is passed.
+
+```bash
+openspec version                 # local version and install details
+openspec version --json          # structured report (schemaVersion: 1)
+openspec version --check         # also check for a newer release
+openspec version --check --json  # structured report with update info
+```
+
+Because `--check` is an explicit request, it runs even when telemetry is disabled (`OPENSPEC_TELEMETRY=0`, `DO_NOT_TRACK=1`, `telemetry.enabled: false`) or in CI; only `OPENSPEC_NO_UPDATE_CHECK` (or an unsafe non-HTTPS registry override for npm installs) disables it. For standalone binaries, `--check` queries GitHub Releases and only offers releases whose `SHA256SUMS` is already attached.
 
 Upgrade the package first. Instruction files are generated by the installed CLI, so running `openspec update` against a stale install reports everything up to date without adding the workflows newer releases ship.
 
@@ -282,6 +357,7 @@ openspec show [item-name] [options]
 | Option | Description |
 |--------|-------------|
 | `--deltas-only` | Show only delta specs (JSON mode) |
+| `--diff` | Append per-requirement diffs of the delta specs against the main specs (text mode), or attach `diff`/`warning` to MODIFIED deltas (JSON mode). Ignored with a warning for specs |
 
 **Spec-specific options:**
 
@@ -305,7 +381,16 @@ openspec show auth --type spec
 
 # JSON output for parsing
 openspec show add-dark-mode --json
+
+# Proposal followed by per-requirement diffs
+openspec show add-dark-mode --diff
 ```
+
+For a change, `--diff` prints the proposal first, then a `Specifications Changed (diffs)` section. ADDED requirements include their full text. REMOVED requirements retain the authored Reason and Migration. RENAMED requirements show FROM and TO. MODIFIED requirements show a unified diff against the matching main requirement.
+
+If a MODIFIED header matches only after folding case or whitespace, the output includes both the diff and a warning that archive matching is exact. If the main spec or requirement is missing, the output warns and prints the full delta block. A MODIFIED block with no textual difference prints `(no textual changes)`.
+
+`--json --diff` keeps the same top-level shape as `--json`. A MODIFIED delta gains a `diff` string, a `warning` string, or both. Other operations are unchanged. An empty `diff` string means the main and delta blocks are textually identical. The exit code is `1` if a delta spec or a main spec cannot be read.
 
 ---
 
@@ -331,14 +416,17 @@ A change with zero spec deltas fails validation unless its `.openspec.yaml` decl
 
 | Option | Description |
 |--------|-------------|
-| `--all` | Validate all changes and specs |
+| `--all` | Validate all changes, specs, and project `lifecycle:` config (`type: "config"`, `id: "lifecycle"`) |
 | `--changes` | Validate all changes |
 | `--specs` | Validate all specs |
+| `--archived` | Validate that archived changes have all tasks completed (for pre-commit linting) |
 | `--type <type>` | Specify type when name is ambiguous: `change` or `spec` |
-| `--strict` | Enable strict validation mode |
+| `--strict` | Enable strict validation mode: warnings become failures — a requirement with no `SHALL`/`MUST`, ambiguous task numbering, or a `## Purpose` left as a placeholder |
 | `--json` | Output as JSON |
 | `--concurrency <n>` | Max parallel validations (default: 6, or `OPENSPEC_CONCURRENCY` env) |
 | `--no-interactive` | Disable prompts |
+
+`--archived` is its own scope: it does not validate spec deltas (already applied at archive time), it verifies that every change under `changes/archive/` has all of its `tasks.md` checkboxes ticked, exiting non-zero if any are unchecked. This catches changes that were archived with unfinished work — handy in a pre-commit hook.
 
 **Examples:**
 
@@ -357,6 +445,9 @@ openspec validate --all --json
 
 # Strict validation with increased parallelism
 openspec validate --all --strict --concurrency 12
+
+# Fail if any archived change still has unchecked tasks
+openspec validate --archived
 ```
 
 **Output (text):**
@@ -392,6 +483,8 @@ Validating add-dark-mode...
 }
 ```
 
+With `--all`, when `openspec/config.yaml` declares a `lifecycle:` block, validation also includes a `config/lifecycle` item (`"type": "config"`, `"id": "lifecycle"`, adding a `config` entry under `summary.byType`). Invalid `lifecycle:` config fails validation with `Details: openspec lifecycle actions` (in PT-BR: `Detalhes: openspec lifecycle actions`). `--changes`, `--specs`, and single-item runs never validate `lifecycle:`.
+
 ---
 
 ## Lifecycle Commands
@@ -416,7 +509,7 @@ openspec archive [change-name] [options]
 |--------|-------------|
 | `-y, --yes` | Skip confirmation prompts. Required when nothing can answer them — an AI agent, a CI job, or any run with stdin closed |
 | `--skip-specs` | Skip spec updates for one archive run. A change that permanently has no spec deltas should declare `skip_specs: true` in its `.openspec.yaml` instead — it archives with no flag |
-| `--no-validate` | Skip validation (requires confirmation) |
+| `--no-validate` | Skip validation (requires confirmation). Also disables capability retirement — with no validator verdict, nothing is retired |
 
 **Examples:**
 
@@ -434,17 +527,80 @@ openspec archive add-dark-mode --yes
 openspec archive update-ci-config --skip-specs
 ```
 
+**Retire a capability:** Add the retirement marker to the change metadata:
+
+```yaml
+# openspec/changes/retire-legacy/.openspec.yaml
+schema: spec-driven
+retire_capabilities: true
+```
+
+Then archive the change normally:
+
+```bash
+openspec archive retire-legacy --yes
+```
+
+**Keep your own metadata:** a top-level key starting with a lowercase `x-` is
+yours. BR-OpenSpec never reads, writes or reports it, so `openspec validate
+--strict` stays green on a change that carries tool-specific data:
+
+```yaml
+# openspec/changes/add-dark-mode/.openspec.yaml
+schema: spec-driven
+x-tracker: SB-5497
+x-jiraKey: ABC-1
+```
+
+The name after the prefix is yours to choose, in any case or spelling, as long
+as it is not empty and has no whitespace in it. The prefix itself is lowercase,
+so `X-Tracker` is still reported. Extensions are top-level only. Any other
+unrecognized top-level key is still reported as having no effect.
+
+When the change removes the capability's last requirement, BR-OpenSpec deletes its
+live `spec.md`. Other capability deltas in the same change still update their
+main specs. Without the marker, archive stops before changing any files and
+tells you to add it.
+
 **What it does:**
 
 1. Validates the change (unless `--no-validate`)
 2. Prompts for confirmation (unless `--yes`)
-3. Merges delta specs into `openspec/specs/`
-4. Moves change folder to `openspec/changes/archive/YYYY-MM-DD-<name>/`
+3. Claims the archive destination before changing any main spec
+4. Validates and merges the active delta specs into `openspec/specs/` — a capability whose last requirement the change removes is retired, and its spec file deleted, but only when the change's `.openspec.yaml` declares `retire_capabilities: true` next to its `schema:`
+5. Moves the change folder to `openspec/changes/archive/YYYY-MM-DD-<name>/`
+6. If a spec mutation or final move fails before a complete archive is secured, restores the specs and leaves or returns the change at its active path
+7. If a verified fallback copy completes but staged-source cleanup fails, retains the complete archive and committed spec state for recovery
 
 **Without a terminal:** an AI agent, a CI job, or any run with stdin closed cannot
 answer step 2, so archive stops before touching anything, exits 1, and names the
 command to rerun — `openspec archive <name> --yes`, carrying whatever other flags
 you passed. Pass `--yes` (and the change name) up front to skip the round trip.
+
+---
+
+### `openspec lifecycle actions`
+
+Inspect lifecycle actions declared under `lifecycle:` in `openspec/config.yaml` (and any linked presets). Read-only — never executes commands or modifies files. See [Lifecycle Actions](lifecycle-actions.md).
+
+```bash
+openspec lifecycle actions
+openspec lifecycle actions --at change.apply.before
+openspec lifecycle actions --at change.apply.before --json
+```
+
+**Options:**
+
+| Option | Description |
+|--------|-------------|
+| `--at <hook>` | Filter to one built-in hook (`change.create.before`, `change.create.completed`, `change.apply.before`, `change.apply.completed`, `change.archive.before`, `change.archive.completed`) or a `custom.` hook, displaying action instructions |
+| `--json` | Output structured JSON (`root: { path }`, `hooks` or `actions`, optional `presets` list, or `status` on failure) |
+
+**JSON and exit codes:**
+
+- Without `--at`, `--json` returns `{ root: { path }, hooks: [{ hook, actions }] }` (plus `presets: [{ name, hooks | error }]` when presets are linked).
+- With `--at <hook>`, `--json` returns `{ hook, root: { path }, actions }` (with instructions, `actions: []` if no triggers match, plus `presets` when linked). Text mode shows each preset under `Preset: <name>` and prints BR-OpenSpec's `Ações de lifecycle (...)` header.
+- Exits `0` when valid (including when no actions match); exits `1` on an invalid hook name (`invalid_lifecycle_hook`), invalid `lifecycle:` config (`invalid_lifecycle_config`), or broken preset links (`preset_*`).
 
 ---
 
@@ -471,20 +627,24 @@ or `00001-add-auth`.
 | Option | Description |
 |--------|-------------|
 | `--description <text>` | Description to add to the change's `README.md` |
-| `--schema <name>` | Workflow schema to use |
+| `--preset <name>` | Linked [preset](presets.md) to use (default: first linked preset in `openspec/config.yaml`). Cannot be combined with `--schema` |
+| `--schema <name>` | Workflow schema to use (without a preset). Cannot be combined with `--preset` |
 
 **Examples:**
 
 ```bash
 openspec new change add-billing-api
+openspec new change add-billing-api --preset lightweight-tdd
 openspec new change ticket-123-add-notifications --schema spec-driven
 ```
+
+When a project links presets, `.openspec.yaml` stores `preset: <name>` instead of `schema: <name>`, and the output prints a `Preset:` line below `Esquema:`. When the selected schema has no artifact that writes under `specs/` — a proposal-plus-tasks workflow, say — `new change` writes `skip_specs: true` into the change's `.openspec.yaml` for you, so the change is valid from the start. You only add the marker by hand for a change whose schema does have a specs artifact.
 
 ---
 
 ### `openspec status`
 
-Display artifact completion status for a change.
+Display artifact completion status for one change or every active change.
 
 ```
 openspec status [options]
@@ -494,21 +654,34 @@ openspec status [options]
 
 | Option | Description |
 |--------|-------------|
-| `--change <id>` | Change name (prompts if omitted) |
-| `--schema <name>` | Schema override (auto-detected from change's config) |
+| `--change <id>` | The change to report on, by folder name |
+| `--all` | Report every active change, sorted by name. Cannot be combined with `--change` |
+| `--schema <name>` | Schema override (auto-detected from change's config). An unknown name is an error |
 | `--json` | Output as JSON |
+
+When active changes exist, use exactly one of `--change` or `--all`. Without either, status exits 1 and lists the available changes, even when only one exists:
+
+```
+✖ Error: Missing required option --change (or --all for every active change). Available changes:
+  add-dark-mode
+```
+
+When the project has no active changes, status prints `No active changes. Create one with: openspec new change <name>` and exits 0 even without either flag. With `--json` (with or without `--all`), the same empty state is `{ "changes": [], "message": "..." }`.
 
 **Examples:**
 
 ```bash
-# Interactive status check
-openspec status
-
-# Status for specific change
+# Status for a specific change
 openspec status --change add-dark-mode
 
 # JSON for agent use
 openspec status --change add-dark-mode --json
+
+# Every active change, one text block each
+openspec status --all
+
+# One batch report for every active change
+openspec status --all --json
 ```
 
 **Output (text):**
@@ -524,7 +697,9 @@ Progress: 2/4 artifacts complete
 [-] tasks (blocked by: design)
 ```
 
-A change that declares `skip_specs: true` shows its specs stage as `[~] specs (skipped: change declares skip_specs)` and excludes it from the progress count.
+A change that declares `skip_specs: true` shows its specs stage as `[~] specs (skipped: change declares skip_specs)` and excludes it from the progress count. If the change uses a [preset](presets.md), a `Preset:` line follows `Esquema:` (`Schema:`) in text mode, and `--json` includes `"preset": "<name>"`.
+
+With `--all`, the same block is printed once per change, separated by a blank line. A change that fails to load is printed as `✗ <change>: <error>` and the others still appear.
 
 **Output (JSON):**
 
@@ -532,6 +707,7 @@ A change that declares `skip_specs: true` shows its specs stage as `[~] specs (s
 {
   "changeName": "add-dark-mode",
   "schemaName": "spec-driven",
+  "isPlanningComplete": false,
   "isComplete": false,
   "applyRequires": ["tasks"],
   "artifacts": [
@@ -543,11 +719,42 @@ A change that declares `skip_specs: true` shows its specs stage as `[~] specs (s
 }
 ```
 
+`isPlanningComplete` reports whether every non-skipped planning artifact exists;
+skipped artifacts count as satisfied without being created. It does not report
+whether implementation tasks are complete. `isComplete` is retained as a
+compatibility alias with the same value.
+
 Artifacts are listed in dependency order - a dependency never appears after
 something that requires it - and artifacts that become ready at the same time
 (spec-driven's `specs` and `design` both need only `proposal`) keep the order the
 schema declares them rather than an alphabetical one. So the first `ready` entry
 is the artifact to write next.
+
+**Output (JSON, `--all`):**
+
+`changes` contains the same status object for each change, sorted by change name. This example trims the per-change fields shown above:
+
+```json
+{
+  "changes": [
+    {
+      "changeName": "add-dark-mode",
+      "schemaName": "spec-driven",
+      "isPlanningComplete": false,
+      "isComplete": false,
+      "applyRequires": ["tasks"],
+      "artifacts": []
+    }
+  ]
+}
+```
+
+If one change can't load, the batch continues. Its entry contains `changeName` and a `status` diagnostic (`[{ "severity": "error", "code": "change_error", "message": "..." }]`) while the other entries remain available. The command exits 1, including in JSON mode, so CI doesn't accept an incomplete report as successful. JSON output remains one parseable document.
+
+**Exit codes:**
+
+- `0`: every requested status printed; an empty `--all` report also exits 0.
+- `1`: a requested change failed to load, `--change` or `--all` is missing, the two flags were combined, the change doesn't exist, or the schema override is unknown.
 
 ---
 
@@ -563,19 +770,18 @@ openspec instructions [artifact] [options]
 
 | Argument | Required | Description |
 |----------|----------|-------------|
-| `artifact` | No | Artifact ID, or workflow input surface: `apply` or `archive` |
+| `artifact` | No | Artifact ID, or workflow input surface: `create`, `apply`, or `archive` |
 
 **Options:**
 
 | Option | Description |
 |--------|-------------|
 | `--change <id>` | Change name (required in non-interactive mode) |
-| `--schema <name>` | Schema override |
+| `--preset <name>` | Linked [preset](presets.md) to use with `create` (default: first linked preset). Cannot be combined with `--schema` |
+| `--schema <name>` | Schema override (with `create`, opts out of presets) |
 | `--json` | Output as JSON |
 
-**Special cases:** Use `apply` to get task implementation instructions. Use
-`archive` to fetch current, read-only archive inputs (`context` and
-`operationGuidance`) for a valid change; it does not archive or mutate anything.
+**Special cases:** Use `create` to fetch pre-creation lifecycle inputs (`root`, `lifecycle`, `lifecycleError`) before calling `openspec new change` (exits 1 with `root: null` and `code: "no_openspec_root"` when no `openspec/` directory exists). Use `apply` to get task implementation instructions and Apply lifecycle actions. Use `archive` to fetch read-only archive inputs (`context`, `operationGuidance`, and Archive lifecycle actions) for a valid change; it does not archive or mutate anything.
 
 **Examples:**
 
@@ -599,10 +805,11 @@ openspec instructions design --change add-dark-mode --json
 **Output includes:**
 
 - Template content for the artifact
-- Project context from config
+- Project context and preset settings (including `Preset:` in text output and `preset` in JSON when active)
 - Content from dependency artifacts
 - Per-artifact rules from config
 - Current project context and matching operation guidance for `apply`/`archive`
+- For `create`, `apply`, and `archive`: an optional `lifecycle` object (`before`, `completed`, `handling`) when actions are triggered (`### Ações de lifecycle` in text mode), or `lifecycleError` (`message`, `issues`, `fix`) when `lifecycle:` is invalid (`### Erro na configuração de lifecycle` in text mode, still exiting `0`)
 
 Operation inputs are read fresh from the current project on every invocation.
 Project context is a required prompt-level input: agents read it and apply
@@ -722,10 +929,12 @@ openspec schema init <name> [options]
 |--------|-------------|
 | `--description <text>` | Schema description |
 | `--artifacts <list>` | Comma-separated artifact IDs (default: `proposal,specs,design,tasks`) |
-| `--default` | Set as project default schema |
+| `--default` | Set as project default schema: writes `schema: <name>` to the existing `openspec/config.yaml` or `openspec/config.yml` (creates `openspec/config.yaml` if neither exists). New changes use this schema |
 | `--no-default` | Don't prompt to set as default |
 | `--force` | Overwrite existing schema |
 | `--json` | Output as JSON |
+
+Schema creation and the `--default` config update are one operation. If BR-OpenSpec cannot validate or write the config, it leaves both the config and any existing schema unchanged.
 
 **Examples:**
 
@@ -757,6 +966,7 @@ openspec/schemas/<name>/
 ### `openspec schema fork`
 
 Copy an existing schema to your project for customization.
+The forked `schema.yaml` keeps the source's comments and formatting; only `name` is updated.
 
 ```
 openspec schema fork <source> [name] [options]
@@ -861,6 +1071,44 @@ spec-driven resolves from: package
 
 ---
 
+## Preset Commands
+
+Link, update, and extract shared [presets](presets.md) defined in `openspec/config.yaml`.
+
+### `openspec preset add <preset...> <repo-or-path>`
+
+Link one or more presets from a Git repository URL or a local directory path in `openspec/config.yaml`.
+
+```bash
+openspec preset add strict-tdd lightweight-tdd https://github.com/acme/openspec-presets
+openspec preset add strict-tdd ../openspec-presets
+```
+
+- Git repositories are pinned to the latest commit `sha` on their default branch; if the repo is already linked, the existing pinned commit is reused (run `openspec preset update` first to move to a newer commit).
+- Local paths are saved relative to `openspec/` (or as-is when absolute). Linking a preset from a Git repo replaces an existing local-folder link for that preset name.
+- Exits `1` if the preset cannot be downloaded/validated or if its name collides with another linked preset, leaving `openspec/config.yaml` unchanged.
+
+### `openspec preset update [repo]`
+
+Move linked repository presets to the latest commit on each repo's default branch (`repo` narrows updates to one repository). Presets linked via `path:` stay unchanged.
+
+```bash
+openspec preset update
+openspec preset update https://github.com/acme/openspec-presets
+```
+
+Prints a Markdown diff of changed presets and schemas suitable for pull requests. Exits `1` without changing `openspec/config.yaml` if a repo is unreachable or invalid.
+
+### `openspec preset extract <preset> <path>`
+
+Move the current project's `rules`, `operations`, `lifecycle`, and default schema into `presets/<preset>.yaml` inside `<path>` (creating `<path>` if missing), link the new preset in `openspec/config.yaml`, and switch active changes using that default schema to the preset. Project `context` stays in the project.
+
+```bash
+openspec preset extract strict-tdd ../openspec-presets
+```
+
+---
+
 ## Configuration Commands
 
 ### `openspec config`
@@ -882,7 +1130,7 @@ openspec config <subcommand> [options]
 | `unset <key>` | Remove a key |
 | `reset` | Reset to defaults |
 | `edit` | Open in `$EDITOR` |
-| `profile [preset]` | Configure workflow profile interactively or via preset |
+| `profile [name]` | Configure workflow profile interactively or by name |
 
 **Examples:**
 
@@ -896,7 +1144,7 @@ openspec config list
 # Get a specific value
 openspec config get telemetry.enabled
 
-# Set a value
+# Set a value (disable anonymous usage telemetry)
 openspec config set telemetry.enabled false
 
 # Set a string value explicitly
@@ -914,34 +1162,29 @@ openspec config edit
 # Configure profile with action-based wizard
 openspec config profile
 
-# Fast preset: switch workflows to core (keeps delivery mode)
+# Shortcut: switch workflows to core
 openspec config profile core
 ```
 
-`openspec config profile` starts with a current-state summary, then lets you choose:
-- Change delivery + workflows
-- Change delivery only
-- Change workflows only
-- Keep current settings (exit)
+**Telemetry opt-out:** `telemetry.enabled` defaults to on when unset (opt-out model).
+Set it to `false` to disable anonymous usage stats and the `openspec update` version check.
+Environment variables take precedence over config: `OPENSPEC_TELEMETRY=0`, `DO_NOT_TRACK=1`,
+and a truthy `CI` value (e.g. `true`/`1`/`yes`) always disable telemetry regardless of the config value.
+The one-time notice about telemetry is printed on stderr, never stdout, and a `--json` run defers it
+to the next readable run, so a piped payload is never contaminated.
 
-If you keep current settings, no changes are written and no update prompt is shown.
-If there are no config changes but the current project files are out of sync with your global profile/delivery, BR-OpenSpec will show a warning and suggest running `openspec update`.
-Pressing `Ctrl+C` also cancels the flow cleanly (no stack trace) and exits with code `130`.
-In the workflow checklist, `[x]` means the workflow is selected in global config. To apply those selections to project files, run `openspec update` (or choose `Apply changes to this project now?` when prompted inside a project).
+**Retired `delivery` setting:** BR-OpenSpec 3.0 installs skills only ([Upgrade to 3.0](upgrade-to-3.md)). Setting `delivery` via `openspec config set delivery ...` is still accepted for backwards compatibility, but has no effect and prints:
 
-**Interactive examples:**
-
-```bash
-# Delivery-only update
-openspec config profile
-# choose: Change delivery only
-# choose delivery: Skills only
-
-# Workflows-only update
-openspec config profile
-# choose: Change workflows only
-# toggle workflows in the checklist, then confirm
+```text
+Nota: delivery não altera mais nada; o BR-OpenSpec 3.0 instala apenas skills.
 ```
+
+**Skills scope (`skillsScope`):** Set `openspec config set skillsScope global` or `openspec config set skillsScope project` to choose the default scope for new `openspec init` runs on this machine.
+
+`openspec config profile` starts with a current-state summary and lets you toggle which workflows are installed (always paired with the `/openspec` router skill).
+If you keep current settings, no changes are written and no update prompt is shown.
+Pressing `Ctrl+C` cancels cleanly and exits with code `130`.
+In the workflow checklist, `[x]` means the workflow is selected in global config. To apply those selections, run `openspec update` (or confirm when prompted inside a project).
 
 ---
 
@@ -959,13 +1202,13 @@ openspec feedback <message> [options]
 
 | Argument | Required | Description |
 |----------|----------|-------------|
-| `message` | Yes | Feedback message |
+| `message` | Yes | Feedback summary; long text is shortened in the issue title and preserved in the body |
 
 **Options:**
 
 | Option | Description |
 |--------|-------------|
-| `--body <text>` | Detailed description |
+| `--body <text>` | Additional details included after the summary |
 
 **Requirements:** GitHub CLI (`gh`) must be installed and authenticated.
 
@@ -1005,12 +1248,38 @@ openspec completion install
 # Install for specific shell
 openspec completion install zsh
 
-# Generate script for manual installation
+# Generate script for manual installation (bash)
 openspec completion generate bash > ~/.bash_completion.d/openspec
 
 # Uninstall
 openspec completion uninstall
 ```
+
+**Windows (PowerShell):** Install completions for the current PowerShell host:
+
+```powershell
+$env:PROFILE = $PROFILE
+openspec completion install powershell
+. $PROFILE
+```
+
+`$env:PROFILE` tells OpenSpec which profile to configure in this session. The
+installer creates missing profile directories and adds a managed block that loads
+`OpenSpecCompletion.ps1`. Reloading the profile enables completions immediately.
+
+To uninstall from the current host, run:
+
+```powershell
+$env:PROFILE = $PROFILE
+openspec completion uninstall powershell
+```
+
+Restart PowerShell after uninstalling to clear completions from the current session.
+
+Completions are opt-in. The CLI mentions them once, on stderr, the first time you
+run a command in an interactive terminal, and never again — it also stays quiet
+if you already have completions installed. Set `OPENSPEC_NO_COMPLETIONS=1` to
+suppress that tip entirely.
 
 ---
 
@@ -1027,20 +1296,28 @@ openspec completion uninstall
 
 | Variable | Description |
 |----------|-------------|
-| `OPENSPEC_TELEMETRY` | Set to `0` to disable telemetry and the `openspec update` version check |
-| `DO_NOT_TRACK` | Set to `1` to disable telemetry and the `openspec update` version check (standard DNT signal) |
+| `OPENSPEC_TELEMETRY` | Set to `0` to disable telemetry and the `openspec update` version check (overrides `telemetry.enabled` in global config) |
+| `DO_NOT_TRACK` | Set to `1` to disable telemetry and the `openspec update` version check (standard DNT signal; overrides config) |
 | `OPENSPEC_CONCURRENCY` | Default concurrency for bulk validation (default: 6) |
 | `EDITOR` or `VISUAL` | Editor for `openspec config edit` |
 | `NO_COLOR` | Disable color output when set |
 | `OPENSPEC_NO_ANIMATION` | Disable the `openspec init` welcome animation when set |
-| `OPENSPEC_NO_UPDATE_CHECK` | Disable the `openspec update` check for a newer published CLI when set (any value, including empty). Also skipped when `CI` is set (unless `false`/`0`/`no`/`off`) or `NODE_ENV=test` |
-| `npm_config_registry` | Registry the `openspec update` version check asks. Must be an `http(s)` URL or it falls back to `https://registry.npmjs.org`. No `.npmrc` file is read |
+| `OPENSPEC_NO_COMPLETIONS` | Set to `1` to suppress the one-time tip about shell completions |
+| `OPENSPEC_NO_UPDATE_CHECK` | Disable the `openspec update` and `openspec version --check` check for a newer published CLI when set (any value, including empty). Passive checks are also skipped in CI or `NODE_ENV=test` |
+| `OPENSPEC_SKILLS_SCOPE` | Default scope for `openspec init`: `global` or `project` (overridden by `--scope`) |
+| `OPENSPEC_INSTALL_DIR` | Target directory for `openspec install` and `install.sh`/`install.ps1` |
+| `OPENSPEC_INSTALL_NAME` | Target filename for `openspec install` and `install.sh`/`install.ps1` |
+| `OPENSPEC_VERSION` | Release version to install via `install.sh`/`install.ps1` (e.g. `3.0.0`) |
+| `npm_config_registry` | Registry the npm version check asks. Must be an `https://` URL (cleartext URLs disable the check). No `.npmrc` file is read |
+| `XDG_DATA_HOME` | Overrides the preset download cache directory to `$XDG_DATA_HOME/openspec/presets/` |
 
 ---
 
 ## Related Documentation
 
-- [Commands](commands.md) - AI slash commands (`/opsx:propose`, `/opsx:apply`, etc.)
+- [Commands](commands.md) - AI slash commands (`/openspec-propose`, `/openspec-apply-change`, etc.)
 - [Workflows](workflows.md) - Common patterns and when to use each command
 - [Customization](customization.md) - Create custom schemas and templates
+- [Presets](presets.md) - Share schemas, rules, guidance, and lifecycle actions across projects
+- [Lifecycle Actions](lifecycle-actions.md) - Declarative checkpoints for Create, Apply, and Archive
 - [Getting Started](getting-started.md) - First-time setup guide

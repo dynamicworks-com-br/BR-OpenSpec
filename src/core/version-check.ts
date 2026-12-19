@@ -3,8 +3,15 @@ import http from 'http';
 import https from 'https';
 import path from 'path';
 import { createRequire } from 'module';
+import { fileURLToPath } from 'url';
 import chalk from 'chalk';
+import { isCiEnvironment } from '../utils/ci.js';
+import { isTelemetryOptedOutByEnv } from '../telemetry/opt-out.js';
 import { VERSION_CHECK_MESSAGES } from '../messages/index.js';
+import { FileSystemUtils } from '../utils/file-system.js';
+import { getGlobalConfig, isGlobalConfigUnreadable } from './global-config.js';
+import { findCopiesOnPath, samePath } from '../utils/executable-path.js';
+import { FORK_REPO_URL, RELEASE_TAG_PREFIX } from './fork-identity.js';
 
 const require = createRequire(import.meta.url);
 const { name: PACKAGE_NAME, version: OPENSPEC_VERSION } = require('../../package.json');
@@ -16,18 +23,6 @@ const VERSION_PROBE_TIMEOUT_MS = 5000;
 const MAX_REDIRECTS = 3;
 
 /**
- * `CI` set to anything meaningful means CI. Providers use "true", "1", "yes";
- * only an explicit off-value counts as "not CI", so a value we do not know
- * still suppresses the request rather than surprising a build.
- */
-const CI_DISABLED_VALUES = new Set(['', 'false', '0', 'no', 'off']);
-
-function isCiEnvironment(): boolean {
-  const value = process.env.CI;
-  return value !== undefined && !CI_DISABLED_VALUES.has(value.trim().toLowerCase());
-}
-
-/**
  * A version we are willing to print. The registry only ever serves SemVer here,
  * so anything else is either a broken mirror or a hostile response — and since
  * this string lands in the terminal next to an install command, an unvalidated
@@ -35,33 +30,99 @@ function isCiEnvironment(): boolean {
  */
 const SAFE_VERSION = /^\d{1,10}\.\d{1,10}\.\d{1,10}(?:-[0-9A-Za-z.-]{1,64})?(?:\+[0-9A-Za-z.-]{1,64})?$/;
 
+let standaloneBinaryPath: string | null = null;
+
+/**
+ * Called by the standalone binary's entry point. That copy has no package
+ * manager behind it, so a package-manager command is the wrong upgrade advice.
+ */
+export function markStandaloneBinary(executablePath: string): void {
+  standaloneBinaryPath = executablePath;
+}
+
+/** The standalone binary's own path, or null when running from a package. */
+export function getStandaloneBinaryPath(): string | null {
+  return standaloneBinaryPath;
+}
+
+/**
+ * `openspec install` reinstalls the standalone binary where it already is,
+ * under its own name, so the new copy cannot end up shadowed by the old one.
+ * Spelled with the full path when `openspec` on PATH is some other copy.
+ * Null when this is not the binary.
+ */
+function standaloneUpgradeCommand(): string | null {
+  if (!standaloneBinaryPath) return null;
+  const first = findCopiesOnPath()[0];
+  if (first && samePath(first, standaloneBinaryPath)) return 'openspec install';
+  return process.platform === 'win32'
+    ? `& '${standaloneBinaryPath.replace(/'/g, "''")}' install`
+    : `'${standaloneBinaryPath.replace(/'/g, `'\\''`)}' install`;
+}
+
 /**
  * The check is opt-out and must never get in the way: no network in CI or
  * tests, an explicit escape hatch for anyone offline or air-gapped, and the
  * same privacy signals telemetry already honors — a user who set DO_NOT_TRACK
- * did not agree to a different outbound request.
+ * or telemetry.enabled false did not agree to a different outbound request.
+ *
+ * `requested` is an explicit `openspec version --check`: the user asked for
+ * this one request, so neither the telemetry signals nor CI detection apply
+ * to it. Only the update-check opt-out and the test guard still stop it.
  */
-function isCheckEnabled(): boolean {
+function isCheckEnabled(requested: boolean): boolean {
   if (process.env.OPENSPEC_NO_UPDATE_CHECK !== undefined) return false;
-  if (process.env.DO_NOT_TRACK === '1') return false;
-  if (process.env.OPENSPEC_TELEMETRY === '0') return false;
-  if (isCiEnvironment()) return false;
   if (process.env.NODE_ENV === 'test') return false;
+  if (requested) return true;
+  if (isCiEnvironment()) return false;
+  if (isTelemetryOptedOutByEnv()) return false;
+  // Same config opt-out as telemetry (env remains the hard override above).
+  if (getGlobalConfig().telemetry?.enabled === false) return false;
+  // A config that cannot be parsed may be hiding that opt-out.
+  if (isGlobalConfigUnreadable()) return false;
   return true;
 }
 
 /**
- * The registry to ask: only the environment variable npm exports (under
- * `npm run`, or an explicit export). Deliberately not a `registry=` line from
- * any .npmrc — letting file contents choose the destination of an outbound
- * request is a flow worth avoiding for a convenience this small, and a project
- * file would travel with a cloned repository. Anyone on a private mirror can
- * export `npm_config_registry`, or turn the check off entirely.
+ * The configured registry, if npm exported one. Not trustworthy: npm exports
+ * every config source it read, including a `registry=` line in a
+ * repository-local .npmrc that travels with a clone.
  */
-export function registryUrl(): string {
+function configuredRegistry(): string | undefined {
   const configured = process.env.npm_config_registry?.trim();
-  const base = configured && /^https?:\/\//i.test(configured) ? configured : DEFAULT_REGISTRY;
+  return configured ? configured : undefined;
+}
+
+/**
+ * The registry to ask. A configured registry is honored only over TLS: a
+ * cleartext hop would aim the request at a link-local or internal address and
+ * let anyone on the path choose the "newer version" answer.
+ *
+ * A rejected registry disables the check rather than falling back to public
+ * npm. Falling back would send a request an organization on an internal mirror
+ * deliberately avoided, and would then report a version resolved against a
+ * registry the eventual `npm install -g` does not use.
+ */
+export function registryUrl(): string | null {
+  const configured = configuredRegistry();
+  if (configured && !/^https:\/\//i.test(configured)) return null;
+  const base = configured ?? DEFAULT_REGISTRY;
   return `${base.replace(/\/+$/, '')}/${PACKAGE_NAME}/latest`;
+}
+
+/**
+ * True when the check is talking to the public npm registry. Read from the raw
+ * env var, not from registryUrl(), so a registry that was rejected above still
+ * disqualifies a self-upgrade instead of looking like the default.
+ */
+function isDefaultRegistry(): boolean {
+  const configured = configuredRegistry();
+  if (!configured) return true;
+  try {
+    return new URL(configured).origin === new URL(DEFAULT_REGISTRY).origin;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -126,34 +187,35 @@ export function compareVersions(a: string, b: string): number {
   return comparePrerelease(left.prerelease, right.prerelease);
 }
 
+interface HttpsResponse {
+  status: number;
+  body: string;
+}
+
 /**
- * Reads the `latest` dist-tag. Sends no custom Accept header: the registry
- * answers `/<pkg>/latest` with 406 for npm's abbreviated-metadata type, which
- * it only serves on the full packument.
+ * One GET, finished by `deadline`. Uses node:http(s) rather than fetch so the
+ * timeout can destroy the socket. Aborting a fetch that is still completing
+ * its TCP handshake — a firewall dropping packets, a captive portal — leaves
+ * the connect handle open and the CLI cannot exit until the OS gives up, long
+ * after the hint has printed.
  *
- * Uses node:http(s) rather than fetch so the timeout can destroy the socket.
- * Aborting a fetch that is still completing its TCP handshake — a firewall
- * dropping packets, a captive portal — leaves the connect handle open and the
- * CLI cannot exit until the OS gives up, long after the hint has printed.
+ * Resolves the final status (with the body only for a 200), or null on any
+ * network failure, an oversized body, or a redirect that cannot be followed.
+ * With `followRedirects: false` a redirect is returned as-is, unread.
  */
-function fetchLatestVersion(): Promise<string | null> {
+function httpsGet(
+  url: URL,
+  options: { deadline: number; followRedirects: boolean }
+): Promise<HttpsResponse | null> {
   return new Promise((resolve) => {
     let settled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const finish = (version: string | null) => {
+    const finish = (result: HttpsResponse | null) => {
       if (settled) return;
       settled = true;
       if (timer) clearTimeout(timer);
-      resolve(version);
+      resolve(result);
     };
-
-    let url: URL;
-    try {
-      url = new URL(registryUrl());
-    } catch {
-      resolve(null);
-      return;
-    }
 
     // Mirrors and corporate front-ends redirect; without following one the
     // check would be permanently and silently dead for them.
@@ -176,6 +238,10 @@ function fetchLatestVersion(): Promise<string | null> {
           if (status >= 300 && status < 400 && location) {
             response.resume();
             request.destroy();
+            if (!options.followRedirects) {
+              finish({ status, body: '' });
+              return;
+            }
             if (redirectsLeft <= 0) {
               finish(null);
               return;
@@ -183,10 +249,13 @@ function fetchLatestVersion(): Promise<string | null> {
             redirectsLeft -= 1;
             try {
               const next = new URL(location, target);
-              // Never follow a downgrade to plain http: a MITM on the reply
-              // would control the "newer version" answer.
-              const downgrade = target.protocol === 'https:' && next.protocol === 'http:';
-              if (!downgrade && (next.protocol === 'http:' || next.protocol === 'https:')) {
+              // Cross-host is allowed - that is the whole point of following a
+              // redirect for a mirror or corporate front-end - but never off
+              // TLS: a MITM on a cleartext hop would control the "newer
+              // version" answer, and the reply cannot install anything on its
+              // own (canSelfUpgrade refuses a non-default registry, and the
+              // version is re-validated against a strict pattern).
+              if (next.protocol === 'https:') {
                 send(next);
                 return;
               }
@@ -200,7 +269,7 @@ function fetchLatestVersion(): Promise<string | null> {
           if (status !== 200) {
             response.resume();
             request.destroy();
-            finish(null);
+            finish({ status, body: '' });
             return;
           }
 
@@ -208,21 +277,13 @@ function fetchLatestVersion(): Promise<string | null> {
           response.setEncoding('utf-8');
           response.on('data', (chunk: string) => {
             body += chunk;
-            // The dist-tag document is small; refuse to buffer a firehose.
+            // Version documents are small; refuse to buffer a firehose.
             if (body.length > MAX_RESPONSE_BYTES) {
               request.destroy();
               finish(null);
             }
           });
-          response.on('end', () => {
-            try {
-              const parsed = JSON.parse(body) as { version?: unknown };
-              const version = parsed.version;
-              finish(typeof version === 'string' && SAFE_VERSION.test(version) ? version : null);
-            } catch {
-              finish(null);
-            }
-          });
+          response.on('end', () => finish({ status, body }));
           response.on('error', () => finish(null));
         }
       );
@@ -240,7 +301,7 @@ function fetchLatestVersion(): Promise<string | null> {
         timer = setTimeout(() => {
           activeRequest?.destroy();
           finish(null);
-        }, REQUEST_TIMEOUT_MS);
+        }, Math.max(0, options.deadline - Date.now()));
       }
     };
 
@@ -249,19 +310,128 @@ function fetchLatestVersion(): Promise<string | null> {
 }
 
 /**
- * Returns the published version when the installed CLI is behind it, otherwise
- * null. Never throws and never blocks for longer than the request timeout.
+ * Reads the `latest` dist-tag. Sends no custom Accept header: the registry
+ * answers `/<pkg>/latest` with 406 for npm's abbreviated-metadata type, which
+ * it only serves on the full packument.
  */
-export async function getAvailableCliUpdate(): Promise<string | null> {
-  if (!isCheckEnabled()) return null;
-
+async function fetchLatestVersion(): Promise<string | null> {
+  let url: URL;
   try {
-    const latest = await fetchLatestVersion();
-    if (!latest) return null;
-    return compareVersions(latest, OPENSPEC_VERSION) > 0 ? latest : null;
+    const resolved = registryUrl();
+    if (resolved === null) return null;
+    url = new URL(resolved);
   } catch {
     return null;
   }
+
+  const response = await httpsGet(url, {
+    deadline: Date.now() + REQUEST_TIMEOUT_MS,
+    followRedirects: true,
+  });
+  if (!response || response.status !== 200) return null;
+  try {
+    const version = (JSON.parse(response.body) as { version?: unknown }).version;
+    return typeof version === 'string' && SAFE_VERSION.test(version) ? version : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Where `openspec install` gets the standalone binary: install.sh and
+ * install.ps1 default to this releases page.
+ */
+const RELEASES_URL = `${FORK_REPO_URL}/releases`;
+const ENCODED_TAG_PREFIX = encodeURIComponent(RELEASE_TAG_PREFIX);
+const FEED_TAG_PATTERN =
+  /\/releases\/tag\/(?:%40|@)dynamicworks(?:%2[Ff]|\/)br-openspec(?:%40|@)(\d+\.\d+\.\d+)"/g;
+
+/**
+ * The release `openspec install` would install, found the way install.sh and
+ * install.ps1 find it: stable tags from the releases feed, newest first, and
+ * the first one whose SHA256SUMS (uploaded last) exists. npm's `latest` is not
+ * the answer here: it is published minutes before the standalone files are
+ * attached to the GitHub release (and for good, if that job fails), and
+ * offering a version the installer cannot get makes `openspec install`
+ * quietly reinstall the old one.
+ *
+ * Stops at the first tag that is not newer than this CLI, since nothing from
+ * there on is an update, so an up-to-date binary costs only the feed request.
+ * Null when the answer is not known: the feed or a probe failed or ran out of
+ * time, or every listed newer release is still incomplete.
+ */
+async function fetchLatestStandaloneRelease(): Promise<string | null> {
+  // The same total budget as the registry check, across every request.
+  const deadline = Date.now() + REQUEST_TIMEOUT_MS;
+  const feed = await httpsGet(new URL(`${RELEASES_URL}.atom`), { deadline, followRedirects: true });
+  if (!feed || feed.status !== 200) return null;
+
+  const versions = [
+    ...new Set(Array.from(feed.body.matchAll(FEED_TAG_PATTERN), (m) => m[1])),
+  ].filter((version) => SAFE_VERSION.test(version));
+
+  for (const version of versions) {
+    if (compareVersions(version, OPENSPEC_VERSION) <= 0) return version;
+    // GitHub answers for an attached file with a redirect to its storage, so
+    // the file itself never needs downloading.
+    const probe = await httpsGet(
+      new URL(`${RELEASES_URL}/download/${ENCODED_TAG_PREFIX}${version}/SHA256SUMS`),
+      {
+        deadline,
+        followRedirects: false,
+      }
+    );
+    if (!probe) return null;
+    if (probe.status === 200 || (probe.status >= 300 && probe.status < 400)) return version;
+    // Still being prepared: the installer moves on to the next release too.
+    if (probe.status === 404) continue;
+    // Rate-limited or failing: not knowing beats a wrong answer.
+    return null;
+  }
+  return null;
+}
+
+export type CliUpdateStatus = 'available' | 'current' | 'disabled' | 'offline';
+
+export interface CliUpdateCheck {
+  status: CliUpdateStatus;
+  latest: string | null;
+}
+
+/**
+ * Checks the registry while preserving enough detail for callers to explain
+ * why no newer version was reported. Never throws. Pass `requested` only when
+ * the user explicitly asked for the check.
+ */
+export async function checkForCliUpdate(
+  options: { requested?: boolean } = {}
+): Promise<CliUpdateCheck> {
+  // The standalone binary updates from GitHub releases, not npm, so the
+  // registry neither answers for it nor can disable its check.
+  const standalone = standaloneBinaryPath !== null;
+  if (!isCheckEnabled(options.requested === true) || (!standalone && registryUrl() === null)) {
+    return { status: 'disabled', latest: null };
+  }
+
+  try {
+    const latest = standalone ? await fetchLatestStandaloneRelease() : await fetchLatestVersion();
+    if (!latest) return { status: 'offline', latest: null };
+    return {
+      status: compareVersions(latest, OPENSPEC_VERSION) > 0 ? 'available' : 'current',
+      latest,
+    };
+  } catch {
+    return { status: 'offline', latest: null };
+  }
+}
+
+/**
+ * Returns the published version when the installed CLI is behind it, otherwise
+ * null. Kept as the compatibility surface used by `openspec update`.
+ */
+export async function getAvailableCliUpdate(): Promise<string | null> {
+  const result = await checkForCliUpdate();
+  return result.status === 'available' ? result.latest : null;
 }
 
 /**
@@ -271,11 +441,13 @@ export async function getAvailableCliUpdate(): Promise<string | null> {
  * which copy is actually answering.
  */
 export function getInstallDir(): string | null {
-  try {
-    return path.dirname(require.resolve('../../package.json'));
-  } catch {
-    return null;
-  }
+  // The binary is not a package install, so no package-manager logic applies.
+  if (standaloneBinaryPath) return null;
+  // Resolved at runtime from this module's own (symlink-resolved) location.
+  // require.resolve would be resolved by the binary's bundler at build time,
+  // baking the build machine's path into it.
+  const packageJson = fileURLToPath(new URL('../../package.json', import.meta.url));
+  return fs.existsSync(packageJson) ? path.dirname(packageJson) : null;
 }
 
 /**
@@ -297,8 +469,8 @@ export function isProjectLocalInstall(
     process.platform === 'win32' ? value.toLowerCase() : value;
 
   try {
-    let dir = path.resolve(projectPath);
-    const target = normalize(installDir);
+    let dir = FileSystemUtils.canonicalizeExistingPath(projectPath);
+    const target = normalize(FileSystemUtils.canonicalizeExistingPath(installDir));
 
     for (;;) {
       if (target.startsWith(normalize(path.join(dir, 'node_modules') + path.sep))) {
@@ -438,39 +610,138 @@ export function isSourceCheckout(installDir: string | null): boolean {
   }
 }
 
-export type PackageManager = 'npm' | 'pnpm' | 'bun' | 'yarn' | 'volta';
+export type PackageManager = 'npm' | 'pnpm' | 'bun' | 'yarn' | 'volta' | 'nix';
+export type InstallScope = 'global' | 'project' | 'temporary' | 'source' | 'standalone';
+
+export interface CliInstallInfo {
+  location: string | null;
+  packageManager: PackageManager | null;
+  scope: InstallScope | null;
+}
+
+function detectKnownPackageManager(installDir: string | null): PackageManager | null {
+  const segments = (installDir ?? '').split(/[\\/]/).map((segment) => segment.toLowerCase());
+  const has = (...names: string[]) => names.some((name) => segments.includes(name));
+
+  // Nix builds the package into npm's own layout (`lib/node_modules/<pkg>` with
+  // `bin` beside it), so it is named before anything reads that layout as an
+  // npm global (#2186).
+  if (segments[0] === '' && segments[1] === 'nix' && segments[2] === 'store') return 'nix';
+  if (has('.volta') || (has('volta') && has('tools') && has('image'))) return 'volta';
+  if (has('.bun', '_bunx', 'bun-cache')) return 'bun';
+  if (has('_npx')) return 'npm';
+  if (has('.pnpm', '.pnpm-global', 'pnpm-cache')) return 'pnpm';
+  if (has('pnpm') && has('global', 'dlx', 'store')) return 'pnpm';
+  if (has('.yarn') || (has('yarn') && has('global'))) return 'yarn';
+  return null;
+}
 
 /**
  * The package manager that owns this copy, so the printed command is one the
  * user's setup will actually honor.
  */
 export function detectPackageManager(installDir: string | null): PackageManager {
-  // Lowercased because the Windows directories are capitalized and undotted:
-  // %LOCALAPPDATA%\\Volta, \\Yarn\\Data, \\pnpm-cache.
-  const segments = (installDir ?? '').split(/[\\/]/).map((segment) => segment.toLowerCase());
-  const has = (...names: string[]) => names.some((name) => segments.includes(name));
-
-  // The undotted spelling exists for Windows (%LOCALAPPDATA%\Volta), whose
-  // layout nests tools\image; require both segments so a user or project
-  // directory merely named "volta" (even one with its own "tools" dir) does
-  // not steal the install.
-  if (has('.volta') || (has('volta') && has('tools') && has('image'))) return 'volta';
-  if (has('.bun')) return 'bun';
-  // These two need a corroborating segment: a directory merely named "pnpm" or
-  // "yarn" (a user's home, a project) is not a global install of one.
-  if (has('.pnpm-global', 'pnpm-cache')) return 'pnpm';
-  if (has('pnpm') && has('global', 'dlx', 'store')) return 'pnpm';
-  if (has('.yarn') || (has('yarn') && has('global'))) return 'yarn';
-  return 'npm';
+  return detectKnownPackageManager(installDir) ?? 'npm';
 }
 
-const GLOBAL_UPGRADE_COMMANDS: Record<PackageManager, string> = {
+// Null for Nix: the right command depends on how the store path got there
+// (`nix profile`, a flake input, home-manager, a system configuration).
+const GLOBAL_UPGRADE_COMMANDS: Record<PackageManager, string | null> = {
   npm: `npm install -g ${PACKAGE_NAME}@latest`,
   pnpm: `pnpm add -g ${PACKAGE_NAME}@latest`,
   bun: `bun add -g ${PACKAGE_NAME}@latest`,
   yarn: `yarn global add ${PACKAGE_NAME}@latest`,
   volta: `volta install ${PACKAGE_NAME}@latest`,
+  nix: null,
 };
+
+function detectGlobalPackageManager(installDir: string | null): PackageManager | null {
+  const owner = detectKnownPackageManager(installDir);
+  if (owner === 'nix') return owner;
+  if (isNpmGlobalInstall(installDir)) return 'npm';
+  if (!installDir) return null;
+
+  const segments = installDir.split(/[\\/]/).map((segment) => segment.toLowerCase());
+  const has = (...names: string[]) => names.some((name) => segments.includes(name));
+  const hasSequence = (...names: string[]) =>
+    segments.some((_, index) => names.every((name, offset) => segments[index + offset] === name));
+
+  if (hasSequence('.volta', 'tools', 'image') || hasSequence('volta', 'tools', 'image')) {
+    return 'volta';
+  }
+  if (has('.pnpm-global') || hasSequence('pnpm', 'global')) return 'pnpm';
+  if (hasSequence('yarn', 'global') || hasSequence('yarn', 'data', 'global')) return 'yarn';
+  if (hasSequence('.bun', 'install', 'global')) return 'bun';
+  return null;
+}
+
+/** Describes the running copy without guessing when its owner is ambiguous. */
+export function getCliInstallInfo(
+  installDir: string | null = getInstallDir(),
+  projectPath: string = '.'
+): CliInstallInfo {
+  if (standaloneBinaryPath) {
+    return { location: path.dirname(standaloneBinaryPath), packageManager: null, scope: 'standalone' };
+  }
+  if (!installDir) {
+    return { location: null, packageManager: null, scope: null };
+  }
+  if (isSourceCheckout(installDir)) {
+    return { location: installDir, packageManager: null, scope: 'source' };
+  }
+  if (isEphemeralRunnerInstall(installDir)) {
+    return {
+      location: installDir,
+      packageManager: detectKnownPackageManager(installDir),
+      scope: 'temporary',
+    };
+  }
+  if (isProjectLocalInstall(installDir, projectPath)) {
+    return {
+      location: installDir,
+      packageManager: detectKnownPackageManager(installDir),
+      scope: 'project',
+    };
+  }
+
+  const packageManager = detectGlobalPackageManager(installDir);
+  return {
+    location: installDir,
+    packageManager,
+    scope: packageManager ? 'global' : null,
+  };
+}
+
+/** Returns a safe update command only for an install with known global ownership. */
+export function getCliUpdateCommand(install: CliInstallInfo): string | null {
+  if (install.scope === 'standalone') return standaloneUpgradeCommand();
+  if (install.scope !== 'global' || install.packageManager === null) return null;
+  return GLOBAL_UPGRADE_COMMANDS[install.packageManager];
+}
+
+/** Builds the concise human-readable form of the version report. */
+export function buildVersionReportLines(
+  version: string,
+  install: CliInstallInfo,
+  update?: CliUpdateCheck,
+  command: string | null = null
+): string[] {
+  const details = [install.packageManager, install.scope].filter(Boolean).join(', ');
+  const lines = [VERSION_CHECK_MESSAGES.versionReport(version, details)];
+  if (!update) return lines;
+
+  if (update.status === 'available') {
+    lines.push(VERSION_CHECK_MESSAGES.updateAvailable(update.latest ?? ''));
+    if (command) lines.push(`  ${command}`);
+  } else if (update.status === 'current') {
+    lines.push(VERSION_CHECK_MESSAGES.upToDate);
+  } else if (update.status === 'disabled') {
+    lines.push(VERSION_CHECK_MESSAGES.updateCheckDisabled);
+  } else {
+    lines.push(VERSION_CHECK_MESSAGES.couldNotCheckUpdates);
+  }
+  return lines;
+}
 
 /**
  * Builds the hint, with the upgrade command chosen for how this copy of the CLI
@@ -506,6 +777,13 @@ export function buildUpgradeCommandLines(
 ): string[] {
   const lines: string[] = [];
 
+  const standalone = standaloneUpgradeCommand();
+  if (standalone) {
+    lines.push(`  ${standalone}`);
+    lines.push(VERSION_CHECK_MESSAGES.rerunUpdateHint);
+    return lines;
+  }
+
   if (isEphemeralRunnerInstall(installDir)) {
     // That command *is* the update, so there is nothing to run afterwards.
     lines.push(`  npx ${PACKAGE_NAME}@latest update`);
@@ -516,7 +794,8 @@ export function buildUpgradeCommandLines(
     // Its package manager owns the lockfile; naming npm could be wrong.
     lines.push(VERSION_CHECK_MESSAGES.updateProjectDependency(PACKAGE_NAME));
   } else {
-    lines.push(`  ${GLOBAL_UPGRADE_COMMANDS[detectPackageManager(installDir)]}`);
+    const command = GLOBAL_UPGRADE_COMMANDS[detectPackageManager(installDir)];
+    lines.push(command ? `  ${command}` : VERSION_CHECK_MESSAGES.nixUpdate);
   }
 
   lines.push(VERSION_CHECK_MESSAGES.rerunUpdateHint);
@@ -541,9 +820,15 @@ function loadSpawn(): typeof import('child_process').spawn {
  * that may not be the one on PATH, a project dependency belongs to that
  * project's package manager, an npx/dlx cache has nothing to upgrade, and a
  * source checkout is not an install at all.
+ *
+ * A non-default registry is also disqualifying. `npm install -g` resolves
+ * against whatever `npm_config_registry` says, which npm may have read from a
+ * cloned repository's .npmrc — so such a registry may still inform the check,
+ * but must never be the thing that offers to install a global package.
  */
 export function canSelfUpgrade(installDir: string | null, projectPath: string): boolean {
   if (!installDir) return false;
+  if (!isDefaultRegistry()) return false;
   if (isEphemeralRunnerInstall(installDir)) return false;
   // Both anchors matter: `openspec update ../other` from a project that owns
   // the CLI as a dependency is still a project-local install.

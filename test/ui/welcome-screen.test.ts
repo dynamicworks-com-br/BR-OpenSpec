@@ -83,7 +83,7 @@ describe('welcome screen', () => {
     expect(useKeypressMock).toHaveBeenCalledOnce();
   });
 
-  it('only advertises commands the profile installs', async () => {
+  it('only advertises skills the profile installs', async () => {
     const { showWelcomeScreen } = await import('../../src/ui/welcome-screen.js');
     renderStatically();
 
@@ -91,13 +91,14 @@ describe('welcome screen', () => {
 
     const output = writtenOutput();
 
-    expect(output).toContain('/opsx:propose');
-    expect(output).toContain('/opsx:apply');
-    expect(output).not.toContain('/opsx:new');
-    expect(output).not.toContain('/opsx:continue');
+    expect(output).toContain('openspec-propose');
+    expect(output).toContain('openspec-apply-change');
+    expect(output).not.toContain('openspec-new-change');
+    expect(output).not.toContain('openspec-continue-change');
+    expect(output).not.toContain('/opsx:');
   });
 
-  it('advertises expanded commands when a custom profile installs them', async () => {
+  it('advertises expanded skills when a custom profile installs them', async () => {
     const { showWelcomeScreen } = await import('../../src/ui/welcome-screen.js');
     renderStatically();
 
@@ -105,9 +106,9 @@ describe('welcome screen', () => {
 
     const output = writtenOutput();
 
-    expect(output).toContain('/opsx:new');
-    expect(output).toContain('/opsx:continue');
-    expect(output).not.toContain('/opsx:propose');
+    expect(output).toContain('openspec-new-change');
+    expect(output).toContain('openspec-continue-change');
+    expect(output).not.toContain('openspec-propose');
   });
 
   it('omits the quick start block when no onboarding workflow is installed', async () => {
@@ -122,34 +123,27 @@ describe('welcome screen', () => {
     expect(output).not.toContain('Início rápido após a configuração:');
   });
 
-  it('does not promise opsx commands in the setup summary', async () => {
+  it('does not promise commands in the setup summary (3.0 installs skills only)', async () => {
     const { showWelcomeScreen } = await import('../../src/ui/welcome-screen.js');
     renderStatically();
 
-    // This screen runs before tool selection, and skills-only tools (Codex,
-    // Kimi Code, ...) correctly receive no command files, so the summary must
-    // not state that opsx slash commands are part of every setup.
     await showWelcomeScreen(['archive']);
 
     const output = writtenOutput();
 
     expect(output).toContain('Agent Skills para sua IA');
-    expect(output).toContain('Comandos, se suportados');
-    expect(output).not.toContain('Comandos /opsx:*');
+    expect(output).not.toContain('Comandos');
   });
 
   it('flags that the quick-start spelling varies by tool', async () => {
     const { showWelcomeScreen } = await import('../../src/ui/welcome-screen.js');
     renderStatically();
 
-    // The quick start shows canonical names, but this screen renders one
-    // prompt before tools are picked — an Amazon Q user types @opsx-propose
-    // and a Codex user $openspec-propose, neither of which is shown here.
     await showWelcomeScreen(['propose']);
 
     const output = writtenOutput();
 
-    expect(output).toContain('/opsx:propose');
+    expect(output).toContain('openspec-propose');
     expect(output).toContain('a grafia varia por ferramenta');
   });
 

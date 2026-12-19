@@ -14,15 +14,15 @@ Leia primeiro `AGENTS.md` (seções **"Upstream Sync Strategy"**, **"Reserved En
 
 ## Passos
 
-1. **Veja o que há de novo.** Rode o helper, que lê o marcador `.upstream-sync.json` (ponto de partida), busca o upstream e classifica os commits novos:
+1. **Veja o que há de novo.** Rode o helper, que lê o marcador `.upstream-sync.json` (ponto de partida), busca o upstream isolando as tags em `refs/tags/upstream/*` (`--no-tags` no namespace local, evitando colisões como `v2.0.0`) e classifica os commits novos:
    ```bash
    node scripts/upstream-sync-status.mjs
    ```
-   Ele lista cada commit como **STABLE** (Bloco A — portar) ou **WORKSPACE** (subsistema beta — **adiar**).
+   Ele lista cada commit como **STABLE** (Bloco A — portar), **MIXED** (recortar e portar só a parte estável, ignorando os caminhos adiados listados abaixo do commit) ou **WORKSPACE** (subsistema beta/superfícies adiadas — **adiar**).
 
-2. **Crie a branch de sync:** `git checkout -b sync/upstream_<AAAAMMDD>` a partir de `main`.
+2. **Crie a branch de sync:** `git checkout -b sync/upstream_<AAAAMMDD>` a partir de `main` (ou da última branch de sync ainda não mergeada, se aplicável).
 
-3. **Planeje por tema.** Agrupe os commits STABLE por tema (correções, integrações de ferramentas, perfis, docs…). Ignore TODOS os commits/arquivos WORKSPACE (caminhos com `workspace`, `context-store`, `initiative`, `planning-home`, `foundation`, `registry`, `legacy-state`, `open-surface`, `collections`). Alguns commits do upstream misturam os dois — traga só a parte estável.
+3. **Planeje por tema (estado líquido).** Agrupe os commits STABLE e as partes estáveis dos MIXED por tema (correções, integrações de ferramentas, perfis, docs…). Ignore TODOS os commits/arquivos adiados (`src/core/store/`, `root-selection`, `file-state`, `change-status-policy`, `planning-home`, `worksets`, `commands/store|workset|doctor`, `website/`, `docs-lab/`). Quando commits posteriores no intervalo sobrescreverem código intermediário, porte diretamente o **estado líquido** final de cada arquivo, evitando código morto.
 
 4. **Para cada tema, porte com tradução**, respeitando os invariantes (em conflito, vence o fork):
    - **Conteúdo em PT-BR** → traduza TUDO que o desenvolvedor brasileiro lê ou escreve:

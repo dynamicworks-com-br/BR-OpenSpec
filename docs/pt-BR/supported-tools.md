@@ -1,163 +1,230 @@
 # Ferramentas Suportadas
 
-O BR-OpenSpec funciona com muitos assistentes de codificação com IA. Quando você executa `openspec init`, o BR-OpenSpec configura as ferramentas selecionadas usando o perfil/seleção de fluxo de trabalho ativo e o modo de entrega.
+Toda ferramenta da matriz executa os mesmos fluxos de trabalho do BR-OpenSpec, instalados apenas como **skills** (sem arquivos separados de slash command). Versões 2.x também gravavam arquivos de comando — veja [Upgrade para o 3.0](upgrade-to-3.md) para saber o que acontece com eles.
 
-## Como Funciona
+## Onde Ficam as Skills
 
-Para cada ferramenta selecionada, o BR-OpenSpec pode instalar:
+Projetos novos usam **skills globais (por máquina)** por padrão quando todas as ferramentas escolhidas têm pasta global de skills (`~/.agents/skills/` mais a pasta global de cada ferramenta vinculada).
 
-1. **Skills** (se a entrega incluir skills): `.../skills/openspec-*/SKILL.md`
-2. **Comandos** (se a entrega incluir comandos): arquivos de comando `opsx-*` específicos da ferramenta
+Com `--scope project`, o BR-OpenSpec grava uma única cópia compartilhada em `.agents/skills/` e cria links (ou cópias no Windows) de cada skill para as ferramentas que precisam de sua própria pasta.
 
-Por padrão, o BR-OpenSpec usa o perfil `core`, que inclui:
-- `propose`
-- `explore`
-- `apply`
-- `update`
-- `sync`
-- `archive`
+Um projeto configurado com `--scope project` para Claude Code, Cursor e Codex:
 
-Você pode habilitar fluxos de trabalho expandidos (`new`, `continue`, `ff`, `verify`, `code-review`, `bulk-archive`, `onboard`) via `openspec config profile` e depois executar `openspec update`.
+```text
+meu-projeto/
+├── .agents/skills/
+│   ├── .openspec-target           ferramentas configuradas aqui, uma por linha
+│   ├── openspec/SKILL.md          skill roteadora /openspec (+ references/)
+│   └── openspec-propose/SKILL.md  a cópia única que todas as ferramentas leem
+└── .claude/
+    └── skills/openspec-propose    link para ../../.agents/skills/openspec-propose
+```
 
-## Como Invocar
+Cursor e Codex leem `.agents/skills/` diretamente, então não precisam de nada além disso. O Claude Code recebe `.claude/skills/openspec-*`, que apontam para `.agents/skills/openspec-*`.
 
-Esta documentação usa `/opsx:propose` como nome canônico, mas cada ferramenta o escreve da forma como carrega o arquivo que o BR-OpenSpec gerou. Encontre o caminho de comando da sua ferramenta na [Referência de Diretórios das Ferramentas](#referência-de-diretórios-das-ferramentas) abaixo e depois combine com a forma correspondente aqui.
+Instalações no projeto deixam `skills-lock.json` intocado.
 
-| Arquivo de comando que o BR-OpenSpec escreve | Você digita | Ferramentas |
-|----------------------------------------------|-------------|-------------|
-| `.../commands/opsx/<id>.*` — uma pasta `opsx/` o namespacia | `/opsx:<id>` | Claude Code, CodeBuddy, Crush, Gemini CLI, Lingma, Qoder |
-| `.../opsx-<id>.*` — o nome do arquivo é o comando | `/opsx-<id>` | Todas as outras ferramentas com arquivos de comando gerados (incluindo os prompts globais do Codex), exceto Amazon Q e Devin |
-| `.devin/workflows/opsx-<id>.md` — lido por apenas um dos dois agentes do Devin | `/opsx-<id>` no Devin Desktop, `/openspec-<skill>` no Devin Local | Devin Desktop\*\*\* |
-| `.amazonq/prompts/opsx-<id>.md` — um prompt, não um comando | `@opsx-<id>` | Amazon Q Developer |
-| nenhum — somente skills | `/openspec-<skill>` | ForgeCode, Mistral Vibe, Trae, alvo `.agents` compartilhado |
-| nenhum — Kimi Code | `/skill:openspec-<skill>` | Kimi Code |
-| skills do Codex | `$openspec-<skill>` | Codex ([`/openspec-<skill>` não é reconhecido](https://github.com/openai/codex/issues/11817)) |
+O arquivo `.openspec-target` é como o `openspec update` sabe quais ferramentas estão configuradas e o que pertence ao BR-OpenSpec. Cada linha tem um destes formatos:
 
-Então `/opsx:propose` é `/opsx-propose` no Cursor, `@opsx-propose` no Amazon Q e `$openspec-propose` para uma skill do Codex.
+| Linha | Significado |
+|---|---|
+| `<tool>` | Uma ferramenta configurada neste projeto, como `cursor`. |
+| `<tool> own-files` | O BR-OpenSpec criou links na pasta própria da ferramenta, como `claude own-files`. Exclua essa pasta e o `update` remove a ferramenta. |
 
-Duas coisas variam independentemente, e é por isso que as linhas não se fundem:
+O pacote `skills` da Vercel posiciona as skills nas pastas que cada agente lê. Instalações de projeto no Windows usam cópias. Rode `openspec init --help` para ver a lista completa de IDs de ferramentas suportadas. Os IDs existentes do BR-OpenSpec continuam funcionando: use `claude` para Claude Code e `windsurf` (alias de `devin`) para Devin Desktop.
 
-- **O nome.** As linhas 1–2 diferem apenas em como o arquivo nomeia o comando, e o radical `opsx-<id>` / `opsx:<id>` é o mesmo para toda ferramenta com arquivos de comando gerados.
-- **O invólucro.** O Amazon Q carrega seus arquivos numa biblioteca de prompts invocada com `@`. Ferramentas somente-skill não recebem arquivos de comando, então suas três últimas linhas usam nomes de *skill* — listados em [Nomes de Skills Geradas](#nomes-de-skills-geradas) — que não correspondem um-a-um aos ids de comando (`/opsx:apply` é a skill `openspec-apply-change`).
+No escopo global, as ferramentas compartilham `~/.agents/skills/` ou leem de sua própria pasta global de skills. Ferramentas sem pasta global (ou projetos que optam pelo Copilot coding agent na nuvem do GitHub) usam o escopo de projeto.
 
-Os padrões de caminho acima são neutros quanto à extensão (`.*`) de propósito: a extensão é da ferramenta (`.toml` para Gemini CLI e Qwen Code, `.prompt` para Continue, `.prompt.md` para Kiro e GitHub Copilot), e algumas ferramentas mostram o nome com a extensão no seletor. Combine pela forma do diretório, não pela extensão.
+> [!NOTE]
+> As skills globais usam os mesmos nomes `openspec-*` em `~/.agents/skills/` que o OpenSpec original, e as duas CLIs disputam o mesmo comando `openspec` — portanto, não coexistem globalmente na mesma máquina.
 
-Os arquivos que o BR-OpenSpec gera e a dica de "Início rápido" impressa após a configuração já usam a forma correta para as ferramentas que você selecionou — então a resposta mais rápida é ler a dica.
+## Matriz de Suporte
 
-## Referência de Diretórios das Ferramentas
+As invocações abaixo mostram o fluxo de aplicação (`apply`). Todos os fluxos seguem o mesmo padrão, e `/openspec` roteia pedidos em português natural para qualquer skill instalada. O ID vai em `openspec init --tools <id>` para pular o seletor interativo ([CLI](cli.md)).
 
-| Ferramenta (ID) | Padrão de caminho de skills | Padrão de caminho de comandos |
-|-----------------|------------------------------|-------------------------------|
-| Amazon Q Developer (`amazon-q`) | `.amazonq/skills/openspec-*/SKILL.md` | `.amazonq/prompts/opsx-<id>.md` |
-| Antigravity (`antigravity`) | `.agent/skills/openspec-*/SKILL.md` | `.agent/workflows/opsx-<id>.md` |
-| Auggie (`auggie`) | `.augment/skills/openspec-*/SKILL.md` | `.augment/commands/opsx-<id>.md` |
-| IBM Bob Shell (`bob`) | `.bob/skills/openspec-*/SKILL.md` | `.bob/commands/opsx-<id>.md` |
-| Claude Code (`claude`) | `.claude/skills/openspec-*/SKILL.md` | `.claude/commands/opsx/<id>.md` |
-| Cline (`cline`) | `.cline/skills/openspec-*/SKILL.md` | `.clinerules/workflows/opsx-<id>.md` |
-| CodeBuddy (`codebuddy`) | `.codebuddy/skills/openspec-*/SKILL.md` | `.codebuddy/commands/opsx/<id>.md` |
-| Codex (`codex`) | `.codex/skills/openspec-*/SKILL.md` | `$CODEX_HOME/prompts/opsx-<id>.md`\* |
-| Devin Desktop, anteriormente Windsurf (`devin`) | `.devin/skills/openspec-*/SKILL.md` | `.devin/workflows/opsx-<id>.md`\*\*\* |
-| ForgeCode (`forgecode`) | `.forge/skills/openspec-*/SKILL.md` | Não gerado (sem adaptador de comando; use invocações `/openspec-*` baseadas em skill) |
-| Continue (`continue`) | `.continue/skills/openspec-*/SKILL.md` | `.continue/prompts/opsx-<id>.prompt` |
-| CoStrict (`costrict`) | `.cospec/skills/openspec-*/SKILL.md` | `.cospec/openspec/commands/opsx-<id>.md` |
-| Crush (`crush`) | `.crush/skills/openspec-*/SKILL.md` | `.crush/commands/opsx/<id>.md` |
-| Cursor (`cursor`) | `.cursor/skills/openspec-*/SKILL.md` | `.cursor/commands/opsx-<id>.md` |
-| Factory Droid (`factory`) | `.factory/skills/openspec-*/SKILL.md` | `.factory/commands/opsx-<id>.md` |
-| Gemini CLI (`gemini`) | `.gemini/skills/openspec-*/SKILL.md` | `.gemini/commands/opsx/<id>.toml` |
-| GitHub Copilot (`github-copilot`) | `.github/skills/openspec-*/SKILL.md` | `.github/prompts/opsx-<id>.prompt.md`\*\* |
-| iFlow (`iflow`) | `.iflow/skills/openspec-*/SKILL.md` | `.iflow/commands/opsx-<id>.md` |
-| Junie (`junie`) | `.junie/skills/openspec-*/SKILL.md` | `.junie/commands/opsx-<id>.md` |
-| Kilo Code (`kilocode`) | `.kilocode/skills/openspec-*/SKILL.md` | `.kilocode/workflows/opsx-<id>.md` |
-| Kimi Code (`kimi`) | `.kimi-code/skills/openspec-*/SKILL.md` | Não gerado (sem adaptador de comando; use invocações `/skill:openspec-*` baseadas em skill) |
-| Kiro (`kiro`) | `.kiro/skills/openspec-*/SKILL.md` | `.kiro/prompts/opsx-<id>.prompt.md` |
-| Lingma (`lingma`) | `.lingma/skills/openspec-*/SKILL.md` | `.lingma/commands/opsx/<id>.md` |
-| Mistral Vibe (`vibe`) | `.vibe/skills/openspec-*/SKILL.md` | Não gerado (sem adaptador de comando; use invocações `/openspec-*` baseadas em skill) |
-| OpenCode (`opencode`) | `.opencode/skills/openspec-*/SKILL.md` | `.opencode/commands/opsx-<id>.md` |
-| Pi (`pi`) | `.pi/skills/openspec-*/SKILL.md` | `.pi/prompts/opsx-<id>.md` |
-| Qoder (`qoder`) | `.qoder/skills/openspec-*/SKILL.md` | `.qoder/commands/opsx/<id>.md` |
-| Qwen Code (`qwen`) | `.qwen/skills/openspec-*/SKILL.md` | `.qwen/commands/opsx-<id>.toml` |
-| [Zoo Code](https://github.com/Zoo-Code-Org/Zoo-Code) (`roocode`) | `.roo/skills/openspec-*/SKILL.md` | `.roo/commands/opsx-<id>.md` |
-| Trae (`trae`) | `.trae/skills/openspec-*/SKILL.md` | Não gerado (sem adaptador de comando; use invocações `/openspec-*` baseadas em skill) |
-| Skills `.agents` compartilhadas (`agents`) | `.agents/skills/openspec-*/SKILL.md` | Não gerado (sem adaptador de comando; use invocações `/openspec-*` baseadas em skill) |
+| Ferramenta | ID em `--tools` | Skills | Invocação da skill |
+|---|---|---|---|
+| Amp | `amp` | `.agents/skills/` | `/openspec-apply-change` |
+| Antigravity | `antigravity` | `.agents/skills/` | `/openspec-apply-change` |
+| AtomCode | `atomcode` | `.agents/skills/` | `/openspec-apply-change` |
+| Auggie (Augment CLI) | `auggie` | `.agents/skills/` (também em `.augment/skills/`) | `/openspec-apply-change` |
+| IBM Bob | `bob` | `.agents/skills/` (também em `.bob/skills/`) | `/openspec-apply-change` |
+| Claude Code | `claude` | `.agents/skills/` (também em `.claude/skills/`) | `/openspec-apply-change` |
+| Cline | `cline` | `.agents/skills/` | `/openspec-apply-change` |
+| CodeArts | `codeartsagent` | `.agents/skills/` (também em `.codeartsdoer/skills/`) | `/openspec-apply-change` |
+| CodeBuddy Code (CLI) | `codebuddy` | `.agents/skills/` (também em `.codebuddy/skills/`) | `/openspec-apply-change` |
+| Code Studio | `codestudio` | `.agents/skills/` (também em `.codestudio/skills/`) | `/openspec-apply-change` |
+| Codex | `codex` | `.agents/skills/` | `$openspec-apply-change` |
+| Continue | `continue` | `.agents/skills/` (também em `.continue/skills/`) | `/openspec-apply-change` |
+| CoStrict | `costrict` | `.agents/skills/` | `/openspec-apply-change` |
+| Crush | `crush` | `.agents/skills/` (também em `.crush/skills/`) | `/openspec-apply-change` |
+| Cursor | `cursor` | `.agents/skills/` | `/openspec-apply-change` |
+| DeepSeek Harness | `dsh` | `.agents/skills/` | `/openspec-apply-change` |
+| Devin Desktop (ex-Windsurf) | `devin` | `.agents/skills/` (também em `.devin/skills/`) | `/openspec-apply-change` |
+| EasyCode | `easycode` | `.agents/skills/` | `/openspec-apply-change` |
+| Factory Droid | `factory` | `.agents/skills/` | `/openspec-apply-change` |
+| ForgeCode | `forgecode` | `.agents/skills/` (também em `.forge/skills/`) | `/openspec-apply-change` |
+| Gemini CLI | `gemini` | `.agents/skills/` | `/openspec-apply-change` |
+| GigaCode | `gigacode` | `.agents/skills/` | `/openspec-apply-change` |
+| GitHub Copilot | `github-copilot` | `.agents/skills/` | `/openspec-apply-change` |
+| Grok Build | `grok` | `.agents/skills/` (também em `.grok/skills/`) | `/openspec-apply-change` |
+| GSD | `gsd` | `.agents/skills/` | peça por `openspec-apply-change` |
+| Hermes Agent | `hermes` | `.agents/skills/` (também em `.hermes/skills/`) | `/openspec-apply-change` |
+| iFlow | `iflow` | `.agents/skills/` (também em `.iflow/skills/`) | `/openspec-apply-change` |
+| Junie | `junie` | `.agents/skills/` (também em `.junie/skills/`) | `/openspec-apply-change` |
+| Kilo Code | `kilocode` | `.agents/skills/` | `/openspec-apply-change` |
+| Kimi Code | `kimi` | `.agents/skills/` | `/skill:openspec-apply-change` |
+| Kiro | `kiro` | `.agents/skills/` (também em `.kiro/skills/`) | `/openspec-apply-change` |
+| Lingma | `lingma` | `.agents/skills/` (também em `.lingma/skills/`) | `/openspec-apply-change` |
+| MiniMax Code | `minimax-code` | `.agents/skills/` (também em `.minimax/skills/`) | `/openspec-apply-change` |
+| Mistral Vibe | `vibe` | `.agents/skills/` (também em `.vibe/skills/`) | `/openspec-apply-change` |
+| Oh My Pi | `oh-my-pi` | `.agents/skills/` | `/openspec-apply-change` |
+| OpenCode | `opencode` | `.agents/skills/` | `/openspec-apply-change` |
+| Pi | `pi` | `.agents/skills/` | `/openspec-apply-change` |
+| Qoder | `qoder` | `.agents/skills/` (também em `.qoder/skills/`) | `/openspec-apply-change` |
+| Qwen Code | `qwen` | `.agents/skills/` (também em `.qwen/skills/`) | `/openspec-apply-change` |
+| Rovo Dev CLI | `rovodev` | `.agents/skills/` (também em `.rovodev/skills/`) | peça por `openspec-apply-change` |
+| Trae | `trae` | `.agents/skills/` (também em `.trae/skills/`) | `/openspec-apply-change` |
+| Veai | `veai` | `.agents/skills/` | `/openspec-apply-change` |
+| Warp | `warp` | `.agents/skills/` | `/openspec-apply-change` |
+| ZCode | `zcode` | `.agents/skills/` (também em `.zcode/skills/`) | `/openspec-apply-change` |
+| Zed Agent | `zed` | `.agents/skills/` | `/openspec-apply-change` |
+| Zoo Code | `roocode` | `.agents/skills/` (também em `.roo/skills/`) | `/openspec-apply-change` |
+| Outras / Universal | `agents` | `.agents/skills/` | `/openspec-apply-change` |
 
-\* Os comandos do Codex são instalados no diretório global do Codex (`$CODEX_HOME/prompts/` se definido, caso contrário `~/.codex/prompts/`), não no diretório do seu projeto.
+Rode `openspec init --help` para ver também todos os agentes adicionais expostos pelo pacote `skills` instalado.
 
-\*\* Os arquivos de prompt do GitHub Copilot são reconhecidos como slash commands personalizados nas extensões de IDE (VS Code, JetBrains, Visual Studio). O Copilot CLI atualmente não consome arquivos `.github/prompts/*.prompt.md` diretamente.
+## Vincular Outra Ferramenta
 
-\*\*\* O Windsurf foi [renomeado para Devin Desktop](https://docs.devin.ai/desktop/devin-desktop-faq) em 2 de junho de 2026, e seu diretório de configuração mudou: `.devin/` é o local preferido de leitura e escrita, `.windsurf/` um fallback legado somente de leitura. O BR-OpenSpec segue a renomeação — o id da ferramenta é `devin`, e `--tools windsurf` ainda resolve para ele, então scripts de configuração existentes continuam funcionando. Um projeto que ainda guarda arquivos do BR-OpenSpec em `.windsurf/` recebe a oferta de migração no próximo `openspec update`; recusar os deixa onde estão, e arquivos escritos por você nunca são tocados. Workflows são invocados pelo nome do arquivo, então `.devin/workflows/opsx-apply.md` é `/opsx-apply`. O [agente Devin Local não suporta workflows](https://docs.devin.ai/desktop/devin-local) — apenas skills, e não lê `.windsurf/` de forma alguma — então sempre que o BR-OpenSpec escreve skills do Devin, ele mantém os corpos delas, e a dica de início rápido, em invocações de skill `/openspec-*`, que funcionam nos dois agentes. Sob entrega somente de comandos, nenhuma skill é escrita e ambos recaem para `/opsx-*`.
+Uma ferramenta que lê `.agents/skills/` não precisa de nada extra: escolha `agents` no `init`. Se a sua ferramenta lê apenas a própria pasta, aponte-a para a cópia compartilhada com um único link. No terminal, a partir da raiz do projeto:
 
-### Quando escolher o alvo `.agents` compartilhado
+```bash
+mkdir -p .minha-ferramenta
+ln -s ../.agents/skills .minha-ferramenta/skills
+```
 
-`agents` é a opção neutra em relação a fornecedores: ele escreve skills em `.agents/skills/`, a raiz compartilhada que muitas ferramentas de agente leem, em vez de um diretório específico de ferramenta.
+No Windows, no Prompt de Comando:
 
-| Situação | Escolha |
-|----------|---------|
-| Sua ferramenta tem sua própria linha acima | O ID dela — você obtém a integração da ferramenta, incluindo slash commands onde ela os suporta |
-| Vários agentes em um repositório, todos lendo `.agents/skills` | `agents` — uma única árvore de skills em vez de uma por ferramenta |
-| Sua ferramenta ainda não está listada, mas lê `.agents/skills` | `agents` |
+```cmd
+mkdir .minha-ferramenta
+mklink /J .minha-ferramenta\skills .agents\skills
+```
 
-Selecioná-lo junto com um ID específico de ferramenta não é problema; cada um escreve em sua própria raiz.
-O BR-OpenSpec também o oferece automaticamente quando um projeto tem um diretório `.agents/skills/` — um `.agents/` vazio não é suficiente, já que ferramentas usam essa raiz para regras e definições de subagentes também. Note que `.agents` não é `.agent`: o diretório singular pertence ao Antigravity.
+Com skills globais, crie o link no seu diretório home: `ln -s ~/.agents/skills ~/.minha-ferramenta/skills`.
 
-Duas coisas para saber:
+Troque `.minha-ferramenta` pela pasta da sua ferramenta. Se a ferramenta já tiver uma pasta `skills/` própria, vincule cada skill individualmente: `ln -s ../../.agents/skills/openspec-propose .minha-ferramenta/skills/openspec-propose`.
 
-- **Somente skills.** Não existe adaptador de comando, então nenhum arquivo de comando `opsx-*` é escrito; com um modo de entrega que inclui comandos, o `openspec init` relata `agents` entre as ferramentas para as quais pulou a geração de comandos (sem adaptador). Invoque os fluxos de trabalho pelo nome da skill — a maioria dos assistentes que leem `.agents/skills` escreve isso como `/openspec-propose`, a forma que a dica de configuração do BR-OpenSpec exibe. O alvo é neutro em relação a fornecedores, então consulte a documentação do seu assistente se ele usar outra forma.
-- **Nenhum `AGENTS.md` é criado ou editado.** O alvo é o diretório `.agents/`. Se o seu `AGENTS.md` raiz ainda tiver blocos de marcadores do BR-OpenSpec de uma versão antiga, o `openspec update` os remove — veja o [Guia de Migração](migration-guide.md).
+**Versionando links no Git**: o Git armazena links simbólicos como links. Colegas no Windows devem rodar `git config --global core.symlinks true` (ou clonar com `git clone -c core.symlinks=true <url>`) e habilitar o Modo de Desenvolvedor. Caso contrário, cada link aparece como um pequeno arquivo de texto, que o `openspec update` substitui por uma cópia comum da skill. Uma junction criada com `mklink /J` não é versionada como link; recrie-a em cada máquina.
 
-Como `.agents/skills/` é compartilhado, vale saber o que o BR-OpenSpec reivindica lá: ele escreve, atualiza e remove apenas os diretórios de skill `openspec-*` dos fluxos de trabalho selecionados. Qualquer outra coisa nesse diretório é deixada intacta. Trate os nomes `openspec-*` como sendo do BR-OpenSpec — edições dentro deles são substituídas no próximo `openspec update`, assim como em qualquer outra ferramenta.
+## Notas por Ferramenta
+
+### Amazon Q Developer (aposentado)
+
+O BR-OpenSpec 3.0 não oferece mais suporte ao Amazon Q Developer: ele não consegue carregar skills e a AWS o está substituindo pelo Kiro. `openspec init --tools amazon-q` interrompe com essa mensagem. Em projetos configurados para ele, `openspec update` remove os prompts e skills escritos pelo BR-OpenSpec em `.amazonq/` e preserva (listando) qualquer arquivo que você editou. Configure o Kiro no lugar: `openspec init --tools kiro`.
+
+### Antigravity
+
+- **Pasta atual**: Antigravity v1.20.5+ lê as skills do workspace em `.agents/skills/`.
+- **Pasta legada**: após gravar as substituições, o BR-OpenSpec remove arquivos legados intocados de `.agent/` e workflows antigos de `.agents/workflows/`. Arquivos personalizados e alterados ficam para revisão.
+- **Skills globais**: em uma instalação por máquina, o pacote `skills` mantém as skills do Antigravity em `~/.gemini/config/skills/`, vinculadas à cópia compartilhada (ou como cópias no Windows). O `openspec update` as mantém atualizadas.
+
+### Claude Code
+
+O Claude Code lê `.claude/skills/openspec-*`, que apontam para `.agents/skills/openspec-*` (ou `~/.claude/skills/openspec-*` em instalações globais). Arquivos de comando legados da 2.x são removidos automaticamente no `openspec update`, exceto os que você editou. Invoque skills com `/openspec-propose` ou `/openspec`.
+
+### Cline
+
+As skills ficam na cópia compartilhada em `.agents/skills/`. Workflows gravados em `.clinerules/workflows/` antes da 3.0 são removidos no `update`; suas próprias regras ali permanecem intactas.
+
+### Codex
+
+- **CLI e extensão de IDE**: mencione `$openspec-propose` com sua ideia, ou rode `/skills` para selecionar a skill. O Codex não reconhece `/openspec-propose` ([issue upstream](https://github.com/openai/codex/issues/11817)).
+- **App desktop**: abra Skills na barra lateral e selecione `openspec-propose`.
+- **Pasta compartilhada**: o Codex lê a mesma cópia `.agents/skills/` de todas as outras ferramentas.
+- **Caminho legado**: skills instaladas em `.codex/skills/` por versões antigas são migradas no próximo `openspec update`.
+
+### DeepSeek Harness
+
+- **Raiz do projeto**: o DSH usa o ancestral `.git` mais próximo, ou o diretório atual fora do Git. Rode `openspec init --tools dsh` ali.
+- **Cópias antigas**: uma cópia em `.dsh/skills/` anterior à 3.0 teria precedência sobre `.agents/skills/`. O `openspec update` remove as intocadas e reporta as alteradas.
+
+### Devin Desktop (ex-Windsurf)
+
+- **Ambos os agentes**: Devin Desktop e Devin Local executam as skills compartilhadas. Workflows gravados em `.devin/workflows/` antes da 3.0 são removidos no `update`.
+- **Renomeação**: `--tools windsurf` continua resolvendo para `devin`. Projetos que ainda guardam arquivos em `.windsurf/` recebem a oferta de migração no próximo `openspec update`.
+
+### GitHub Copilot
+
+- **Skills**: o Copilot carrega `.agents/skills/openspec-*/SKILL.md`. Invoque uma skill como `/openspec-<skill>`. Na CLI, se uma skill sumir enquanto o arquivo ainda existe, rode `/skills reload` e depois `/skills info openspec-propose`. Em IDEs, reinicie o editor.
+- **Prompts antigos**: arquivos legados em `.github/prompts/` gravados antes da 3.0 são removidos no `update`.
+
+#### Copilot coding agent (nuvem) do GitHub
+
+O [Copilot coding agent](https://docs.github.com/en/copilot/using-github-copilot/coding-agent) do GitHub roda em ambiente do GitHub Actions. O BR-OpenSpec pode configurá-lo gerando:
+
+- `.github/workflows/copilot-setup-steps.yml` — instala o `@dynamicworks/br-openspec` no ambiente do agente
+- `.github/agents/openspec.agent.md` — ensina o agente a conduzir o BR-OpenSpec
+
+Por gravar um workflow do GitHub Actions no repositório, esse recurso é **opt-in** e exige `--scope project` (o Copilot na nuvem lê as skills do repositório):
+
+| Como | Comportamento |
+|---|---|
+| `openspec init` (interativo) | Pergunta se deve configurar os arquivos da nuvem. O padrão é **Não**. |
+| `openspec init --copilot-cloud` | Configura sem perguntar (para scripts/CI). |
+| `openspec init --no-copilot-cloud` | Pula sem perguntar e remove os arquivos gerados anteriormente. |
+| `openspec update` | Nunca pergunta. Atualiza os arquivos apenas se você optou por eles. |
+
+Sua escolha fica salva em `openspec/config.yaml` como `githubCopilot.cloudAgent: true|false`.
+
+### GSD
+
+O GSD lê as skills do BR-OpenSpec em `.agents/skills/`. Peça ao GSD para usar a skill `openspec-<workflow>`. O BR-OpenSpec não grava definições de subagente em `.gsd/agents/`.
+
+### Hermes Agent
+
+O BR-OpenSpec vincula cada skill em `.hermes/skills/`. O Hermes v2026.6.5+ carrega essa pasta assim que você confia no repositório: rode `hermes skills trust` dentro do projeto. Em versões anteriores, adicione `.hermes/skills/` em `skills.external_dirs` no `~/.hermes/config.yaml`.
+
+### MiniMax Code
+
+Instalações de projeto usam `.minimax/skills/`. Instalações globais usam `~/.minimax/skills/`.
+
+### Warp
+
+Nada é gravado em `.warp/`; o Warp lê `.agents/skills/` diretamente. O `WARP.md` não é criado nem editado.
+
+### Outras / Universal (skills `.agents` compartilhadas)
+
+Escolha `agents` para qualquer ferramenta que leia `.agents/skills/` e não esteja listada acima. O `AGENTS.md` nunca é criado nem editado pelo `openspec init`.
 
 ## Configuração Não Interativa
 
-Para CI/CD ou configuração via script, use `--tools` (e opcionalmente `--profile`):
+Para CI/CD ou configuração via script, use `--tools`, `--scope` e opcionalmente `--profile`:
 
 ```bash
-# Configurar ferramentas específicas
+# Skills globais (padrão quando todas as ferramentas selecionadas suportam escopo global)
 openspec init --tools claude,cursor
 
-# Configurar todas as ferramentas suportadas
-openspec init --tools all
+# Skills locais do projeto versionadas no repositório
+openspec init --scope project --tools claude,cursor
 
-# Ignorar configuração de ferramentas
+# Pular configuração de ferramentas (cria apenas openspec/)
 openspec init --tools none
 
-# Substituir perfil para esta execução de init
+# Sobrescrever perfil nesta execução do init
 openspec init --profile core
 ```
 
-**IDs de ferramentas disponíveis (`--tools`)** — `windsurf` também é aceito, como alias de `devin`: `amazon-q`, `antigravity`, `auggie`, `bob`, `claude`, `cline`, `codex`, `devin`, `codebuddy`, `continue`, `costrict`, `crush`, `cursor`, `factory`, `forgecode`, `gemini`, `github-copilot`, `iflow`, `junie`, `kilocode`, `kimi`, `kiro`, `lingma`, `opencode`, `pi`, `qoder`, `qwen`, `roocode`, `trae`, `vibe`, `agents`
-
-## Instalação Dependente de Fluxo de Trabalho
-
-O BR-OpenSpec instala artefatos de fluxo de trabalho com base nos fluxos selecionados:
-
-- **Perfil core (padrão):** `propose`, `explore`, `apply`, `update`, `sync`, `archive`
-- **Seleção personalizada:** qualquer subconjunto de todos os IDs de fluxo de trabalho:
-  `propose`, `explore`, `new`, `continue`, `apply`, `update`, `ff`, `sync`, `archive`, `bulk-archive`, `verify`, `code-review`, `onboard`
-
-Em outras palavras, a quantidade de skills/comandos depende do perfil e do modo de entrega, não é fixa.
-
 ## Nomes de Skills Geradas
 
-Quando selecionadas pela configuração de perfil/fluxo de trabalho, o BR-OpenSpec gera estas skills:
+O BR-OpenSpec sempre inclui a skill roteadora `/openspec` junto aos fluxos do perfil ativo:
 
-- `openspec-propose`
-- `openspec-explore`
-- `openspec-new-change`
-- `openspec-continue-change`
-- `openspec-apply-change`
-- `openspec-update-change`
-- `openspec-ff-change`
-- `openspec-sync-specs`
-- `openspec-archive-change`
-- `openspec-bulk-archive-change`
-- `openspec-verify-change`
-- `openspec-code-review`
-- `openspec-onboard`
-
-Veja [Comandos](../commands.md) para o comportamento dos comandos e [CLI](../cli.md) para as opções de `init`/`update`.
+- `openspec` (skill roteadora, sempre instalada, inclui `references/`)
+- **Perfil core (padrão):** `openspec-propose`, `openspec-explore`, `openspec-apply-change`, `openspec-update-change`, `openspec-sync-specs`, `openspec-archive-change`
+- **Fluxos adicionais (`openspec config profile`):** `openspec-new-change`, `openspec-continue-change`, `openspec-ff-change`, `openspec-verify-change`, `openspec-code-review`, `openspec-bulk-archive-change`, `openspec-onboard`
 
 ## Relacionados
 
-- [Referência da CLI](../cli.md) — Comandos do terminal
-- [Comandos](../commands.md) — Slash commands e skills
-- [Primeiros Passos](../getting-started.md) — Configuração inicial
+- [Upgrade para o 3.0](upgrade-to-3.md) — Migrando dos comandos da 2.x para as skills do 3.0
+- [Referência da CLI](cli.md) — Comandos de terminal (`init`, `update`, `tools`, `install`)
+- [Referência de Skills](commands.md) — Skills de fluxo de trabalho
+- [Primeiros Passos](getting-started.md) — Configuração inicial

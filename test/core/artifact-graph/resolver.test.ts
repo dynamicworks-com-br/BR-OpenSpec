@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
@@ -33,6 +33,28 @@ describe('artifact-graph/resolver', () => {
       const schemasDir = getPackageSchemasDir();
       expect(typeof schemasDir).toBe('string');
       expect(schemasDir.length).toBeGreaterThan(0);
+    });
+
+    it('serves built-in schemas from the directory the standalone binary sets', async () => {
+      // A fresh module copy, so the override cannot leak into other tests.
+      vi.resetModules();
+      process.env.XDG_DATA_HOME = tempDir; // no user overrides in the way
+      const resolver = await import('../../../src/core/artifact-graph/resolver.js');
+      const packageDir = path.join(tempDir, 'extracted');
+      fs.cpSync(path.join(getPackageSchemasDir(), 'spec-driven'), path.join(packageDir, 'spec-driven'), {
+        recursive: true,
+      });
+
+      let calls = 0;
+      resolver.setPackageSchemasDir(() => {
+        calls++;
+        return packageDir;
+      });
+      expect(calls).toBe(0); // nothing is extracted until a command needs it
+
+      expect(resolver.getPackageSchemasDir()).toBe(packageDir);
+      expect(resolver.getSchemaDir('spec-driven')).toBe(path.join(packageDir, 'spec-driven'));
+      expect(resolver.listSchemas()).toContain('spec-driven');
     });
   });
 
@@ -116,6 +138,39 @@ artifacts:
 
       expect(schema.name).toBe('custom-override');
       expect(schema.version).toBe(99);
+    });
+
+    it('should not resolve a schema path outside the schema directories', () => {
+      const outsideSchemaDir = path.join(tempDir, 'openspec', 'escape');
+      fs.mkdirSync(outsideSchemaDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(outsideSchemaDir, 'schema.yaml'),
+        `
+name: escaped
+version: 1
+artifacts:
+  - id: proposal
+    generates: proposal.md
+    description: Escaped
+    template: proposal.md
+`
+      );
+
+      expect(getSchemaDir('../escape', tempDir)).toBeNull();
+      expect(() => resolveSchema('../escape', tempDir)).toThrow(/não encontrado/u);
+    });
+
+    it('should reject a schema file symlink that escapes its schema directory', () => {
+      if (process.platform === 'win32') return;
+
+      const schemaDir = path.join(tempDir, 'openspec', 'schemas', 'linked-file');
+      const outsideSchema = path.join(tempDir, 'outside-schema.yaml');
+      fs.mkdirSync(schemaDir, { recursive: true });
+      fs.writeFileSync(outsideSchema, 'name: outside\nversion: 1\nartifacts: []\n');
+      fs.symlinkSync(outsideSchema, path.join(schemaDir, 'schema.yaml'));
+
+      expect(getSchemaDir('linked-file', tempDir)).toBeNull();
+      expect(() => resolveSchema('linked-file', tempDir)).toThrow(/não encontrado/u);
     });
 
     it('should validate user override and throw on invalid schema', () => {
@@ -724,6 +779,7 @@ artifacts:
 
       const schemas = listSchemas();
       expect(schemas).toContain('linked-schema');
+      expect(getSchemaDir('linked-schema')).toBe(path.join(userSchemasBase, 'linked-schema'));
     });
 
     it('should not include a symlink pointing at a schema file', () => {

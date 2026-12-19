@@ -1,19 +1,27 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { promises as fs } from 'fs';
 import path from 'path';
 import os from 'os';
-import { randomUUID } from 'crypto';
+import { readFileSync } from 'fs';
+import { fileURLToPath } from 'url';
 import { getAvailableTools } from '../../src/core/available-tools.js';
+
+// What release 1.9.0 wrote to `.agents/skills`, for Codex and for the plain target.
+const RELEASED = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../fixtures/released-output');
+const CODEX_SKILL = readFileSync(path.join(RELEASED, 'v1.9.0-codex-agents-skills/openspec-propose/SKILL.md'), 'utf8');
+const AGENTS_SKILL = readFileSync(path.join(RELEASED, 'v1.9.0-agents-skills/openspec-propose/SKILL.md'), 'utf8');
 
 describe('available-tools', () => {
   let testDir: string;
 
   beforeEach(async () => {
-    testDir = path.join(os.tmpdir(), `openspec-test-${randomUUID()}`);
-    await fs.mkdir(testDir, { recursive: true });
+    testDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-test-'));
+    vi.stubEnv('HOME', path.join(testDir, 'home'));
+    vi.stubEnv('USERPROFILE', path.join(testDir, 'home'));
   });
 
   afterEach(async () => {
+    vi.unstubAllEnvs();
     await fs.rm(testDir, { recursive: true, force: true });
   });
 
@@ -28,9 +36,12 @@ describe('available-tools', () => {
 
       const tools = getAvailableTools(testDir);
       expect(tools).toHaveLength(1);
-      expect(tools[0].value).toBe('claude');
-      expect(tools[0].name).toBe('Claude Code');
-      expect(tools[0].skillsDir).toBe('.claude');
+      expect(tools[0]).toMatchObject({
+        name: 'Claude Code',
+        value: 'claude',
+        available: true,
+        skillsDir: '.claude',
+      });
     });
 
     it('should detect multiple tool directories', async () => {
@@ -47,19 +58,6 @@ describe('available-tools', () => {
       expect(tools).toHaveLength(3);
     });
 
-    it('should detect Devin Desktop when .devin directory exists', async () => {
-      await fs.mkdir(path.join(testDir, '.devin'), { recursive: true });
-
-      const tools = getAvailableTools(testDir);
-      const toolValues = tools.map((t) => t.value);
-      expect(toolValues).toContain('devin');
-
-      const devinTool = tools.find((t) => t.value === 'devin');
-      expect(devinTool).toBeDefined();
-      expect(devinTool?.name).toBe('Devin Desktop (formerly Windsurf)');
-      expect(devinTool?.skillsDir).toBe('.devin');
-    });
-
     it('should detect Devin Desktop from the legacy .windsurf directory', async () => {
       // The rebrand moved the config dir; a project set up before it still has
       // only .windsurf/, and that user must still be recognized.
@@ -70,22 +68,6 @@ describe('available-tools', () => {
       expect(tools.find((t) => t.value === 'devin')?.skillsDir).toBe('.devin');
     });
 
-    it('should not detect Devin Desktop when neither .devin nor .windsurf exists', async () => {
-      await fs.mkdir(path.join(testDir, '.cursor'), { recursive: true });
-
-      const tools = getAvailableTools(testDir);
-      expect(tools.map((t) => t.value)).not.toContain('devin');
-    });
-
-    it('should detect kimi directory', async () => {
-      await fs.mkdir(path.join(testDir, '.kimi'), { recursive: true });
-
-      const tools = getAvailableTools(testDir);
-      const toolValues = tools.map((t) => t.value);
-      expect(toolValues).toContain('kimi');
-      expect(tools).toHaveLength(1);
-    });
-
     it('should ignore files that are not directories', async () => {
       // Create a file named .claude instead of a directory
       await fs.writeFile(path.join(testDir, '.claude'), 'not a directory');
@@ -94,21 +76,45 @@ describe('available-tools', () => {
       expect(tools).toEqual([]);
     });
 
-    it('should only return tools that have a skillsDir property', async () => {
-      await fs.mkdir(path.join(testDir, '.claude'), { recursive: true });
-
-      const tools = getAvailableTools(testDir);
-      expect(tools.map((t) => t.value)).toContain('claude');
-      // The filter's contract: nothing without a skillsDir can ever be returned.
-      expect(tools.filter((t) => !t.skillsDir)).toEqual([]);
-    });
-
-    it('should detect the shared agents target from .agents/skills', async () => {
+    it('should not detect any tool from .agents/skills alone, where every tool keeps its skills', async () => {
       await fs.mkdir(path.join(testDir, '.agents', 'skills'), { recursive: true });
 
+      expect(getAvailableTools(testDir)).toEqual([]);
+    });
+
+    it('should detect the tools listed as set up in .agents/skills', async () => {
+      await fs.mkdir(path.join(testDir, '.agents', 'skills'), { recursive: true });
+      await fs.writeFile(path.join(testDir, '.agents', 'skills', '.openspec-target'), 'agents\ncursor\n');
+
+      expect(getAvailableTools(testDir).map((t) => t.value).sort()).toEqual(['agents', 'cursor']);
+    });
+
+    it('should detect Antigravity from its legacy .agent directory', async () => {
+      await fs.mkdir(path.join(testDir, '.agent'), { recursive: true });
+
       const tools = getAvailableTools(testDir);
-      const toolValues = tools.map((t) => t.value);
-      expect(toolValues).toContain('agents');
+      expect(tools.map((tool) => tool.value)).toEqual(['antigravity']);
+      expect(tools[0].skillsDir).toBe('.agents');
+    });
+
+    it('should detect Antigravity from .agents/workflows', async () => {
+      await fs.mkdir(path.join(testDir, '.agents', 'workflows'), { recursive: true });
+
+      expect(getAvailableTools(testDir).map((tool) => tool.value)).toEqual(['antigravity']);
+    });
+
+    it('should retain Antigravity when another tool owns the shared skills root', async () => {
+      await fs.mkdir(path.join(testDir, '.agents', 'skills'), { recursive: true });
+      await fs.mkdir(path.join(testDir, '.agents', 'workflows'), { recursive: true });
+      await fs.writeFile(
+        path.join(testDir, '.agents', 'skills', '.openspec-target'),
+        'codex\n'
+      );
+
+      expect(getAvailableTools(testDir).map((tool) => tool.value)).toEqual([
+        'antigravity',
+        'codex',
+      ]);
     });
 
     it('should not detect the shared agents target from a bare .agents directory', async () => {
@@ -119,19 +125,121 @@ describe('available-tools', () => {
 
       const tools = getAvailableTools(testDir);
       expect(tools.map((t) => t.value)).not.toContain('agents');
+      expect(tools.map((t) => t.value)).not.toContain('codex');
     });
 
-    it('should return full AIToolOption objects', async () => {
-      await fs.mkdir(path.join(testDir, '.cursor'), { recursive: true });
+    it('should detect Codex from its legacy skill directory', async () => {
+      await fs.mkdir(path.join(testDir, '.codex', 'skills'), { recursive: true });
 
       const tools = getAvailableTools(testDir);
-      expect(tools).toHaveLength(1);
-      expect(tools[0]).toMatchObject({
-        name: 'Cursor',
-        value: 'cursor',
-        available: true,
-        skillsDir: '.cursor',
-      });
+      expect(tools.map((tool) => tool.value)).toEqual(['codex']);
+      expect(tools[0].skillsDir).toBe('.agents');
+    });
+
+    it('should use the shared-root marker to distinguish Codex from agents', async () => {
+      await fs.mkdir(path.join(testDir, '.agents', 'skills'), { recursive: true });
+      await fs.writeFile(path.join(testDir, '.agents', 'skills', '.openspec-target'), 'codex\n');
+
+      const tools = getAvailableTools(testDir);
+      expect(tools.map((tool) => tool.value)).toContain('codex');
+      expect(tools.map((tool) => tool.value)).not.toContain('agents');
+      expect(tools.map((tool) => tool.value)).not.toContain('zed');
+    });
+
+    it('should infer an unmarked canonical Codex tree from its invocation syntax', async () => {
+      const skillFile = path.join(
+        testDir,
+        '.agents',
+        'skills',
+        'openspec-propose',
+        'SKILL.md'
+      );
+      await fs.mkdir(path.dirname(skillFile), { recursive: true });
+      await fs.writeFile(skillFile, CODEX_SKILL);
+
+      const tools = getAvailableTools(testDir);
+      expect(tools.map((tool) => tool.value)).toEqual(['codex']);
+    });
+
+    it.each(['', 'unknown'])(
+      'should preserve generic content when the shared marker is %j',
+      async (marker) => {
+        const skillsDir = path.join(testDir, '.agents', 'skills');
+        const skillFile = path.join(skillsDir, 'openspec-propose', 'SKILL.md');
+        await fs.mkdir(path.dirname(skillFile), { recursive: true });
+        await fs.writeFile(skillFile, AGENTS_SKILL);
+        await fs.writeFile(path.join(skillsDir, '.openspec-target'), `${marker}\n`);
+
+        const tools = getAvailableTools(testDir);
+        expect(tools.map((tool) => tool.value)).toEqual(['agents']);
+      }
+    );
+
+    it('should consolidate an unmarked generic tree when legacy Codex skills also exist', async () => {
+      const agentsSkill = path.join(
+        testDir,
+        '.agents',
+        'skills',
+        'openspec-propose',
+        'SKILL.md'
+      );
+      const codexSkill = path.join(
+        testDir,
+        '.codex',
+        'skills',
+        'openspec-propose',
+        'SKILL.md'
+      );
+      await fs.mkdir(path.dirname(agentsSkill), { recursive: true });
+      await fs.mkdir(path.dirname(codexSkill), { recursive: true });
+      await fs.writeFile(agentsSkill, AGENTS_SKILL);
+      await fs.writeFile(codexSkill, CODEX_SKILL);
+
+      // Releases that wrote both trees did so because both targets were
+      // chosen; they now share one copy, so both stay.
+      const tools = getAvailableTools(testDir);
+      expect(tools.map((tool) => tool.value)).toEqual(['codex', 'agents']);
+    });
+
+    it('should detect valid legacy Codex skills beside an escaped managed link', async () => {
+      const outsideDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-legacy-outside-'));
+      try {
+        const legacySkills = path.join(testDir, '.codex', 'skills');
+        await fs.mkdir(path.join(legacySkills, 'openspec-propose'), { recursive: true });
+        await fs.writeFile(
+          path.join(legacySkills, 'openspec-propose', 'SKILL.md'),
+          'Next: $openspec-apply-change'
+        );
+        await fs.mkdir(outsideDir, { recursive: true });
+        await fs.symlink(
+          outsideDir,
+          path.join(legacySkills, 'openspec-explore'),
+          process.platform === 'win32' ? 'junction' : 'dir'
+        );
+
+        const tools = getAvailableTools(testDir);
+        expect(tools.map((tool) => tool.value)).toEqual(['codex']);
+      } finally {
+        await fs.rm(outsideDir, { recursive: true, force: true });
+      }
+    });
+
+    it('should not let an unknown legacy skill supersede the shared agents target', async () => {
+      await fs.mkdir(path.join(testDir, '.agents', 'skills'), { recursive: true });
+      await fs.writeFile(path.join(testDir, '.agents', 'skills', '.openspec-target'), 'agents\n');
+      const customSkill = path.join(
+        testDir,
+        '.codex',
+        'skills',
+        'openspec-personal',
+        'SKILL.md'
+      );
+      await fs.mkdir(path.dirname(customSkill), { recursive: true });
+      await fs.writeFile(customSkill, 'user skill');
+
+      const tools = getAvailableTools(testDir);
+      expect(tools.map((tool) => tool.value)).toContain('agents');
+      expect(tools.map((tool) => tool.value)).not.toContain('codex');
     });
 
     it('should handle paths with spaces', async () => {
@@ -163,61 +271,5 @@ describe('available-tools', () => {
       expect(toolValues).toContain('github-copilot');
     });
 
-    it('should detect GitHub Copilot when .github/prompts directory exists', async () => {
-      await fs.mkdir(path.join(testDir, '.github', 'prompts'), { recursive: true });
-
-      const tools = getAvailableTools(testDir);
-      const toolValues = tools.map((t) => t.value);
-      expect(toolValues).toContain('github-copilot');
-    });
-
-    it('should detect GitHub Copilot when .github/agents directory exists', async () => {
-      await fs.mkdir(path.join(testDir, '.github', 'agents'), { recursive: true });
-
-      const tools = getAvailableTools(testDir);
-      const toolValues = tools.map((t) => t.value);
-      expect(toolValues).toContain('github-copilot');
-    });
-
-    it('should detect GitHub Copilot when .github/skills directory exists', async () => {
-      await fs.mkdir(path.join(testDir, '.github', 'skills'), { recursive: true });
-
-      const tools = getAvailableTools(testDir);
-      const toolValues = tools.map((t) => t.value);
-      expect(toolValues).toContain('github-copilot');
-    });
-
-    it('should detect GitHub Copilot when copilot-setup-steps.yml exists', async () => {
-      await fs.mkdir(path.join(testDir, '.github', 'workflows'), { recursive: true });
-      await fs.writeFile(path.join(testDir, '.github', 'workflows', 'copilot-setup-steps.yml'), '');
-
-      const tools = getAvailableTools(testDir);
-      const toolValues = tools.map((t) => t.value);
-      expect(toolValues).toContain('github-copilot');
-    });
-
-    it('should still use skillsDir detection for tools without detectionPaths', async () => {
-      // Claude Code has no detectionPaths, so .claude/ directory should still work
-      await fs.mkdir(path.join(testDir, '.claude'), { recursive: true });
-
-      const tools = getAvailableTools(testDir);
-      const toolValues = tools.map((t) => t.value);
-      expect(toolValues).toContain('claude');
-    });
-
-    it('should detect Mistral Vibe when .vibe directory exists', async () => {
-      // Mistral Vibe uses skillsDir: '.vibe' without detectionPaths
-      // This test ensures path semantics do not drift for Vibe skill detection
-      await fs.mkdir(path.join(testDir, '.vibe'), { recursive: true });
-
-      const tools = getAvailableTools(testDir);
-      const toolValues = tools.map((t) => t.value);
-      expect(toolValues).toContain('vibe');
-
-      const vibeTool = tools.find((t) => t.value === 'vibe');
-      expect(vibeTool).toBeDefined();
-      expect(vibeTool?.name).toBe('Mistral Vibe');
-      expect(vibeTool?.skillsDir).toBe('.vibe');
-    });
   });
 });

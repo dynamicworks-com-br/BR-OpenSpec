@@ -7,9 +7,17 @@
 
 import chalk from 'chalk';
 import path from 'path';
+import {
+  describeNestedChange,
+  findNestedChangesIn,
+} from '../../utils/nested-change.js';
 import * as fs from 'fs';
 import { getSchemaDir, listSchemas } from '../../core/artifact-graph/index.js';
-import { WORKFLOW_MESSAGES } from '../../messages/index.js';
+import type { OperationLifecycleFields } from '../../core/lifecycle.js';
+import { PresetError } from '../../core/presets/errors.js';
+import type { Preset } from '../../core/presets/preset.js';
+import { linkedPresetNames, loadLinkedPreset } from '../../core/presets/project.js';
+import { PRESET_MESSAGES, WORKFLOW_MESSAGES } from '../../messages/index.js';
 
 // -----------------------------------------------------------------------------
 // Types
@@ -19,12 +27,16 @@ export interface TaskItem {
   id: string;
   description: string;
   done: boolean;
+  sourcePath: string;
+  line: number;
 }
 
-export interface ApplyInstructions {
+export interface ApplyInstructions extends OperationLifecycleFields {
   changeName: string;
   changeDir: string;
   schemaName: string;
+  /** Name of the preset this change uses, if any. */
+  preset?: string;
   contextFiles: Record<string, string[]>;
   progress: {
     total: number;
@@ -32,8 +44,21 @@ export interface ApplyInstructions {
     remaining: number;
   };
   tasks: TaskItem[];
+  taskTrackingConfigured: boolean;
+  unavailableTrackingFiles?: Array<{
+    path: string;
+    reason: string;
+  }>;
   state: 'blocked' | 'all_done' | 'ready';
   missingArtifacts?: string[];
+  /**
+   * Everything still to build before apply can run, in build order - the
+   * transitive closure of the schema's `apply.requires`, so it can be longer
+   * than `missingArtifacts`, which stops at the first hop apply blocks on.
+   */
+  missingPrerequisites?: string[];
+  /** Non-blocking problems with the change, reported alongside the instruction. */
+  warnings?: string[];
   instruction: string;
   /** Current project background from config.yaml. */
   context?: string;
@@ -41,19 +66,28 @@ export interface ApplyInstructions {
   operationGuidance?: string[];
 }
 
-export interface ArchiveInstructions {
+export interface ArchiveInstructions extends OperationLifecycleFields {
   changeName: string;
+  /** Name of the preset this change uses, if any. */
+  preset?: string;
   /** Current project background from config.yaml. */
   context?: string;
   /** Current advisory guidance for archive. */
   operationGuidance?: string[];
 }
 
+export interface CreateInstructions extends OperationLifecycleFields {
+  /** Name of the preset the change would use, if any. */
+  preset?: string;
+  /** Current project background from config.yaml. */
+  context?: string;
+}
+
 // -----------------------------------------------------------------------------
 // Constants
 // -----------------------------------------------------------------------------
 
-export const DEFAULT_SCHEMA = 'spec-driven';
+export { DEFAULT_SCHEMA } from './default-schema.js';
 
 // -----------------------------------------------------------------------------
 // Utility Functions
@@ -187,6 +221,15 @@ export async function validateChangeExists(
     );
   }
 
+  // The directory exists but is a namespace folder wrapping nested change
+  // directories. Every artifact lookup below it would report "not started" for
+  // work that is in fact there, so say what is actually wrong instead (#1846).
+  const changesDir = path.join(projectRoot, 'openspec', 'changes');
+  const nested = await findNestedChangesIn(changesDir, changeName);
+  if (nested) {
+    throw new Error(describeNestedChange(nested));
+  }
+
   return changeName;
 }
 
@@ -205,4 +248,25 @@ export function validateSchemaExists(schemaName: string, projectRoot?: string): 
     );
   }
   return schemaName;
+}
+
+/**
+ * Chooses the preset for a new change: the one named by `--preset`, or else
+ * the first one the project links. A change created with `--schema` uses none.
+ */
+export function choosePresetForNewChange(
+  options: { preset?: string; schema?: string },
+  projectRoot: string
+): Preset | undefined {
+  if (options.preset !== undefined && options.schema) {
+    throw new PresetError(PRESET_MESSAGES.presetAndSchemaTogether, 'preset_and_schema', {
+      target: 'preset',
+      fix: PRESET_MESSAGES.presetAndSchemaFix,
+    });
+  }
+  if (options.schema) {
+    return undefined;
+  }
+  const name = options.preset ?? linkedPresetNames(projectRoot)[0];
+  return name === undefined ? undefined : loadLinkedPreset(name, projectRoot);
 }

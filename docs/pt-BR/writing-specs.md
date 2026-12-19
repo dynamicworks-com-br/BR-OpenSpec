@@ -1,6 +1,6 @@
 # Escrevendo Boas Specs
 
-Você raramente escreve uma spec a partir de uma página em branco. Você descreve uma mudança em linguagem simples, `/opsx:propose` elabora os requisitos e cenários, e então você os torna bons. Esta página é sobre essa última parte — como é "bom", e como direcionar a IA para lá.
+Você raramente escreve uma spec a partir de uma página em branco. Você descreve uma mudança em linguagem simples, `/openspec-propose` elabora os requisitos e cenários, e então você os torna bons. Esta página é sobre essa última parte — como é "bom", e como direcionar a IA para lá.
 
 É a companheira de [Revisando uma Mudança](reviewing-changes.md): revisar é pegar os pontos fracos de um rascunho; escrever é saber do que um rascunho forte é feito.
 
@@ -56,9 +56,9 @@ Uma mudança descreve suas edições às specs com três tipos de seção. Usar 
 - **`## MODIFIED Requirements`** — comportamento que já existia e está mudando. Inclua a nova versão completa; uma nota curta sobre o que mudou ajuda o revisor.
 - **`## REMOVED Requirements`** — comportamento que está indo embora, com uma linha sobre o porquê.
 
-No arquivamento, ADDED é anexado à spec principal, MODIFIED substitui a versão antiga, e REMOVED é deletado. Se você marcar uma mudança real como ADDED, acaba com dois requisitos concorrentes; se descrever comportamento novo como MODIFIED, não há nada a substituir. Na dúvida, abra a spec atual e veja se o requisito já está lá.
+No arquivamento, ADDED é anexado à spec principal, MODIFIED substitui a versão antiga, e REMOVED é retirado dela. Remova o último requisito que uma capability tem e você a aposenta: em vez de deixar uma spec sem nada dentro, o arquivamento exclui `openspec/specs/<capability>/spec.md`. Como esse é o único passo do arquivamento que remove um arquivo, ele precisa ser pedido — adicione `retire_capabilities: true` ao `.openspec.yaml` da mudança, ao lado do `schema:` que esse arquivo já exige. Sem isso, o arquivamento aborta e avisa você. A aposentadoria exclui o arquivo inteiro, então ela também é recusada enquanto a spec contiver qualquer coisa fora do título, do `## Purpose` e dos blocos de requisito — uma seção `## Notes`, um comentário sob um requisito. O abort nomeia essas linhas; mova-as para o `## Purpose` ou para um requisito, ou exclua a spec à mão. Para uma spec no checkout de quem chamou, a saída do arquivamento também nomeia o `git checkout` que restaura um arquivo já commitado. Se você marcar uma mudança real como ADDED, acaba com dois requisitos concorrentes; se descrever comportamento novo como MODIFIED, não há nada a substituir. Na dúvida, abra a spec atual e veja se o requisito já está lá.
 
-Vale conhecer mais uma seção. Quando seu delta cria uma capability que ainda não existe, abra-o com `## Purpose` — uma frase ou duas sobre para que serve a capability. O arquivamento a usa como o Purpose da spec principal que ele cria; se você a omitir, ganha um placeholder `A definir` para preencher à mão. Uma spec existente já tem um Purpose, então o do delta é ignorado ali — edite `openspec/specs/<capability>/spec.md` diretamente para alterar um.
+Vale conhecer mais uma seção. Quando seu delta cria uma capability que ainda não existe, abra-o com `## Purpose` — uma frase ou duas sobre para que serve a capability. O arquivamento a usa como o Purpose da spec principal que ele cria; se você a omitir, ganha um placeholder `A definir` para preencher à mão. Uma spec existente já tem um Purpose, então o do delta é ignorado ali — edite `openspec/specs/<capability-path>/spec.md` diretamente para alterar um. Aqui, `<capability-path>` é o diretório relativo a `specs/`, como `user-auth` em um projeto plano ou `identity/user-auth` em um projeto organizado por domínio. O `openspec validate --strict` reporta um Purpose ainda deixado no placeholder que o arquivamento grava — ou que abre com `A definir`/`TBD`/`TODO` —, para que um Purpose que ninguém escreveu não passe despercebido.
 
 ## Dimensione a mudança
 
@@ -79,7 +79,7 @@ O oposto também acontece: uma correção de typo de uma linha não precisa de t
 
 ## Como direcionar a IA para um bom rascunho
 
-Como `/opsx:propose` faz o primeiro rascunho, a qualidade do que você recebe acompanha a qualidade do que você dá. Você não precisa escrever requisitos à mão — precisa mirar bem a IA:
+Como `/openspec-propose` faz o primeiro rascunho, a qualidade do que você recebe acompanha a qualidade do que você dá. Você não precisa escrever requisitos à mão — precisa mirar bem a IA:
 
 - **Declare a intenção e o limite.** *"Adicione um botão de dark mode que segue a configuração do SO na primeira carga — não toque na API de temas existente."* A metade fora-de-escopo importa tanto quanto a dentro-do-escopo.
 - **Nomeie os casos com que você se importa.** *"Garanta que haja um cenário para um usuário que já escolheu um tema manualmente."* A IA cobre o que você aponta.

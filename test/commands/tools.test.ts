@@ -87,6 +87,10 @@ describe('tools command', () => {
     testDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-tools-cmd-test-'));
     configTempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openspec-config-tools-'));
     process.env.XDG_CONFIG_HOME = configTempDir;
+    // O alvo de skills do MiniMax Code sai do home do usuário: isolar para o
+    // picker/`getCurrentToolIds` não enxergarem o `~/.minimax` real.
+    vi.stubEnv('HOME', path.join(testDir, 'home'));
+    vi.stubEnv('USERPROFILE', path.join(testDir, 'home'));
 
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -94,6 +98,7 @@ describe('tools command', () => {
   });
 
   afterEach(async () => {
+    vi.unstubAllEnvs();
     await fs.rm(testDir, { recursive: true, force: true });
     await fs.rm(configTempDir, { recursive: true, force: true });
     vi.restoreAllMocks();
@@ -137,15 +142,17 @@ describe('tools command', () => {
       await fs.writeFile(path.join(testDir, 'openspec', 'config.yaml'), 'schema: spec-driven\n');
     });
 
-    it('creates skill and command files for the specified tool', async () => {
+    it('creates skill files only for the specified tool', async () => {
       const result = await runToolsCommand(['--add', 'claude', testDir], testDir);
       expect(result.exitCode).toBe(0);
 
+      const sharedSkill = path.join(testDir, '.agents', 'skills', 'openspec-explore', 'SKILL.md');
       const skillFile = path.join(testDir, '.claude', 'skills', 'openspec-explore', 'SKILL.md');
+      expect(await fileExists(sharedSkill)).toBe(true);
       expect(await fileExists(skillFile)).toBe(true);
 
       const commandFile = path.join(testDir, '.claude', 'commands', 'opsx', 'explore.md');
-      expect(await fileExists(commandFile)).toBe(true);
+      expect(await fileExists(commandFile)).toBe(false);
     });
 
     it('supports comma-separated tool list', async () => {
@@ -153,9 +160,9 @@ describe('tools command', () => {
       expect(result.exitCode).toBe(0);
 
       const claudeSkill = path.join(testDir, '.claude', 'skills', 'openspec-explore', 'SKILL.md');
-      const cursorSkill = path.join(testDir, '.cursor', 'skills', 'openspec-explore', 'SKILL.md');
+      const sharedSkill = path.join(testDir, '.agents', 'skills', 'openspec-explore', 'SKILL.md');
       expect(await fileExists(claudeSkill)).toBe(true);
-      expect(await fileExists(cursorSkill)).toBe(true);
+      expect(await fileExists(sharedSkill)).toBe(true);
     });
 
     it('exits with code 1 for an unknown tool ID', async () => {
@@ -204,6 +211,37 @@ describe('tools command', () => {
       const result = await runToolsCommand(['--remove', 'claude', testDir], testDir);
       expect(result.exitCode).toBe(0);
     });
+
+    it('does not delete the shared .agents tree owned by another tool', async () => {
+      // `codex` e `agents` compartilham `.agents/skills`: remover a ferramenta
+      // que não é dona da árvore apagaria as skills da outra.
+      await runToolsCommand(['--add', 'agents', testDir], testDir);
+
+      const skillFile = path.join(testDir, '.agents', 'skills', 'openspec-explore', 'SKILL.md');
+      const marker = path.join(testDir, '.agents', 'skills', '.openspec-target');
+      expect(await fileExists(skillFile)).toBe(true);
+
+      const result = await runToolsCommand(['--remove', 'codex', testDir], testDir);
+      expect(result.exitCode).toBe(0);
+
+      expect(await fileExists(skillFile)).toBe(true);
+      expect(await fs.readFile(marker, 'utf-8')).toBe('agents\n');
+    });
+
+    it('drops the shared root marker when its owner is removed', async () => {
+      await runToolsCommand(['--add', 'codex', testDir], testDir);
+
+      const skillFile = path.join(testDir, '.agents', 'skills', 'openspec-explore', 'SKILL.md');
+      const marker = path.join(testDir, '.agents', 'skills', '.openspec-target');
+      expect(await fileExists(skillFile)).toBe(true);
+      expect(await fileExists(marker)).toBe(true);
+
+      const result = await runToolsCommand(['--remove', 'codex', testDir], testDir);
+      expect(result.exitCode).toBe(0);
+
+      expect(await fileExists(skillFile)).toBe(false);
+      expect(await fileExists(marker)).toBe(false);
+    });
   });
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -221,7 +259,11 @@ describe('tools command', () => {
       await runToolsCommand(['--add', 'devin', testDir], testDir);
 
       const devinSkill = path.join(testDir, '.devin', 'skills', 'openspec-explore', 'SKILL.md');
+      const sharedSkill = path.join(testDir, '.agents', 'skills', 'openspec-explore', 'SKILL.md');
+      const marker = path.join(testDir, '.agents', 'skills', '.openspec-target');
       expect(await fileExists(devinSkill)).toBe(true);
+      expect(await fileExists(sharedSkill)).toBe(true);
+      expect(await fs.readFile(marker, 'utf-8')).toBe('devin own-files\n');
 
       // Now add claude and remove devin
       const result = await runToolsCommand(
@@ -232,7 +274,9 @@ describe('tools command', () => {
 
       const claudeSkill = path.join(testDir, '.claude', 'skills', 'openspec-explore', 'SKILL.md');
       expect(await fileExists(claudeSkill)).toBe(true);
+      expect(await fileExists(sharedSkill)).toBe(true);
       expect(await fileExists(devinSkill)).toBe(false);
+      expect(await fs.readFile(marker, 'utf-8')).toBe('claude own-files\n');
     });
 
     it('exits with code 1 when the same tool appears in both --add and --remove', async () => {

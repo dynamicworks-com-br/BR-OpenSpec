@@ -145,6 +145,7 @@ async function runInteractive(projectPath: string): Promise<void> {
       return {
         name: tool.name,
         value: tool.value,
+        searchAliases: tool.searchAliases,
         configured,
         preSelected: configured,
       };

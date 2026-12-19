@@ -1,6 +1,8 @@
 import path from 'path';
 import { isInteractive } from '../utils/interactive.js';
 import { getActiveChangeIds, getSpecIds } from '../utils/item-discovery.js';
+import { prepareProjectPresets } from '../core/presets/project.js';
+import { FileSystemUtils } from '../utils/file-system.js';
 import { ChangeCommand } from './change.js';
 import { SpecCommand } from './spec.js';
 import { nearestMatches } from '../utils/match.js';
@@ -8,11 +10,12 @@ import { SHOW_MESSAGES } from '../messages/index.js';
 
 type ItemType = 'change' | 'spec';
 
-const CHANGE_FLAG_KEYS = new Set(['deltasOnly', 'requirementsOnly']);
+const CHANGE_FLAG_KEYS = new Set(['deltasOnly', 'requirementsOnly', 'diff']);
 const SPEC_FLAG_KEYS = new Set(['requirements', 'scenarios', 'requirement']);
 
 export class ShowCommand {
   async execute(itemName?: string, options: { json?: boolean; type?: string; noInteractive?: boolean; [k: string]: any } = {}): Promise<void> {
+    await prepareProjectPresets(FileSystemUtils.canonicalProjectRoot(), { json: options.json });
     const interactive = isInteractive(options);
     const typeOverride = this.normalizeType(options.type);
 
@@ -55,7 +58,7 @@ export class ShowCommand {
       }
       const picked = await select<string>({ message: SHOW_MESSAGES.pickChange, choices: changes.map(id => ({ name: id, value: id })) });
       const cmd = new ChangeCommand();
-      await cmd.show(picked, options as any);
+      await cmd.show(picked, { ...options, presetsPrepared: true } as any);
       return;
     }
 
@@ -108,7 +111,7 @@ export class ShowCommand {
     this.warnIrrelevantFlags(resolvedType, params.options);
     if (resolvedType === 'change') {
       const cmd = new ChangeCommand();
-      await cmd.show(itemName, params.options as any);
+      await cmd.show(itemName, { ...params.options, presetsPrepared: true } as any);
       return;
     }
     const cmd = new SpecCommand();

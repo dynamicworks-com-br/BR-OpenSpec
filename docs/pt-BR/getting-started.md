@@ -5,7 +5,7 @@ Este guia explica como o BR-OpenSpec funciona após você tê-lo instalado e ini
 > **Onde eu digito esses comandos?** Em dois lugares, e confundi-los é o tropeço inicial mais comum.
 >
 > - Comandos `openspec ...` (como `openspec init`) rodam no seu **terminal**.
-> - Comandos `/opsx:...` (como `/opsx:propose`) rodam no **chat do seu assistente de IA**, a mesma caixa onde você pediria para ele escrever código.
+> - Comandos `/openspec-...` (como `/openspec-propose`) rodam no **chat do seu assistente de IA**, a mesma caixa onde você pediria para ele escrever código.
 >
 > Não existe um "modo interativo" separado para iniciar. Você simplesmente digita o slash command no chat e seu assistente toma conta a partir daí. Explicação completa: [Como os Comandos Funcionam](how-commands-work.md).
 
@@ -14,19 +14,19 @@ Este guia explica como o BR-OpenSpec funciona após você tê-lo instalado e ini
 O loop inteiro, com cada passo marcado pelo lugar onde acontece:
 
 ```text
-TERMINAL     $ npm install -g @dynamicworks/br-openspec@latest
+TERMINAL     $ curl -fsSL https://raw.githubusercontent.com/dynamicworks-com-br/BR-OpenSpec/main/scripts/binary/install.sh | sh
 TERMINAL     $ cd seu-projeto && openspec init
-CHAT DA IA   /opsx:explore                    (opcional: pense primeiro)
-CHAT DA IA   /opsx:propose add-dark-mode      (IA elabora o plano; você revisa)
-CHAT DA IA   /opsx:apply                      (IA constrói)
-CHAT DA IA   /opsx:archive                    (specs atualizadas, mudança arquivada)
+CHAT DA IA   /openspec-explore                    (opcional: pense primeiro)
+CHAT DA IA   /openspec-propose add-dark-mode      (IA elabora o plano; você revisa)
+CHAT DA IA   /openspec-apply-change                      (IA constrói)
+CHAT DA IA   /openspec-archive-change                    (specs atualizadas, mudança arquivada)
 ```
 
-Dois passos no terminal para configurar, depois você vive no chat. O resto deste guia desempacota o que cada passo faz e o que você verá.
+Dois passos no terminal para configurar, depois você vive no chat. (Windows, npm e outras formas de instalar estão em [Instalação](installation.md).) O resto deste guia desempacota o que cada passo faz e o que você verá.
 
 **Não quer fazer a parte do terminal você mesmo?** Cole o [prompt de setup](installation.md#instale-com-seu-assistente-de-ia) no seu assistente e ele cuida das duas linhas, depois reporta o que criou.
 
-> **Ainda não sabe o que construir? Comece com `/opsx:explore`.** É um parceiro de raciocínio sem risco algum, que lê sua base de código, pesa opções e afia uma ideia difusa em um plano concreto, tudo antes que qualquer artefato ou código exista. Quando o quadro está claro, ele passa o bastão para `/opsx:propose`. Este é o melhor hábito para trabalhar com uma IA que, de outra forma, construiria confiantemente a coisa errada. Veja o [guia Explore](explore.md).
+> **Ainda não sabe o que construir? Comece com `/openspec-explore`.** É um parceiro de raciocínio sem risco algum, que lê sua base de código, pesa opções e afia uma ideia difusa em um plano concreto, tudo antes que qualquer artefato ou código exista. Quando o quadro está claro, ele passa o bastão para `/openspec-propose`. Este é o melhor hábito para trabalhar com uma IA que, de outra forma, construiria confiantemente a coisa errada. Veja o [guia Explore](explore.md).
 
 ## Como Funciona
 
@@ -35,16 +35,16 @@ O BR-OpenSpec ajuda você e seu assistente de codificação com IA a chegarem a 
 **Caminho rápido padrão (perfil `core`):**
 
 ```text
-/opsx:explore ──► /opsx:propose ──► /opsx:apply ──► /opsx:sync ──► /opsx:archive
+/openspec-explore ──► /openspec-propose ──► /openspec-apply-change ──► /openspec-sync-specs ──► /openspec-archive-change
    (opcional)
 ```
 
-Comece com `/opsx:explore` quando você estiver descobrindo o que fazer, ou pule direto para `/opsx:propose` quando já souber. O explore está no perfil padrão, então está sempre lá quando você quiser.
+Comece com `/openspec-explore` quando você estiver descobrindo o que fazer, ou pule direto para `/openspec-propose` quando já souber. O explore está no perfil padrão, então está sempre lá quando você quiser.
 
 **Caminho expandido (seleção de workflow personalizado):**
 
 ```text
-/opsx:new ──► /opsx:ff ou /opsx:continue ──► /opsx:apply ──► /opsx:verify ──► /opsx:archive
+/openspec-new-change ──► /openspec-ff-change ou /openspec-continue-change ──► /openspec-apply-change ──► /openspec-verify-change ──► /openspec-archive-change
 ```
 
 O perfil global padrão é `core`, que inclui `propose`, `explore`, `apply`, `update`, `sync` e `archive`. Você pode habilitar os comandos de workflow expandido com `openspec config profile` e depois `openspec update`.
@@ -152,7 +152,7 @@ Vamos percorrer o processo de adição do modo escuro a uma aplicação.
 ### 1. Iniciar a Mudança (Padrão)
 
 ```text
-Você: /opsx:propose add-dark-mode
+Você: /openspec-propose add-dark-mode
 
 IA:   Criado openspec/changes/add-dark-mode/
       ✓ proposal.md — por que estamos fazendo isso, o que está mudando
@@ -162,7 +162,7 @@ IA:   Criado openspec/changes/add-dark-mode/
       Pronto para implementação!
 ```
 
-Se você habilitou o perfil de workflow expandido, também pode fazer isso em duas etapas: `/opsx:new` e depois `/opsx:ff` (ou `/opsx:continue` de forma incremental).
+Se você habilitou o perfil de workflow expandido, também pode fazer isso em duas etapas: `/openspec-new-change` e depois `/openspec-ff-change` (ou `/openspec-continue-change` de forma incremental).
 
 ### 2. O Que é Criado
 
@@ -230,7 +230,7 @@ O sistema SHALL permitir que os usuários escolham entre temas claro e escuro.
 ### 3. Implementar
 
 ```
-Você: /opsx:apply
+Você: /openspec-apply-change
 
 IA:   Executando as tarefas...
       ✓ 1.1 ThemeContext criado com estado light/dark
@@ -246,7 +246,7 @@ Durante a implementação, se você descobrir que o design precisa de ajuste, ba
 ### 4. Arquivar
 
 ```
-Você: /opsx:archive
+Você: /openspec-archive-change
 
 IA:   Arquivando add-dark-mode...
       ✓ Specs mescladas em openspec/specs/ui/spec.md
@@ -276,7 +276,7 @@ openspec view
 
 ## Próximos Passos
 
-- [Explore Primeiro](explore.md) — Use `/opsx:explore` para pensar uma ideia antes de se comprometer
+- [Explore Primeiro](explore.md) — Use `/openspec-explore` para pensar uma ideia antes de se comprometer
 - [Revisando uma Mudança](reviewing-changes.md) — O que verificar no plano que a IA elabora, antes de qualquer código
 - [Escrevendo Boas Specs](writing-specs.md) — Como são um bom requisito e um bom cenário
 - [Usando o BR-OpenSpec em um Projeto Existente](existing-projects.md) — Comece numa base de código brownfield grande

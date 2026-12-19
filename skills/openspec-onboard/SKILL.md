@@ -1,6 +1,6 @@
 ---
 name: openspec-onboard
-description: Onboarding guiado para o BR-OpenSpec - percorra um ciclo completo de workflow com narração e trabalho real na codebase.
+description: Onboarding guiado para o BR-OpenSpec - percorra um ciclo completo de workflow com narração e trabalho real na codebase. Use também quando o usuário disser "openspec onboard" ou "opsx onboard".
 allowed-tools: Read, Write, Edit, Glob, Grep, Bash(openspec:*), AskUserQuestion, Task
 license: MIT
 compatibility: Requer openspec CLI.
@@ -9,7 +9,19 @@ metadata:
   version: "1.0"
 ---
 
+
 Guie o usuário através de seu primeiro ciclo completo de workflow do BR-OpenSpec. Esta é uma experiência de ensino - você fará trabalho real na codebase dele enquanto explica cada passo.
+
+**Verificação do projeto:** Estes passos esperam um projeto que já usa o BR-OpenSpec. Antes do primeiro passo que escreve qualquer coisa (`new change`, `archive`, `sync specs` ou a autoria de um arquivo de artifact), confirme que o projeto tem uma raiz: execute `openspec list --json` e leia `root`. Leia o JSON mesmo se o comando sair com código diferente de zero.
+
+Se `root` for um objeto, continue. `"root": null` significa que não está — não há diretório `openspec/` aqui, e uma escrita como `openspec new change` criaria um como efeito colateral. O comando também sai com código diferente de zero, e isso é essa resposta, não um CLI quebrado: leia o JSON em vez de tentar de novo ou contornar.
+
+Sem raiz, o que acontece em seguida depende de como este workflow foi alcançado:
+
+- **Selecionado automaticamente**: você escolheu este workflow sozinho, sem o usuário nomear o BR-OpenSpec, nomear esta skill ou invocar esta skill pelo nome. Pare de usar o BR-OpenSpec e responda à solicitação normalmente, como faria sem o BR-OpenSpec instalado. Não peça para configurar nada e não mencione a configuração do BR-OpenSpec.
+- **Solicitação explícita do BR-OpenSpec**: o usuário nomeou o BR-OpenSpec, nomeou esta skill ou invocou esta skill pelo nome. Pare antes de escrever e pergunte como prosseguir: configurar este projeto (`openspec init`) ou continuar sem o BR-OpenSpec nesta solicitação. Aguarde a resposta.
+
+Nos dois ramos, nunca crie a raiz como efeito colateral: não execute `openspec init` até o usuário pedir, não crie arquivos `openspec/` à mão e não deixe um comando criá-la.
 
 ---
 
@@ -28,7 +40,7 @@ if (Get-Command openspec -ErrorAction SilentlyContinue) { openspec --version } e
 ```
 
 **Se o CLI não estiver instalado:**
-> O CLI do BR-OpenSpec não está instalado. Instale-o primeiro, depois volte para `/openspec-onboard`.
+> O CLI do BR-OpenSpec não está instalado. Instale-o primeiro, depois volte para `openspec-onboard`.
 
 Pare aqui se não estiver instalado.
 
@@ -155,7 +167,7 @@ Gaste 1-2 minutos investigando o código relevante:
 │   [Opcional: diagrama ASCII se útil]    │
 └─────────────────────────────────────────┘
 
-O modo explore (`/openspec-explore`) é para esse tipo de pensamento - investigar antes de implementar. Você pode usá-lo a qualquer momento que precisar pensar sobre um problema.
+Use a exploração para trabalhar nas dúvidas antes de implementar uma change.
 
 Agora vamos criar uma change para conter nosso trabalho.
 ```
@@ -166,35 +178,29 @@ Agora vamos criar uma change para conter nosso trabalho.
 
 ## Fase 4: Criar a Change
 
+Se o usuário estiver continuando uma change existente, pule esta fase e use o status dela para retomar o tutorial.
+
 **EXPLIQUE:**
 ```
 ## Criando uma Change
 
-Uma "change" no BR-OpenSpec é um container para todo o pensamento e planejamento em torno de uma peça de trabalho. Ela fica em `openspec/changes/<nome>/` e armazena seus artifacts - proposal, specs, design, tasks.
+Uma "change" no BR-OpenSpec é um container para todo o pensamento e planejamento em torno de uma peça de trabalho. Ela fica no `changeRoot` reportado por `openspec status --change "<nome>" --json` e armazena seus artifacts - proposal, specs, design, tasks.
 
 Deixe-me criar uma para nossa tarefa.
 ```
 
-**FAÇA:** Crie a change com um nome kebab-case derivado:
+**FAÇA:** Use `openspec instructions create --json` como a **Verificação do projeto** para criação. Siga as regras de raiz e de erro acima. Se um CLI mais antigo retornar JSON sem o campo `root`, use `openspec list --json` para a verificação e continue sem ações de lifecycle.
+
+Se `lifecycleError` estiver presente, reporte seus `issues` e `fix` e pare antes de criar qualquer arquivo. Se `lifecycle.before` estiver presente, trate essas ações uma vez seguindo `lifecycle.handling`.
+
+Crie a change com um nome kebab-case derivado:
 ```bash
-openspec new change "<nome-derivado>"
+openspec new change "<nome>"
 ```
 
-**MOSTRE:**
-```
-Criado: `openspec/changes/<nome>/`
+Se `openspec new change` falhar, reporte o erro e pare. Caso contrário, trate `lifecycle.completed` uma vez a partir da resposta anterior, seguindo `lifecycle.handling`, antes de escrever qualquer artifact de planejamento. Se uma ação falhar, mantenha a change e reporte o que aconteceu. Se o usuário pedir para tentar novamente, verifique o que a ação já fez.
 
-A estrutura de pastas:
-```
-openspec/changes/<nome>/
-├── proposal.md    ← Por que estamos fazendo isso (vazio, vamos preencher)
-├── design.md      ← Como vamos construir (vazio)
-├── specs/         ← Requisitos detalhados (vazio)
-└── tasks.md       ← Checklist de implementação (vazio)
-```
-
-Agora vamos preencher o primeiro artifact - a proposal.
-```
+**MOSTRE:** Execute `openspec status --change "<nome>" --json`. Mostre ao usuário o novo `changeRoot` e seu `.openspec.yaml`. Use a lista de artifacts do schema para explicar quais arquivos você criará durante o planejamento.
 
 ---
 
@@ -211,10 +217,17 @@ Vou elaborar uma com base na nossa tarefa.
 
 **FAÇA:** Elabore o conteúdo da proposal (ainda não salve):
 
+`<capability-path>` é o diretório do spec relativo a `specs/` (por exemplo,
+`user-auth` ou `identity/user-auth`). Use o caminho exato existente para capabilities
+modificadas. Para capabilities novas, siga a organização de specs já estabelecida no
+projeto.
+
 ```
 Aqui está um rascunho de proposal:
 
 ---
+
+# Proposal
 
 ## Why
 
@@ -226,13 +239,14 @@ Aqui está um rascunho de proposal:
 
 ## Capabilities
 
-### Novas Capabilities
-- `<nome-capability>`: [breve descrição]
+### New Capabilities
+- `<capability-path>`: [breve descrição]
 
-### Capabilities Modificadas
+### Modified Capabilities
 <!-- Se modificar comportamento existente -->
+- `<existing-capability-path>`: [breve descrição]
 
-## Impacto
+## Impact
 
 - `src/caminho/para/arquivo.ts`: [o que muda]
 - [outros arquivos se aplicável]
@@ -248,7 +262,7 @@ Após aprovação, salve a proposal:
 ```bash
 openspec instructions proposal --change "<nome>" --json
 ```
-Depois escreva o conteúdo em `openspec/changes/<nome>/proposal.md`.
+Depois escreva o conteúdo no `resolvedOutputPath` de `openspec instructions proposal --change "<nome>" --json`.
 
 ```
 Proposal salva. Este é seu documento de "por que" - você sempre pode voltar e refiná-lo à medida que o entendimento evolui.
@@ -269,12 +283,10 @@ Os specs definem **o que** estamos construindo em termos precisos e testáveis. 
 Para uma tarefa pequena como esta, talvez precisemos apenas de um arquivo spec.
 ```
 
-**FAÇA:** Crie o arquivo spec:
+**FAÇA:** Resolva onde o arquivo spec deve ser criado:
 ```bash
-# Unix/macOS
-mkdir -p openspec/changes/<nome>/specs/<nome-capability>
-# Windows (PowerShell)
-# New-Item -ItemType Directory -Force -Path "openspec/changes/<nome>/specs/<nome-capability>"
+openspec instructions specs --change "<nome>" --json
+# Use resolvedOutputPath do JSON. Se for um glob, escolha o caminho concreto do arquivo usando a instrução do schema e o contexto da change.
 ```
 
 Elabore o conteúdo do spec:
@@ -283,6 +295,8 @@ Elabore o conteúdo do spec:
 Aqui está o spec:
 
 ---
+
+# Spec Delta
 
 ## ADDED Requirements
 
@@ -301,7 +315,7 @@ O sistema SHALL <descrição do que o sistema deve fazer>
 Este formato - WHEN/THEN/AND - torna os requisitos testáveis. Você pode literalmente lê-los como casos de teste. Os marcadores estruturais (ADDED Requirements, Requirement, Scenario) e as palavras-chave (WHEN/THEN/AND, SHALL/MUST) ficam SEMPRE em inglês — é o protocolo que o parser e o validador reconhecem. Apenas o conteúdo descritivo é escrito em português.
 ```
 
-Salve em `openspec/changes/<nome>/specs/<capability>/spec.md`.
+Salve no caminho concreto escolhido a partir de `resolvedOutputPath`.
 
 ---
 
@@ -323,21 +337,23 @@ Aqui está o design:
 
 ---
 
-## Contexto
+# Design
+
+## Context
 
 [Contexto breve sobre o estado atual]
 
-## Objetivos / Não-Objetivos
+## Goals / Non-Goals
 
-**Objetivos:**
+**Goals:**
 - [O que estamos tentando alcançar]
 
-**Não-Objetivos:**
+**Non-Goals:**
 - [O que está explicitamente fora do escopo]
 
-## Decisões
+## Decisions
 
-### Decisão 1: [Decisão-chave]
+### Decision 1: [Decisão-chave]
 
 [Explicação da abordagem e racional]
 
@@ -346,7 +362,7 @@ Aqui está o design:
 Para uma tarefa pequena, isto captura as decisões-chave sem over-engineering.
 ```
 
-Salve em `openspec/changes/<nome>/design.md`.
+Salve no `resolvedOutputPath` de `openspec instructions design --change "<nome>" --json`.
 
 ---
 
@@ -358,7 +374,7 @@ Salve em `openspec/changes/<nome>/design.md`.
 
 Finalmente, quebramos o trabalho em tarefas de implementação - checkboxes que impulsionam a fase de apply.
 
-Elas devem ser pequenas, claras e em ordem lógica.
+Elas devem ser pequenas, claras e em ordem lógica. Cada grupo carrega os testes e a documentação do próprio trabalho - o último grupo é só para verificações de integração.
 ```
 
 **FAÇA:** Gere tarefas baseadas nos specs e design:
@@ -368,23 +384,30 @@ Aqui estão as tarefas de implementação:
 
 ---
 
+# Tasks
+
 ## 1. [Categoria ou arquivo]
 
-- [ ] 1.1 [Tarefa específica]
-- [ ] 1.2 [Tarefa específica]
+- [ ] 1.1 [Tarefa específica] — verificar: [teste, comando, comportamento observável ou artifact entregue]
+- [ ] 1.2 [Tarefa específica] — verificar: [teste, comando, comportamento observável ou artifact entregue]
 
-## 2. Verificar
+## 2. Verificação de Integração
 
-- [ ] 2.1 [Etapa de verificação]
+- [ ] 2.1 Verificar [integração mais ampla ou comportamento do sistema] com [teste de ponta a ponta ou resultado observável]
 
 ---
 
-Cada checkbox se torna uma unidade de trabalho na fase de apply. Pronto para implementar?
+Cada checkbox se torna uma unidade de trabalho na fase de apply. Este detalhamento de tarefas está certo?
 ```
 
-**PAUSA** - Aguarde o usuário confirmar que está pronto para implementar.
+**PAUSA** - Aguarde aprovação/feedback do usuário.
 
-Salve em `openspec/changes/<nome>/tasks.md`.
+Após aprovação, salve no `resolvedOutputPath` de `openspec instructions tasks --change "<nome>" --json`.
+
+Depois pergunte:
+> "Tarefas salvas. Pronto para implementar?"
+
+**PAUSA** - Aguarde o usuário confirmar antes da implementação.
 
 ---
 
@@ -397,28 +420,11 @@ Salve em `openspec/changes/<nome>/tasks.md`.
 Agora implementamos cada tarefa, marcando-as à medida que avançamos. Anunciarei cada uma e ocasionalmente notarei como os specs/design informaram a abordagem.
 ```
 
-**FAÇA:** Para cada tarefa:
+**FAÇA:** Siga o workflow `openspec-apply-change` instalado para esta change. Enquanto trabalha, anuncie cada tarefa e aponte brevemente onde uma decisão de spec ou design orienta a implementação.
 
-1. Anuncie: "Trabalhando na tarefa N: [descrição]"
-2. Implemente a mudança na codebase
-3. Referencie specs/design naturalmente: "O spec diz X, então estou fazendo Y"
-4. Marque como concluída em tasks.md: `- [ ]` → `- [x]`
-5. Breve status: "✓ Tarefa N concluída"
+Se o Apply pausar ou ficar bloqueado, mostre onde parou e aguarde. Se o Apply não estiver disponível, diga ao usuário como habilitá-lo com `openspec config profile` e `openspec update`, e pause o tutorial aqui.
 
-Mantenha a narração leve - não explique cada linha de código.
-
-Após todas as tarefas:
-
-```
-## Implementação Concluída
-
-Todas as tarefas concluídas:
-- [x] Tarefa 1
-- [x] Tarefa 2
-- [x] ...
-
-A change está implementada! Mais um passo - vamos arquivá-la.
-```
+Assim que o Apply reportar conclusão, resuma o trabalho e apresente o Archive.
 
 ---
 
@@ -428,31 +434,23 @@ A change está implementada! Mais um passo - vamos arquivá-la.
 ```
 ## Arquivamento
 
-Quando uma change está completa, nós a arquivamos. Isso a move de `openspec/changes/` para `openspec/changes/archive/YYYY-MM-DD-<nome>/`.
+Quando uma change está completa, nós a arquivamos. O workflow de arquivamento oferece mesclar as atualizações de spec dela nos specs principais e depois move a change para a pasta archive.
 
 As changes arquivadas se tornam o histórico de decisões do seu projeto - você sempre pode encontrá-las depois para entender por que algo foi construído de certa forma.
 ```
 
-**FAÇA:** Arquive a change (`--yes` responde às perguntas de confirmação, que você não consegue responder a partir de uma chamada de ferramenta):
-```bash
-openspec archive "<nome>" --yes
-```
-
-**MOSTRE:**
-```
-Arquivado em: `openspec/changes/archive/<target-name>/` (o nome de destino prefixa a data de hoje, a menos que o nome já comece com um prefixo `YYYY-MM-DD-` — nesse caso ele é mantido como está, sem segunda data)
-
-A change agora faz parte do histórico do seu projeto. O código está na sua codebase, o registro de decisão está preservado.
-```
+**FAÇA:** Arquive a change usando o workflow `openspec-archive-change`. Resuma o resultado e explique o que ainda falta se a change continuar aberta. Se a skill não estiver disponível, explique como adicioná-la usando `openspec config profile` e depois `openspec update`. Não arquive de outra forma.
 
 ---
 
 ## Fase 11: Recapitulação e Próximos Passos
 
+Resuma os passos concluídos e explique o que falta, usando o exemplo abaixo como guia.
+
 ```
 ## Parabéns!
 
-Você acabou de completar um ciclo completo do BR-OpenSpec:
+Você acabou de percorrer o ciclo do BR-OpenSpec:
 
 1. **Explore** - Pensou sobre o problema
 2. **New** - Criou um container de change
@@ -467,31 +465,15 @@ Este mesmo ritmo funciona para qualquer tamanho de change - uma pequena correç�
 
 ---
 
-## Referência de Comandos
+## Referência de Skills
 
-**Workflow principal:**
-
- | Comando           | O que faz                                   |
- |-------------------|---------------------------------------------|
- | `/openspec-propose` | Cria uma change e gera todos os artifacts   |
- | `/openspec-explore` | Pensa sobre problemas antes/durante o trabalho |
- | `/openspec-apply-change`   | Implementa tarefas de uma change            |
- | `/openspec-archive-change` | Arquiva uma change concluída                |
-
-**Comandos adicionais** (somente se instalados - a disponibilidade depende do seu perfil):
-
- | Comando            | O que faz                                              |
- |--------------------|--------------------------------------------------------|
- | `/openspec-new-change`      | Inicia uma nova change, passo a passo pelos artifacts  |
- | `/openspec-continue-change` | Continua trabalhando em uma change existente           |
- | `/openspec-ff-change`       | Fast-forward: cria todos os artifacts de uma vez       |
- | `/openspec-verify-change`   | Verifica se implementação corresponde aos artifacts    |
+Liste os workflows do BR-OpenSpec disponíveis para você nesta sessão, com uma linha explicando cada um. Omita workflows que você não pode invocar.
 
 ---
 
 ## E Agora?
 
-Experimente `/openspec-propose` em algo que você realmente quer construir. Você já pegou o ritmo!
+Peça-me para iniciar uma change para algo que você quer construir.
 ```
 
 ---
@@ -503,43 +485,26 @@ Experimente `/openspec-propose` em algo que você realmente quer construir. Voc�
 Se o usuário disser que precisa parar, quer pausar, ou parecer desengajado:
 
 ```
-Sem problema! Sua change está salva em `openspec/changes/<nome>/`.
+Sem problema! Sua change está salva no `changeRoot` reportado por `openspec status --change "<nome>" --json`.
 
-Para retomar de onde paramos depois:
-- `/openspec-continue-change <nome>` - Retoma a criação de artifacts (se instalado; caso contrário `openspec status --change "<nome>" --json` mostra o próximo artifact)
-- `/openspec-apply-change <nome>` - Pula para implementação (se tasks existirem)
+Para retomar de onde paramos depois, `openspec status --change "<nome>" --json` mostra exatamente onde a change está.
+Ofereça um próximo passo dentre os workflows disponíveis para você.
 
 O trabalho não será perdido. Volte quando estiver pronto.
 ```
 
 Saia graciosamente sem pressão.
 
-### Usuário apenas quer a referência de comandos
+### Usuário apenas quer a referência de skills
 
-Se o usuário disser que apenas quer ver os comandos ou pular o tutorial:
+Se o usuário disser que apenas quer ver as skills ou pular o tutorial:
 
 ```
 ## Referência Rápida do BR-OpenSpec
 
-**Workflow principal:**
+Liste os workflows do BR-OpenSpec disponíveis para você nesta sessão, com uma linha explicando cada um. Omita workflows que você não pode invocar.
 
- | Comando                  | O que faz                                   |
- |--------------------------|---------------------------------------------|
- | `/openspec-propose <nome>` | Cria uma change e gera todos os artifacts   |
- | `/openspec-explore`        | Pensa sobre problemas (sem mudanças de código) |
- | `/openspec-apply-change <nome>`   | Implementa tarefas                          |
- | `/openspec-archive-change <nome>` | Arquiva quando concluído                    |
-
-**Comandos adicionais** (somente se instalados - a disponibilidade depende do seu perfil):
-
- | Comando                   | O que faz                        |
- |---------------------------|----------------------------------|
- | `/openspec-new-change <nome>`      | Inicia uma nova change, passo a passo |
- | `/openspec-continue-change <nome>` | Continua uma change existente    |
- | `/openspec-ff-change <nome>`       | Fast-forward: todos os artifacts de uma vez |
- | `/openspec-verify-change <nome>`   | Verifica implementação           |
-
-Experimente `/openspec-propose` para iniciar sua primeira change.
+Peça-me para iniciar sua primeira change.
 ```
 
 Saia graciosamente.

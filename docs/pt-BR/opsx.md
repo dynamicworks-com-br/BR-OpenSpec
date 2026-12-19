@@ -61,9 +61,9 @@ Você está "na fase de planejamento", depois "na fase de implementação", depo
 openspec init
 ```
 
-Isso cria skills em `.claude/skills/` (ou equivalente) que assistentes de codificação com IA detectam automaticamente.
+Isso instala as skills em `~/.agents/skills/` por padrão (escopo global) ou `.agents/skills/` (`--scope project`), vinculando diretórios de ferramentas como `.claude/skills/` quando necessário para que seu assistente de codificação com IA as detecte automaticamente. Veja [Upgrade para o 3.0](upgrade-to-3.md) se você está migrando dos arquivos de comando da 2.x.
 
-Por padrão, o BR-OpenSpec usa o perfil de fluxo de trabalho `core` (`propose`, `explore`, `apply`, `update`, `sync`, `archive`). Se você quiser os comandos de fluxo de trabalho expandido (`new`, `continue`, `ff`, `verify`, `code-review`, `bulk-archive`, `onboard`), configure-os com `openspec config profile` e aplique com `openspec update`.
+Por padrão, o BR-OpenSpec usa o perfil de fluxo de trabalho `core` (`propose`, `explore`, `apply`, `update`, `sync`, `archive`), além da skill roteadora `/openspec`. Se você quiser as skills de fluxo de trabalho expandido (`new`, `continue`, `ff`, `verify`, `code-review`, `bulk-archive`, `onboard`), configure-as com `openspec config profile` e aplique com `openspec update`.
 
 Durante a configuração, você será solicitado a criar uma **configuração de projeto** (`openspec/config.yaml`). Isso é opcional, mas recomendado.
 
@@ -155,68 +155,74 @@ rules:
 
 | Comando | O que faz |
 |---------|-----------|
-| `/opsx:propose` | Cria uma mudança e gera artefatos de planejamento em uma etapa (caminho rápido padrão) |
-| `/opsx:explore` | Pensa em ideias, investiga problemas, esclarece requisitos |
-| `/opsx:new` | Inicia um novo scaffold de mudança (fluxo de trabalho expandido) |
-| `/opsx:continue` | Cria o próximo artefato (fluxo de trabalho expandido) |
-| `/opsx:ff` | Avança rapidamente os artefatos de planejamento (fluxo de trabalho expandido) |
-| `/opsx:apply` | Implementa tarefas, atualizando artefatos conforme necessário |
-| `/opsx:update` | Revisa os artefatos de planejamento de uma mudança e os mantém coerentes |
-| `/opsx:verify` | Valida a implementação contra os artefatos (fluxo de trabalho expandido) |
-| `/opsx:code-review` | Revisa diffs, branches, PRs ou arquivos com contexto do projeto (fluxo de trabalho expandido) |
-| `/opsx:sync` | Sincroniza specs delta com a principal (fluxo de trabalho padrão, opcional) |
-| `/opsx:archive` | Arquiva quando concluído |
-| `/opsx:bulk-archive` | Arquiva múltiplas mudanças concluídas (fluxo de trabalho expandido) |
-| `/opsx:onboard` | Guia passo a passo por uma mudança completa (fluxo de trabalho expandido) |
+| `/openspec-propose` | Cria uma mudança e gera artefatos de planejamento em uma etapa (caminho rápido padrão) |
+| `/openspec-explore` | Pensa em ideias, investiga problemas, esclarece requisitos |
+| `/openspec-new-change` | Inicia um novo scaffold de mudança (fluxo de trabalho expandido) |
+| `/openspec-continue-change` | Cria o próximo artefato (fluxo de trabalho expandido) |
+| `/openspec-ff-change` | Avança rapidamente os artefatos de planejamento (fluxo de trabalho expandido) |
+| `/openspec-apply-change` | Implementa tarefas, atualizando artefatos conforme necessário |
+| `/openspec-update-change` | Revisa os artefatos de planejamento de uma mudança e os mantém coerentes |
+| `/openspec-verify-change` | Valida a implementação contra os artefatos (fluxo de trabalho expandido) |
+| `/openspec-code-review` | Revisa diffs, branches, PRs ou arquivos com contexto do projeto (fluxo de trabalho expandido) |
+| `/openspec-sync-specs` | Mescla delta specs nas specs principais (opcional) |
+| `/openspec-archive-change` | Arquiva quando concluído |
+| `/openspec-bulk-archive-change` | Arquiva múltiplas mudanças concluídas (fluxo de trabalho expandido) |
+| `/openspec-onboard` | Guia passo a passo por uma mudança completa (fluxo de trabalho expandido) |
 
 ## Uso
 
 ### Explorar uma ideia
 ```
-/opsx:explore
+/openspec-explore
 ```
-Pense em ideias, investigue problemas, compare opções. Nenhuma estrutura necessária — apenas um parceiro de raciocínio. Quando os insights se cristalizarem, faça a transição para `/opsx:propose` (padrão) ou `/opsx:new`/`/opsx:ff` (expandido).
+Pense em ideias, investigue problemas, compare opções. Nenhuma estrutura necessária — apenas um parceiro de raciocínio. Quando os insights se cristalizarem, faça a transição para `/openspec-propose` (padrão) ou `/openspec-new-change`/`/openspec-ff-change` (expandido).
 
 ### Iniciar uma nova mudança
 ```
-/opsx:propose
+/openspec-propose
 ```
 Cria a mudança e gera os artefatos de planejamento necessários antes da implementação.
 
 Se você habilitou fluxos de trabalho expandidos, pode usar alternativamente:
 
 ```text
-/opsx:new        # apenas o scaffold
-/opsx:continue   # criar um artefato por vez
-/opsx:ff         # criar todos os artefatos de planejamento de uma vez
+/openspec-new-change        # apenas o scaffold
+/openspec-continue-change   # criar um artefato por vez
+/openspec-ff-change         # criar todos os artefatos de planejamento de uma vez
 ```
 
 ### Criar artefatos
 ```
-/opsx:continue
+/openspec-continue-change
 ```
 Mostra o que está pronto para criar com base nas dependências, depois cria um artefato. Use repetidamente para construir sua mudança de forma incremental.
 
 ```
-/opsx:ff add-dark-mode
+/openspec-ff-change add-dark-mode
 ```
 Cria todos os artefatos de planejamento de uma vez. Use quando você tem uma visão clara do que está construindo.
 
 ### Implementar (a parte fluida)
 ```
-/opsx:apply
+/openspec-apply-change
 ```
-Percorre as tarefas, marcando-as conforme avança. Se você está gerenciando múltiplas mudanças, pode executar `/opsx:apply <name>`; caso contrário, ele deve inferir pela conversa e solicitar que você escolha se não conseguir determinar.
+Percorre as tarefas, marcando-as conforme avança. Se você está gerenciando múltiplas mudanças, pode executar `/openspec-apply-change <name>`; caso contrário, ele deve inferir pela conversa e solicitar que você escolha se não conseguir determinar.
 
 ### Atualizando uma mudança
 ```
-/opsx:update add-dark-mode - agora guardamos o tema em um cookie
+/openspec-update-change add-dark-mode - agora guardamos o tema em um cookie
 ```
-Revisa os artefatos de planejamento existentes da mudança e os mantém coerentes - em qualquer direção (uma edição no design pode repercutir de volta na proposta). Apenas artefatos de planejamento: nunca edita código e nunca cria artefatos faltantes (isso é trabalho do `/opsx:continue`). Toda edição é confirmada com você antes. Se a mudança já foi implementada, ele recomenda `/opsx:apply` para que o código acompanhe o plano revisado. Se a sua revisão muda a *intenção* da mudança, comece do zero - veja [Quando Atualizar vs. Começar do Zero](#quando-atualizar-vs-começar-do-zero).
+Revisa os artefatos de planejamento existentes da mudança e os mantém coerentes - em qualquer direção (uma edição no design pode repercutir de volta na proposta). Apenas artefatos de planejamento: nunca edita código e nunca cria artefatos faltantes (isso é trabalho do `/openspec-continue-change`). Toda edição é confirmada com você antes. Se a mudança já foi implementada, ele recomenda `/openspec-apply-change` para que o código acompanhe o plano revisado. Se a sua revisão muda a *intenção* da mudança, comece do zero - veja [Quando Atualizar vs. Começar do Zero](#quando-atualizar-vs-começar-do-zero).
+
+### Sincronizar as delta specs
+```text
+/openspec-sync-specs
+```
+Mescla as delta specs da mudança atual nas suas specs principais em `openspec/specs/` sem arquivar — a mudança permanece ativa. Ele aplica o delta inteiro: um requisito sob `## REMOVED` é excluído da spec principal e um requisito renomeado tem o título trocado no lugar, enquanto o conteúdo que o delta não menciona fica intocado. Sincronizar é opcional — o archive pede para você sincronizar antes, caso ainda não tenha feito. Recorra a ele quando quiser as specs principais atualizadas antes de arquivar, quando uma mudança paralela precisar se apoiar em specs que esta acabou de adicionar, ou quando quiser revisar a spec principal mesclada antes de arquivar.
 
 ### Finalizar
 ```
-/opsx:archive   # Move para o arquivo quando concluído (solicita sincronizar as specs se necessário)
+/openspec-archive-change   # Move para o arquivo quando concluído (solicita sincronizar as specs se necessário)
 ```
 
 ## Quando Atualizar vs. Começar do Zero
@@ -307,7 +313,7 @@ Pense como branches do git:
 
 ## O Que é Diferente?
 
-| | Legado (`/openspec:proposal`) | OPSX (`/opsx:*`) |
+| | Legado (`/openspec:proposal`) | OPSX (`/openspec-*`) |
 |---|---|---|
 | **Estrutura** | Um grande documento de proposta | Artefatos discretos com dependências |
 | **Fluxo de trabalho** | Fases lineares: planejar → implementar → arquivar | Ações fluidas — faça qualquer coisa a qualquer momento |
@@ -477,7 +483,7 @@ Os artefatos formam um grafo acíclico dirigido (DAG). Dependências são **faci
   │  • Criar proposal.md                    │
   │  • Criar tasks.md                       │
   │  • Criar design.md                      │
-  │  • Criar specs/<capability>/spec.md     │
+  │  • Criar arquivos de delta spec         │
   │                                         │
   │  Sem percepção do que existe ou das     │
   │  dependências entre os artefatos        │
@@ -490,7 +496,7 @@ Os artefatos formam um grafo acíclico dirigido (DAG). Dependências são **faci
 **OPSX** — o agente consulta por contexto rico:
 
 ```
-  Usuário: "/opsx:continue"
+  Usuário: "/openspec-continue-change"
            │
            ▼
   ┌──────────────────────────────────────────────────────────────────────────┐
@@ -548,7 +554,7 @@ Os artefatos formam um grafo acíclico dirigido (DAG). Dependências são **faci
 **OPSX** — iteração natural:
 
 ```
-  /opsx:new ───► /opsx:continue ───► /opsx:apply ───► /opsx:archive
+  /openspec-new-change ───► /openspec-continue-change ───► /openspec-apply-change ───► /openspec-archive-change
       │                │                  │
       │                │                  ├── "O design está errado"
       │                │                  │
@@ -557,7 +563,7 @@ Os artefatos formam um grafo acíclico dirigido (DAG). Dependências são **faci
       │                │            e continuar!
       │                │                  │
       │                │                  ▼
-      │                │         /opsx:apply retoma
+      │                │         /openspec-apply-change retoma
       │                │         de onde você parou
       │                │
       │                └── Cria UM artefato, mostra o que foi liberado
@@ -653,9 +659,9 @@ openspec schema validate my-workflow
 
 ## Dicas
 
-- Use `/opsx:explore` para pensar em uma ideia antes de se comprometer com uma mudança
-- `/opsx:ff` quando você sabe o que quer, `/opsx:continue` quando está explorando
-- Durante `/opsx:apply`, se algo estiver errado — corrija o artefato, depois continue
+- Use `/openspec-explore` para pensar em uma ideia antes de se comprometer com uma mudança
+- `/openspec-ff-change` quando você sabe o que quer, `/openspec-continue-change` quando está explorando
+- Durante `/openspec-apply-change`, se algo estiver errado — corrija o artefato, depois continue
 - As tarefas rastreiam o progresso via checkboxes em `tasks.md`
 - Verifique o status a qualquer momento: `openspec status --change "name"`
 

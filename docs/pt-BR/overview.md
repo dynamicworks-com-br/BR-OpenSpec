@@ -49,14 +49,14 @@ Duas pastas. `specs/` é o que é verdade. `changes/` é o que você está propo
 Na configuração padrão, seu dia se parece com isto. Opcionalmente pense primeiro; depois um comando elabora o plano, você o lê, o próximo o constrói, e o último o arquiva.
 
 ```text
-/opsx:explore                   →  (opcional) pense com a IA primeiro
-/opsx:propose add-dark-mode     →  IA elabora proposta, specs, design, tarefas
+/openspec-explore                   →  (opcional) pense com a IA primeiro
+/openspec-propose add-dark-mode     →  IA elabora proposta, specs, design, tarefas
         (você lê e ajusta o plano)
-/opsx:apply                     →  IA constrói, marcando as tarefas
-/opsx:archive                   →  specs atualizadas, mudança arquivada
+/openspec-apply-change                     →  IA constrói, marcando as tarefas
+/openspec-archive-change                   →  specs atualizadas, mudança arquivada
 ```
 
-**Na dúvida, comece explorando.** `/opsx:explore` é um parceiro de raciocínio sem risco algum: ele lê seu código, apresenta opções e transforma uma ideia difusa em um plano concreto antes que qualquer artefato exista. É o melhor antídoto para uma IA que, de outra forma, construiria *algo* a partir de um prompt vago. Já sabe exatamente o que quer? Pule direto para `/opsx:propose`. De qualquer forma, o explore vem no perfil padrão, então está sempre lá. Veja o [guia Explore](explore.md).
+**Na dúvida, comece explorando.** `/openspec-explore` é um parceiro de raciocínio sem risco algum: ele lê seu código, apresenta opções e transforma uma ideia difusa em um plano concreto antes que qualquer artefato exista. É o melhor antídoto para uma IA que, de outra forma, construiria *algo* a partir de um prompt vago. Já sabe exatamente o que quer? Pule direto para `/openspec-propose`. De qualquer forma, o explore vem no perfil padrão, então está sempre lá. Veja o [guia Explore](explore.md).
 
 Esses são slash commands, digitados no chat do seu assistente de IA. A configuração (`openspec init`) acontece no seu terminal. Se essa divisão é nova para você, leia [Como os Comandos Funcionam](how-commands-work.md) primeiro; é o ponto de confusão mais comum.
 

@@ -26,16 +26,17 @@ function getWelcomeText(workflows: readonly string[]): string[] {
   const quickStart: string[] = [];
 
   if (onboardingCommands.length > 0) {
-    const commandWidth = Math.max(...onboardingCommands.map((c) => c.command.length));
     quickStart.push(chalk.white(UI_MESSAGES.quickStart));
-    for (const { command, description } of onboardingCommands) {
-      quickStart.push(`  ${chalk.yellow(command.padEnd(commandWidth + 1))} ${chalk.dim(description)}`);
+    // Nomes de skill são longos demais para dividir linha com a descrição no
+    // orçamento de 60 colunas da animação, então cada descrição vai abaixo.
+    for (const { skill, description } of onboardingCommands) {
+      quickStart.push(`  ${chalk.yellow(skill)}`);
+      quickStart.push(`    ${chalk.dim(description)}`);
     }
-    // These are the canonical names. How each tool spells them differs
-    // (/opsx-propose, @opsx-propose, $openspec-propose ...) and cannot be known
-    // until tools are picked, one prompt later — so flag it rather than let the
-    // canonical form read as the literal thing to type. "Getting started"
-    // prints the real spelling once the selection is known.
+    // Estes são os nomes das skills. Como cada ferramenta invoca uma skill varia
+    // (/openspec-propose, $openspec-propose ...) e só é conhecido depois da
+    // seleção de ferramentas, um prompt adiante. "Início rápido" imprime a
+    // grafia real assim que a seleção é conhecida.
     quickStart.push(chalk.dim(UI_MESSAGES.spellingVaries));
     quickStart.push('');
   }
@@ -45,8 +46,9 @@ function getWelcomeText(workflows: readonly string[]): string[] {
     chalk.dim(UI_MESSAGES.welcomeSubtitle),
     '',
     chalk.white(UI_MESSAGES.setupWillConfigure),
+    // O BR-OpenSpec 3.0 instala apenas skills. A grafia exata por ferramenta é
+    // exibida em "Início rápido".
     chalk.dim(UI_MESSAGES.agentSkills),
-    chalk.dim(UI_MESSAGES.slashCommands),
     '',
     ...quickStart,
     chalk.cyan(UI_MESSAGES.pressEnter),

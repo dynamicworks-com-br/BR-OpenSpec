@@ -17,15 +17,17 @@ Se instalou mas ainda não é encontrado, seu prefixo global do npm provavelment
 
 Se você usou a [instalação assistida por IA](installation.md#instale-com-seu-assistente-de-ia), este é o ponto de passagem esperado: aquele prompt manda seu assistente mostrar a mudança de `PATH` em vez de editar seus arquivos de inicialização do shell por conta própria.
 
-### "Requires Node.js 20.19.0 or higher"
+### "Requires Node.js 22.20.0 or higher"
 
-O BR-OpenSpec roda em Node 20.19.0+. Verifique sua versão e atualize se necessário:
+Quando instalado via npm ou outro gerenciador de pacotes Node, o BR-OpenSpec exige Node.js 22.20.0+ (o Node 20 chegou ao fim de vida em abril de 2026 e não é mais suportado). Verifique sua versão e atualize se necessário:
 
 ```bash
 node --version
 ```
 
-Se você usa o bun para instalar o BR-OpenSpec, note que o BR-OpenSpec ainda *roda* sobre o Node, então você precisa do Node 20.19.0+ disponível no seu `PATH` de qualquer forma. Veja [Instalação](installation.md).
+Se você usa o bun para instalar o BR-OpenSpec, note que o pacote npm ainda *roda* sobre o Node, então você precisa do Node 22.20.0+ disponível no seu `PATH` de qualquer forma.
+
+Se você não puder atualizar o Node, instale o [binário standalone](installation.md), que roda sem precisar de Node.js.
 
 ### `openspec init` não configurou minha ferramenta de IA
 
@@ -39,9 +41,9 @@ A lista completa de IDs de ferramentas está em [Ferramentas Suportadas](support
 
 ## Comandos não aparecem
 
-Se `/opsx:propose` (ou o equivalente da sua ferramenta) não aparece ou não faz nada, percorra esta lista. Está ordenada do mais rápido de verificar primeiro.
+Se `/openspec-propose` (ou o equivalente da sua ferramenta) não aparece ou não faz nada, percorra esta lista. Está ordenada do mais rápido de verificar primeiro.
 
-1. **Você pode estar no lugar errado.** Slash commands vão no chat do seu assistente de IA, não no seu terminal. Se você digitou `/opsx:propose` no seu shell, é isso. Veja [Como os Comandos Funcionam](how-commands-work.md).
+1. **Você pode estar no lugar errado.** Slash commands vão no chat do seu assistente de IA, não no seu terminal. Se você digitou `/openspec-propose` no seu shell, é isso. Veja [Como os Comandos Funcionam](how-commands-work.md).
 
 2. **Regenere os arquivos.** Da raiz do seu projeto:
 
@@ -55,11 +57,11 @@ Se `/opsx:propose` (ou o equivalente da sua ferramenta) não aparece ou não faz
 
 3. **Reinicie seu assistente.** A maioria das ferramentas varre skills e comandos na inicialização. Uma janela nova geralmente resolve.
 
-4. **Confirme que os arquivos existem.** Para o Claude Code, verifique que `.claude/skills/` contém pastas `openspec-*`. Outras ferramentas usam seus próprios diretórios, todos listados em [Ferramentas Suportadas](supported-tools.md).
+4. **Confirme que os arquivos existem.** Verifique se `~/.agents/skills/` (escopo global, padrão) ou `.agents/skills/` (escopo de projeto) contém pastas `openspec*` e, para ferramentas vinculadas como o Claude Code, confira `~/.claude/skills/openspec-*` ou `.claude/skills/openspec-*`. O caminho de cada ferramenta está listado em [Ferramentas Suportadas](supported-tools.md).
 
-5. **Verifique que você inicializou este projeto.** Skills são escritas por projeto. Se você clonou um repo ou trocou de pasta, rode `openspec init` (ou `openspec update`) lá.
+5. **Verifique o escopo da instalação.** Por padrão, o BR-OpenSpec 3.0 instala as skills globalmente uma vez por máquina (`~/.agents/skills/`). Se a sua equipe versiona as skills no Git (`--scope project`), rode `openspec init --scope project` (ou `openspec update`) dentro do projeto.
 
-6. **Confirme que sua ferramenta suporta arquivos de comando.** Kimi Code, ForgeCode, Mistral Vibe, Trae e o alvo `.agents` compartilhado não recebem arquivos de comando `opsx-*` gerados; elas usam invocações baseadas em skills, então `/opsx` nunca vai autocompletar para elas. Digite `/skill:openspec-propose` no Kimi Code e `/openspec-propose` nas demais. O alvo `.agents` compartilhado é neutro em relação a fornecedores, então `/openspec-propose` é a forma comum, não uma garantida — se o seu assistente não responder a ela, consulte a documentação dele sobre como invocar uma skill. Os arquivos de comando do Codex ficam no diretório global do Codex (`$CODEX_HOME/prompts/opsx-*.md`), e suas skills são invocadas como `$openspec-propose`. O Amazon Q recebe arquivos de comando, mas os carrega na sua biblioteca de prompts em vez do menu de barra — digite `@opsx-propose` lá, não `/opsx`. A forma de cada ferramenta está listada em [Como Invocar](supported-tools.md#como-invocar).
+6. **Confirme a sintaxe de skill da sua ferramenta.** A partir do 3.0, o BR-OpenSpec instala apenas skills (os arquivos de comando legados foram aposentados; veja [Upgrade para o 3.0](upgrade-to-3.md)). A maioria das ferramentas invoca skills com `/openspec-propose` (ou a roteadora `/openspec`); digite `$openspec-propose` no Codex e `/skill:openspec-propose` no Kimi Code. O alvo `.agents` compartilhado é neutro em relação a fornecedores, então `/openspec-propose` é a forma comum, não uma garantida — se o seu assistente não responder a ela, consulte a documentação dele sobre como invocar uma skill. A forma de cada ferramenta está listada em [Como Invocar](supported-tools.md#como-invocar).
 
 ## Trabalhando com mudanças
 
@@ -69,7 +71,7 @@ O comando não conseguiu dizer qual mudança você quis dizer. Nomeie-a explicit
 
 ```bash
 openspec list                    # ver mudanças ativas
-/opsx:apply add-dark-mode        # nomeie a mudança no chat
+/openspec-apply-change add-dark-mode        # nomeie a mudança no chat
 ```
 
 Confirme também que você está no diretório de projeto certo.
@@ -92,6 +94,7 @@ A validação verifica suas specs e mudanças quanto a problemas estruturais. Le
 openspec validate <nome>           # validar um item
 openspec validate --all            # validar tudo
 openspec validate --all --strict   # verificações mais estritas, boas para CI
+openspec validate --archived       # falhar se mudanças arquivadas tiverem tarefas desmarcadas
 ```
 
 Causas comuns são uma seção obrigatória faltando (como uma spec sem cenários) ou um cabeçalho de delta malformado. Corrija o arquivo e rode de novo. A [referência da CLI](cli.md#openspec-validate) documenta o formato da saída.
@@ -102,7 +105,7 @@ Uma mensagem merece uma nota própria:
 MODIFIED "<requisito>" omite cenário(s) que o spec atual ainda tem: "<cenário>"
 ```
 
-Um requisito `MODIFIED` substitui o bloco inteiro do requisito, então ele precisa carregar todos os cenários que sobrevivem à mudança, não apenas os que você editou. Copie os cenários nomeados de `openspec/specs/<capability>/spec.md` de volta para o delta. Isso costuma aparecer em uma mudança antiga depois que a mudança de outra pessoa adicionou um cenário ao mesmo requisito — o archive recusa essa mudança de qualquer forma, e a validação agora avisa antes de você implementá-la.
+Um requisito `MODIFIED` substitui o bloco inteiro do requisito, então ele precisa carregar todos os cenários que sobrevivem à mudança, não apenas os que você editou. Copie os cenários nomeados de `openspec/specs/<capability-path>/spec.md` de volta para o delta, preservando quaisquer diretórios de domínio no caminho. Isso costuma aparecer em uma mudança antiga depois que a mudança de outra pessoa adicionou um cenário ao mesmo requisito — o archive recusa essa mudança de qualquer forma, e a validação agora avisa antes de você implementá-la. Todo cabeçalho de nível 4 (`####`) dentro de um requisito conta como cenário aqui, rotulado como `#### Scenario:` ou não, então um bloco `#### Edge case` descartado de um requisito MODIFIED é reportado da mesma forma.
 
 ### A IA criou artefatos incompletos ou errados
 
@@ -111,7 +114,7 @@ A IA não tinha contexto suficiente. Algumas alavancas ajudam:
 - Adicione contexto do projeto em `openspec/config.yaml` para que sua stack e convenções sejam injetadas em cada pedido. Veja [Personalização](customization.md#configuração-do-projeto).
 - Adicione `rules:` por artefato para orientação que só se aplica a, digamos, specs.
 - Dê uma descrição mais detalhada ao propor.
-- Use o `/opsx:continue` expandido para criar um artefato por vez e revisar cada um, em vez de `/opsx:ff` fazendo todos de uma vez.
+- Use o `/openspec-continue-change` expandido para criar um artefato por vez e revisar cada um, em vez de `/openspec-ff-change` fazendo todos de uma vez.
 
 ### O arquivamento não termina, ou avisa sobre tarefas incompletas
 
@@ -128,6 +131,8 @@ openspec archive <nome-da-alteração> --yes
 ```
 
 Mantenha quaisquer flags que você já estava passando — `--skip-specs` e `--no-validate` mudam o que o arquivamento faz, então uma reexecução com `--yes` puro não é o mesmo comando. As versões atuais nomeiam a flag para você e imprimem uma linha `Correção:` que você pode colar. Se você pretendia escolher de uma lista, passe o nome da mudança explicitamente: o seletor também precisa de uma resposta.
+
+Se, em vez disso, você executou o arquivamento com a saída redirecionada para um arquivo ou capturada por uma ferramenta e *de fato* enviou uma resposta pelo pipe (`printf 'y\n' | openspec archive …`), versões antigas escreviam códigos de escape de terminal nessa captura ao desenhar o prompt — em alguns ambientes, o suficiente para inchar o arquivo de forma severa. As versões atuais leem os prompts de confirmação como texto puro sempre que a stdout não é um terminal, e um `openspec archive` sem argumentos (que de outro modo desenharia um seletor interativo de mudanças) pede que você passe o nome da mudança de antemão, em vez de renderizar um menu dentro da captura. De um jeito ou de outro, execuções redirecionadas e de agentes ficam limpas; passar `--yes` (com um nome de mudança) pula os prompts por completo.
 
 ## Configuração
 
@@ -173,7 +178,7 @@ Você está em CI ou num shell não interativo, e o BR-OpenSpec encontrou arquiv
 openspec init --force
 ```
 
-Para o Codex, o BR-OpenSpec pode detectar arquivos de prompt gerenciados antigos em `$CODEX_HOME/prompts` ou `~/.codex/prompts`. Essa limpeza é limitada aos nomes de arquivo de prompt legados do Codex na lista de permissões do BR-OpenSpec, e o `openspec init` não interativo remove apenas os arquivos cujas skills `.codex/skills/openspec-*` substitutas existem. O `openspec update` não interativo não toca em nenhuma limpeza de legado, a menos que você passe `--force`.
+Para o Codex, o BR-OpenSpec pode detectar arquivos de prompt gerenciados antigos em `$CODEX_HOME/prompts` ou `~/.codex/prompts`. Essa limpeza é limitada aos nomes de arquivo de prompt legados do Codex na lista de permissões do BR-OpenSpec, e o `openspec init` não interativo remove apenas os arquivos cujas skills `.agents/skills/openspec-*` substitutas existem. O `openspec update` não interativo não toca em nenhuma limpeza de legado, a menos que você passe `--force`.
 
 ### Comandos não apareceram depois de migrar
 

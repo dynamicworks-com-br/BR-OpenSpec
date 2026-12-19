@@ -46,7 +46,7 @@ Terms are grouped by topic, then alphabetized within each group.
 
 **Slash command.** A command you type into your AI assistant's chat, like `/opsx:propose`. Slash commands drive the workflow. They are not terminal commands. See [How Commands Work](how-commands-work.md).
 
-**Explore (`/opsx:explore`).** The thinking-partner command. It reads your codebase, compares options, and clarifies a fuzzy idea into a concrete plan, creating no artifacts and writing no code. The recommended starting point whenever you have a problem but not yet a plan. See [Explore First](explore.md).
+**Explore (`/opsx:explore`).** The thinking-partner command. It reads your codebase, compares options, and clarifies a fuzzy idea into a concrete plan. It never writes code, and writes nothing else unless you ask it to capture the exploration as a change, or say yes when it offers. The recommended starting point whenever you have a problem but not yet a plan. See [Explore First](explore.md).
 
 **CLI.** The `openspec` program you run in your terminal. It sets up projects, lists and validates changes, opens the dashboard, and archives. The terminal half of BR-OpenSpec. See [CLI](cli.md).
 
@@ -59,6 +59,12 @@ Terms are grouped by topic, then alphabetized within each group.
 **Delivery.** Whether BR-OpenSpec installs skills, command files, or both for your tools. Configured globally and applied with `openspec update`.
 
 ## Customization
+
+**Lifecycle action.** An advisory instruction in `openspec/config.yaml` (`lifecycle:`) attached to a workflow hook such as `change.create.before`, `change.apply.completed`, or a `custom.*` hook. Actions run in `suggest` or `auto` mode. See [Lifecycle Actions](lifecycle-actions.md).
+
+**Preset.** A shared OpenSpec configuration file (`presets/<name>.yaml`) that a project links: a schema, plus optional context, rules, operation guidance, and lifecycle actions. See [Presets](presets.md).
+
+**Preset collection.** A Git repository or local folder holding `presets/*.yaml` files and the schemas they reference. See [Presets](presets.md).
 
 **Schema.** The definition of which artifacts a workflow has and how they depend on one another. The built-in default is `spec-driven` (proposal → specs → design → tasks). You can fork it or write your own. See [Customization](customization.md#custom-schemas).
 

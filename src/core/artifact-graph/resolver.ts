@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WORKFLOW_MESSAGES } from '../../messages/index.js';
 import { getGlobalDataDir } from '../global-config.js';
+import { FileSystemUtils } from '../../utils/file-system.js';
 import { parseSchema, SchemaValidationError } from './schema.js';
 import type { SchemaYaml } from './types.js';
 
@@ -20,11 +21,23 @@ export class SchemaLoadError extends Error {
   }
 }
 
+let packageSchemasDirOverride: (() => string) | undefined;
+
+/**
+ * Points the built-in schemas at another directory. The standalone binary has
+ * no package directory on disk, so it passes a function that extracts its
+ * embedded schemas; it runs only when a command first needs them.
+ */
+export function setPackageSchemasDir(resolveDir: () => string): void {
+  packageSchemasDirOverride = resolveDir;
+}
+
 /**
  * Gets the package's built-in schemas directory path.
  * Uses import.meta.url to resolve relative to the current module.
  */
 export function getPackageSchemasDir(): string {
+  if (packageSchemasDirOverride) return packageSchemasDirOverride();
   const currentFile = fileURLToPath(import.meta.url);
   // Navigate from dist/core/artifact-graph/ to package root's schemas/
   return path.join(path.dirname(currentFile), '..', '..', '..', 'schemas');
@@ -47,6 +60,26 @@ export function getProjectSchemasDir(projectRoot: string): string {
 }
 
 /**
+ * Diretórios que `schema fork` e `schema init` criam transitoriamente ao trocar
+ * um esquema de lugar: a cópia de staging (`.fork-staging-<rand>` /
+ * `.init-staging-<rand>`, criada via mkdtemp) e o backup do destino anterior
+ * (`<nome>.fork-backup-<pid>-<ts>` / `<nome>.init-backup-<pid>-<ts>`). Qualquer
+ * um deles pode coexistir brevemente com esquemas reais no diretório de
+ * esquemas, e um backup sobrevive à execução quando sua limpeza é bloqueada,
+ * então a descoberta nunca pode expô-los. Nomes reais de esquema são kebab-case
+ * (sem pontos), então excluir esses nomes temporários com ponto jamais esconde
+ * um esquema legítimo.
+ */
+function isOwnedTransientSchemaDir(name: string): boolean {
+  return (
+    name.startsWith('.fork-staging-') ||
+    name.includes('.fork-backup-') ||
+    name.startsWith('.init-staging-') ||
+    name.includes('.init-backup-')
+  );
+}
+
+/**
  * Determines whether a directory entry represents a schema directory candidate.
  *
  * Returns true for real directories and for symlinks whose target is a
@@ -59,6 +92,9 @@ export function getProjectSchemasDir(projectRoot: string): string {
  * @param entry - The directory entry from `fs.readdirSync(..., { withFileTypes: true })`
  */
 export function isSchemaDir(parentDir: string, entry: fs.Dirent): boolean {
+  if (isOwnedTransientSchemaDir(entry.name)) {
+    return false;
+  }
   if (entry.isDirectory()) {
     return true;
   }
@@ -72,6 +108,27 @@ export function isSchemaDir(parentDir: string, entry: fs.Dirent): boolean {
     }
   }
   return false;
+}
+
+/**
+ * Retorna o diretório de um schema apenas quando seu schema.yaml permanece
+ * dentro do limite canônico de confiança desse diretório. O diretório em si
+ * pode ser um symlink: links externos de schemas do usuário são um fluxo
+ * intencionalmente suportado.
+ */
+function getSchemaCandidateDir(schemasDir: string, name: string): string | null {
+  const schemaDir = path.join(schemasDir, name);
+  const schemaPath = path.join(schemaDir, 'schema.yaml');
+  if (!fs.existsSync(schemaPath)) {
+    return null;
+  }
+
+  try {
+    FileSystemUtils.assertPathWithin(schemaDir, schemaPath);
+    return schemaDir;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -93,26 +150,35 @@ export function getSchemaDir(
   name: string,
   projectRoot?: string
 ): string | null {
+  if (
+    name.length === 0 ||
+    name === '.' ||
+    name === '..' ||
+    /[\\/]/u.test(name) ||
+    /^[A-Za-z]:/u.test(name) ||
+    path.posix.isAbsolute(name) ||
+    path.win32.isAbsolute(name)
+  ) {
+    return null;
+  }
+
   // 1. Check project-local directory (if projectRoot provided)
   if (projectRoot) {
-    const projectDir = path.join(getProjectSchemasDir(projectRoot), name);
-    const projectSchemaPath = path.join(projectDir, 'schema.yaml');
-    if (fs.existsSync(projectSchemaPath)) {
+    const projectDir = getSchemaCandidateDir(getProjectSchemasDir(projectRoot), name);
+    if (projectDir) {
       return projectDir;
     }
   }
 
   // 2. Check user override directory
-  const userDir = path.join(getUserSchemasDir(), name);
-  const userSchemaPath = path.join(userDir, 'schema.yaml');
-  if (fs.existsSync(userSchemaPath)) {
+  const userDir = getSchemaCandidateDir(getUserSchemasDir(), name);
+  if (userDir) {
     return userDir;
   }
 
   // 3. Check package built-in directory
-  const packageDir = path.join(getPackageSchemasDir(), name);
-  const packageSchemaPath = path.join(packageDir, 'schema.yaml');
-  if (fs.existsSync(packageSchemaPath)) {
+  const packageDir = getSchemaCandidateDir(getPackageSchemasDir(), name);
+  if (packageDir) {
     return packageDir;
   }
 
@@ -136,6 +202,15 @@ export function getSchemaDir(
  * @throws Error if schema is not found in any location
  */
 export function resolveSchema(name: string, projectRoot?: string): SchemaYaml {
+  return loadSchemaFromDir(resolveSchemaDir(name, projectRoot));
+}
+
+/**
+ * Resolves a schema name to the folder it's in, like `resolveSchema`.
+ *
+ * @throws Error if schema is not found in any location
+ */
+export function resolveSchemaDir(name: string, projectRoot?: string): string {
   // Normalize name (remove .yaml extension if provided)
   const normalizedName = name.replace(/\.ya?ml$/, '');
 
@@ -147,6 +222,15 @@ export function resolveSchema(name: string, projectRoot?: string): SchemaYaml {
     );
   }
 
+  return schemaDir;
+}
+
+/**
+ * Loads the schema in a folder.
+ *
+ * @param schemaDir - The folder that has the schema's schema.yaml
+ */
+export function loadSchemaFromDir(schemaDir: string): SchemaYaml {
   const schemaPath = path.join(schemaDir, 'schema.yaml');
 
   // Load and parse the schema

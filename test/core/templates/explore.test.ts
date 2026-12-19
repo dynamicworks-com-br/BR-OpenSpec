@@ -1,70 +1,45 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  getExploreSkillTemplate,
-  getOpsxExploreCommandTemplate,
-} from '../../../src/core/templates/skill-templates.js';
+import { getSkillTemplates } from '../../../src/core/shared/skill-generation.js';
 
-const skill = getExploreSkillTemplate();
-const command = getOpsxExploreCommandTemplate();
+const skill = getSkillTemplates().find((e) => e.workflowId === 'explore')!.template;
 
-// Both delivery surfaces must carry the same contract; every behavioral
-// assertion below runs against each body. Ported from upstream's
-// test/core/templates/explore.test.ts with string assertions translated
-// to match the fork's PT-BR template prose.
-const bodies: Array<[string, string]> = [
-  ['skill', skill.instructions],
-  ['command', command.content],
-];
+// Upstream matches `/[^\x00-\x7F]/` here. The fork's fenced examples are
+// narrated in PT-BR, so their prose legitimately carries Latin-1 accents
+// ("Usuário", "Coordenação", "Restrições-chave"). #983 is about *diagram*
+// glyphs whose rendered width is ambiguous, so match only those classes:
+// box-drawing U+2500-U+257F, blocks U+2580-U+259F, geometric shapes and
+// triangular arrowheads U+25A0-U+25FF, arrows U+2190-U+21FF, bullets
+// U+2022/U+2023/U+25E6 and check/cross dingbats U+2713-U+2718.
+const DIAGRAM_GLYPH = /[\u2190-\u21FF\u2500-\u25FF\u2022\u2023\u2713-\u2718]/;
+
+function fencedBlockLines(body: string): Array<[number, string]> {
+  const lines: Array<[number, string]> = [];
+  let inFence = false;
+
+  body.split('\n').forEach((line, index) => {
+    if (line.trimStart().startsWith('```')) {
+      inFence = !inFence;
+      return;
+    }
+    if (inFence) {
+      lines.push([index + 1, line]);
+    }
+  });
+
+  return lines;
+}
 
 describe('explore templates', () => {
-  // Regression for #696: explore never loaded the project's declared
-  // context, so it reasoned without the tech stack, conventions, and
-  // rules every artifact-creating workflow already receives.
-  it('loads project context from the OpenSpec config at startup (#696)', () => {
-    for (const [label, body] of bodies) {
-      expect(body, label).toContain('openspec/config.yaml');
-      expect(body, label).toContain('`context`: background do projeto');
-      expect(body, label).toContain('`rules`: indexadas por id de artifact');
-    }
-  });
+  // Regression for #983: the worked examples drew boxes and tables with
+  // Unicode box-drawing, arrow, and marker glyphs. Agents copy those
+  // examples verbatim, and on terminals that render the glyphs
+  // double-width the right border of every padded box drifted loose.
+  it('draws every fenced example without Unicode diagram glyphs (#983)', () => {
+    const offenders = fencedBlockLines(skill.instructions)
+      .filter(([, line]) => DIAGRAM_GLYPH.test(line))
+      .map(([lineNumber, line]) => `${lineNumber}: ${line}`);
 
-  it('resolves the config through the reported root rather than assuming a repo-local path (#696)', () => {
-    for (const [label, body] of bodies) {
-      expect(body, label).toContain('openspec list --json');
-      expect(body, label).toContain('<root.path>/openspec/config.yaml');
-      expect(body, label).toContain('root.path');
-    }
-  });
-
-  // resolveConfigFilePath() probes config.yaml then config.yml, and
-  // `openspec init` leaves a .yml project on .yml forever - naming only
-  // .yaml would silently skip context for those projects.
-  it('accepts config.yml as well as config.yaml (#696)', () => {
-    for (const [label, body] of bodies) {
-      expect(body, label).toContain('config.yml');
-      expect(body, label).toContain('pule isto se nenhum dos dois arquivos existir');
-    }
-  });
-
-  // `rules` is Record<artifactId, string[]>; explore holds no artifact at
-  // startup, so the guidance must not invite blanket application.
-  it('scopes rules to the artifact they are keyed to (#696)', () => {
-    for (const [label, body] of bodies) {
-      expect(body, label).toContain(
-        'as entradas de um artifact se aplicam apenas quando você escreve aquele artifact'
-      );
-    }
-  });
-
-  // House style across instructions.ts and the sibling workflow templates
-  // forbids leaking context/rules into the artifact, not just the chat.
-  it('treats project context as constraints that must not leak into output (#696)', () => {
-    for (const [label, body] of bodies) {
-      expect(body, label).toContain('restrições para você seguir');
-      expect(body, label).toContain(
-        'NÃO as copie para a conversa nem para nenhum artifact que você criar'
-      );
-    }
+    expect(offenders, 'fenced examples must use ASCII-only diagram art').toEqual([]);
   });
 });

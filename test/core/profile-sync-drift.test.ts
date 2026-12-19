@@ -1,19 +1,33 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import {
   hasProjectConfigDrift,
+  hasToolProfileOrDeliveryDrift,
   WORKFLOW_TO_SKILL_DIR,
 } from '../../src/core/profile-sync-drift.js';
-import { CORE_WORKFLOWS } from '../../src/core/profiles.js';
-import { CommandAdapterRegistry } from '../../src/core/command-generation/index.js';
+import { CORE_WORKFLOWS, withRouter } from '../../src/core/profiles.js';
+import { CommandAdapterRegistry, generateCommands } from '../../src/core/command-generation/index.js';
+import { getCommandContents } from '../../src/core/shared/index.js';
 
+/**
+ * Claude's skill as 2.0 writes it: the one shared copy in .agents/skills, a
+ * link to it from .claude/skills, and Claude listed as set up.
+ */
 function writeSkill(projectDir: string, workflowId: string): void {
   const skillDirName = WORKFLOW_TO_SKILL_DIR[workflowId as keyof typeof WORKFLOW_TO_SKILL_DIR];
-  const skillPath = path.join(projectDir, '.claude', 'skills', skillDirName, 'SKILL.md');
-  fs.mkdirSync(path.dirname(skillPath), { recursive: true });
-  fs.writeFileSync(skillPath, `name: ${skillDirName}\n`);
+  const sharedDir = path.join(projectDir, '.agents', 'skills', skillDirName);
+  fs.mkdirSync(sharedDir, { recursive: true });
+  fs.writeFileSync(path.join(sharedDir, 'SKILL.md'), `name: ${skillDirName}\n`);
+  fs.writeFileSync(path.join(projectDir, '.agents', 'skills', '.openspec-target'), 'claude\n');
+  const linkPath = path.join(projectDir, '.claude', 'skills', skillDirName);
+  fs.mkdirSync(path.dirname(linkPath), { recursive: true });
+  fs.symlinkSync(
+    process.platform === 'win32' ? sharedDir : path.join('..', '..', '.agents', 'skills', skillDirName),
+    linkPath,
+    process.platform === 'win32' ? 'junction' : 'dir'
+  );
 }
 
 function writeCommand(projectDir: string, workflowId: string): void {
@@ -25,8 +39,19 @@ function writeCommand(projectDir: string, workflowId: string): void {
   fs.writeFileSync(fullPath, `# ${workflowId}\n`);
 }
 
+function writeGeneratedCommand(projectDir: string, workflowId: string): string {
+  const adapter = CommandAdapterRegistry.get('claude');
+  if (!adapter) throw new Error('Claude adapter unavailable in test environment');
+  const [generated] = generateCommands(getCommandContents([workflowId]), adapter);
+  const fullPath = path.join(projectDir, generated.path);
+  fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+  fs.writeFileSync(fullPath, generated.fileContent);
+  return fullPath;
+}
+
 function setupCoreSkills(projectDir: string): void {
-  for (const workflow of CORE_WORKFLOWS) {
+  // The router is installed with every profile.
+  for (const workflow of withRouter(CORE_WORKFLOWS)) {
     writeSkill(projectDir, workflow);
   }
 }
@@ -37,32 +62,51 @@ function setupCoreCommands(projectDir: string): void {
   }
 }
 
+function setupCodexCoreSkills(projectDir: string): string {
+  const skillsDir = path.join(projectDir, '.agents', 'skills');
+  for (const workflow of withRouter(CORE_WORKFLOWS)) {
+    const skillDirName = WORKFLOW_TO_SKILL_DIR[workflow as keyof typeof WORKFLOW_TO_SKILL_DIR];
+    const skillPath = path.join(skillsDir, skillDirName, 'SKILL.md');
+    fs.mkdirSync(path.dirname(skillPath), { recursive: true });
+    fs.writeFileSync(skillPath, `name: ${skillDirName}\n`);
+  }
+  fs.writeFileSync(path.join(skillsDir, '.openspec-target'), 'codex\n');
+  return skillsDir;
+}
+
 describe('profile sync drift detection', () => {
   let tempDir: string;
 
   beforeEach(() => {
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openspec-profile-sync-drift-test-'));
     fs.mkdirSync(path.join(tempDir, 'openspec'), { recursive: true });
+    vi.stubEnv('HOME', path.join(tempDir, 'home'));
+    vi.stubEnv('USERPROFILE', path.join(tempDir, 'home'));
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it('detects drift for skills-only delivery when commands still exist', () => {
+  it('detects drift when generated commands still exist', () => {
+    // They are removal work for update: 2.0 generates no command files.
     setupCoreSkills(tempDir);
-    setupCoreCommands(tempDir);
+    for (const workflow of CORE_WORKFLOWS) {
+      writeGeneratedCommand(tempDir, workflow);
+    }
 
-    const hasDrift = hasProjectConfigDrift(tempDir, CORE_WORKFLOWS, 'skills');
-    expect(hasDrift).toBe(true);
+    expect(hasProjectConfigDrift(tempDir, CORE_WORKFLOWS, 'both')).toBe(true);
   });
 
-  it('detects drift for commands-only delivery when skills still exist', () => {
-    setupCoreCommands(tempDir);
+  it('ignores the delivery setting: current skills and edited command files are no drift', () => {
+    // OpenSpec 2.0 installs skills only, whatever `delivery` says. Command
+    // files the user edited are kept, so they are not work for update either.
     setupCoreSkills(tempDir);
-
-    const hasDrift = hasProjectConfigDrift(tempDir, CORE_WORKFLOWS, 'commands');
-    expect(hasDrift).toBe(true);
+    setupCoreCommands(tempDir);
+    for (const delivery of ['both', 'skills', 'commands'] as const) {
+      expect(hasProjectConfigDrift(tempDir, CORE_WORKFLOWS, delivery), delivery).toBe(false);
+    }
   });
 
   it('detects drift when required profile workflow files are missing', () => {
@@ -72,15 +116,7 @@ describe('profile sync drift detection', () => {
     expect(hasDrift).toBe(true);
   });
 
-  it('returns false when project files match core profile and delivery', () => {
-    setupCoreSkills(tempDir);
-    setupCoreCommands(tempDir);
-
-    const hasDrift = hasProjectConfigDrift(tempDir, CORE_WORKFLOWS, 'both');
-    expect(hasDrift).toBe(false);
-  });
-
-  it('detects drift when extra workflows are installed for both delivery', () => {
+  it('detects drift when extra workflows are installed', () => {
     setupCoreSkills(tempDir);
     setupCoreCommands(tempDir);
     writeSkill(tempDir, 'new');
@@ -88,5 +124,102 @@ describe('profile sync drift detection', () => {
 
     const hasDrift = hasProjectConfigDrift(tempDir, CORE_WORKFLOWS, 'both');
     expect(hasDrift).toBe(true);
+  });
+
+  describe('a tool own skills folder from before 2.0', () => {
+    const released = () =>
+      fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'released-output', 'v1.0.0-codex-prompt-opsx-new.md'), 'utf-8');
+    const setUp = (oldCopy: string) => {
+      const shared = path.join(tempDir, '.agents', 'skills', 'openspec-explore');
+      fs.mkdirSync(shared, { recursive: true });
+      fs.writeFileSync(path.join(shared, 'SKILL.md'), 'current shared copy\n');
+      fs.writeFileSync(path.join(tempDir, '.agents', 'skills', '.openspec-target'), 'cursor\n');
+      const old = path.join(tempDir, '.cursor', 'skills', 'openspec-explore');
+      fs.mkdirSync(old, { recursive: true });
+      fs.writeFileSync(path.join(old, 'SKILL.md'), oldCopy);
+    };
+
+    it('flags an untouched copy an earlier release left, which Cursor would load twice', () => {
+      setUp(released());
+      expect(hasToolProfileOrDeliveryDrift(tempDir, 'cursor', ['explore'], 'skills')).toBe(true);
+    });
+
+    it('flags an edited built-in for replacement', () => {
+      setUp(released() + '\nMy own note.\n');
+      expect(hasToolProfileOrDeliveryDrift(tempDir, 'cursor', ['explore'], 'skills')).toBe(true);
+    });
+  });
+
+  it('does not report legacy Codex drift when both roots resolve to the same files', () => {
+    setupCodexCoreSkills(tempDir);
+    fs.symlinkSync(
+      process.platform === 'win32' ? path.join(tempDir, '.agents') : '.agents',
+      path.join(tempDir, '.codex'),
+      process.platform === 'win32' ? 'junction' : 'dir'
+    );
+
+    expect(
+      hasToolProfileOrDeliveryDrift(tempDir, 'codex', CORE_WORKFLOWS, 'skills')
+    ).toBe(false);
+  });
+
+  it('reports an equal distinct legacy Codex copy that migration can remove', () => {
+    const skillsDir = setupCodexCoreSkills(tempDir);
+    const currentSkill = path.join(skillsDir, 'openspec-explore', 'SKILL.md');
+    const legacySkill = path.join(
+      tempDir,
+      '.codex',
+      'skills',
+      'openspec-explore',
+      'SKILL.md'
+    );
+    fs.mkdirSync(path.dirname(legacySkill), { recursive: true });
+    fs.copyFileSync(currentSkill, legacySkill);
+
+    expect(
+      hasToolProfileOrDeliveryDrift(tempDir, 'codex', CORE_WORKFLOWS, 'skills')
+    ).toBe(true);
+  });
+
+  it('reports generated-only Codex differences that migration can remove', () => {
+    const skillsDir = setupCodexCoreSkills(tempDir);
+    const currentSkill = path.join(skillsDir, 'openspec-explore', 'SKILL.md');
+    const legacySkill = path.join(
+      tempDir,
+      '.codex',
+      'skills',
+      'openspec-explore',
+      'SKILL.md'
+    );
+    fs.writeFileSync(
+      currentSkill,
+      '---\nmetadata:\n  generatedBy: "1.7.0"\n---\nUse $openspec-apply-change (Codex) ou /openspec-apply-change (outros agentes).\n'
+    );
+    fs.mkdirSync(path.dirname(legacySkill), { recursive: true });
+    fs.writeFileSync(
+      legacySkill,
+      '\uFEFF---\r\nmetadata:\r\n  generatedBy: "0.1.0"\r\n---\r\nUse $openspec-apply-change.\r\n'
+    );
+
+    expect(
+      hasToolProfileOrDeliveryDrift(tempDir, 'codex', CORE_WORKFLOWS, 'skills')
+    ).toBe(true);
+  });
+
+  it('does not repeatedly report a divergent legacy Codex copy', () => {
+    setupCodexCoreSkills(tempDir);
+    const legacySkill = path.join(
+      tempDir,
+      '.codex',
+      'skills',
+      'openspec-explore',
+      'SKILL.md'
+    );
+    fs.mkdirSync(path.dirname(legacySkill), { recursive: true });
+    fs.writeFileSync(legacySkill, 'user customization\n');
+
+    expect(
+      hasToolProfileOrDeliveryDrift(tempDir, 'codex', CORE_WORKFLOWS, 'skills')
+    ).toBe(false);
   });
 });

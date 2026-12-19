@@ -2,9 +2,9 @@
 
 Real changes, start to finish. Each recipe shows the commands you'd type and what you'd see back, so you can match your situation to a pattern and copy it. These use the default **core** commands (`propose`, `explore`, `apply`, `update`, `sync`, `archive`); where the expanded set helps, it's noted.
 
-A reminder before you start: slash commands like `/opsx:propose` go in your **AI assistant's chat**, and `openspec` commands go in your **terminal**. If that's new, read [How Commands Work](how-commands-work.md) first. In the transcripts below, `You:` and `AI:` are the chat, and lines starting with `$` are the terminal.
+A reminder before you start: slash commands like `/openspec-propose` go in your **AI assistant's chat**, and `openspec` commands go in your **terminal**. If that's new, read [How Commands Work](how-commands-work.md) first. In the transcripts below, `You:` and `AI:` are the chat, and lines starting with `$` are the terminal.
 
-> **Not sure what you're building yet?** Most of these recipes are sharper if you start with `/opsx:explore` to think it through first. [Recipe 3](#recipe-3-exploring-before-you-commit) shows it in action, and the [Explore First](explore.md) guide makes the full case.
+> **Not sure what you're building yet?** Most of these recipes are sharper if you start with `/openspec-explore` to think it through first. [Recipe 3](#recipe-3-exploring-before-you-commit) shows it in action, and the [Explore First](explore.md) guide makes the full case.
 
 ## Recipe 1: A small feature, the fast path
 
@@ -13,20 +13,20 @@ A reminder before you start: slash commands like `/opsx:propose` go in your **AI
 The whole thing is three commands. Propose, build, archive.
 
 ```text
-You: /opsx:propose add-logout-button
+You: /openspec-propose add-logout-button
 
 AI:  Created openspec/changes/add-logout-button/
      ✓ proposal.md — why and what
      ✓ specs/      — the new requirement and its scenarios
      ✓ design.md   — technical approach
      ✓ tasks.md    — implementation checklist
-     Ready for implementation. Run /opsx:apply.
+     Ready for implementation. Run /openspec-apply-change.
 ```
 
 Now read the plan. Open the proposal and the delta spec. This is the moment BR-OpenSpec is built for: catching a wrong assumption while it's still one paragraph, not 400 lines of code. Edit any artifact directly if something's off, then continue.
 
 ```text
-You: /opsx:apply
+You: /openspec-apply-change
 
 AI:  Working through tasks...
      ✓ 1.1 Add logout button to header
@@ -34,7 +34,7 @@ AI:  Working through tasks...
      ✓ 1.3 Add confirmation dialog
      All tasks complete!
 
-You: /opsx:archive
+You: /openspec-archive-change
 
 AI:  Archiving add-logout-button...
      ✓ Merged specs into openspec/specs/auth/spec.md
@@ -51,7 +51,7 @@ That's it. The logout behavior is now part of your specs, and the change is file
 Bug fixes work exactly like features. The difference is in how you frame the proposal: describe the *correct* behavior, not just "fix the bug."
 
 ```text
-You: /opsx:propose fix-login-redirect-loop
+You: /openspec-propose fix-login-redirect-loop
 
 AI:  Created openspec/changes/fix-login-redirect-loop/
      The proposal captures the current broken behavior and the
@@ -60,7 +60,7 @@ AI:  Created openspec/changes/fix-login-redirect-loop/
      Ready for implementation.
 ```
 
-Because the fix lands as a `MODIFIED` requirement with a fresh scenario, the next person (or the next AI session) sees not just that you fixed it, but what "correct" means. Then `/opsx:apply` and `/opsx:archive` as usual.
+Because the fix lands as a `MODIFIED` requirement with a fresh scenario, the next person (or the next AI session) sees not just that you fixed it, but what "correct" means. Then `/openspec-apply-change` and `/openspec-archive-change` as usual.
 
 Tip: for a fix, a good scenario is the regression test in prose. "GIVEN a logged-out user, WHEN they submit valid credentials, THEN they land on the dashboard and are not redirected again." Write that, and the implementation has a clear target.
 
@@ -68,10 +68,10 @@ Tip: for a fix, a good scenario is the regression test in prose. "GIVEN a logged
 
 **When to use it:** you have a problem but not yet a plan. You're not sure what to build, or which approach is right.
 
-Start with `/opsx:explore`. It's a thinking partner with no structure and no artifacts created. It reads your codebase and helps you decide.
+Start with `/openspec-explore`. It's a thinking partner with no structure. It never writes code, and writes nothing else unless you ask it to capture what you decided, or say yes when it offers. It reads your codebase and helps you decide.
 
 ```text
-You: /opsx:explore
+You: /openspec-explore
 
 AI:  What would you like to explore?
 
@@ -85,7 +85,7 @@ AI:  Let me look... I found three likely culprits:
 
 You: The data fetching one.
 
-You: /opsx:propose optimize-product-list-fetching
+You: /openspec-propose optimize-product-list-fetching
 
 AI:  Created the change, with a proposal informed by what we just
      found. Ready for implementation.
@@ -102,28 +102,28 @@ Changes are independent folders, so parallel work doesn't conflict. Start the fi
 ```text
 You: I'm partway through add-dark-mode, but I need to fix a login bug now.
 
-You: /opsx:propose fix-login-redirect
+You: /openspec-propose fix-login-redirect
 
 AI:  Created openspec/changes/fix-login-redirect/. Ready for implementation.
 
-You: /opsx:apply
+You: /openspec-apply-change
 
 AI:  Implemented the fix. All tasks complete.
 
-You: /opsx:archive
+You: /openspec-archive-change
 
 AI:  ✓ Archived fix-login-redirect.
 
 You: Back to dark mode.
 
-You: /opsx:apply add-dark-mode
+You: /openspec-apply-change add-dark-mode
 
 AI:  Resuming add-dark-mode. Picking up at task 2.3: Update Header...
 ```
 
-Naming the change in `/opsx:apply add-dark-mode` is how you point the AI at a specific change when more than one is active. Because tasks track completion in `tasks.md`, the AI knows exactly where you stopped.
+Naming the change in `/openspec-apply-change add-dark-mode` is how you point the AI at a specific change when more than one is active. Because tasks track completion in `tasks.md`, the AI knows exactly where you stopped.
 
-When several changes are done at once, the expanded `/opsx:bulk-archive` files them together and resolves spec conflicts by checking what's actually implemented. See [Workflows](workflows.md#parallel-changes).
+When several changes are done at once, the expanded `/openspec-bulk-archive-change` files them together and resolves spec conflicts by checking what's actually implemented. See [Workflows](workflows.md#parallel-changes).
 
 ## Recipe 5: A refactor with no behavior change
 
@@ -132,7 +132,7 @@ When several changes are done at once, the expanded `/opsx:bulk-archive` files t
 This is the interesting case, because a pure refactor has *nothing to add to your specs*. The behavior contract doesn't change; only the implementation does. So the work lives in the design and tasks, and the spec delta is empty or absent.
 
 ```text
-You: /opsx:propose refactor-payment-module
+You: /openspec-propose refactor-payment-module
 
 AI:  Created the change. The proposal states the goal (split the
      payment module, no behavior change) and the design captures
@@ -161,7 +161,7 @@ The same flag is handy for tooling, CI, and docs-only changes. The principle: sp
 
 **When to use it:** a complex or risky change where you want to review each artifact before moving on.
 
-The core `/opsx:propose` drafts everything at once. When you'd rather go one step at a time, turn on the expanded commands:
+The core `/openspec-propose` drafts everything at once. When you'd rather go one step at a time, turn on the expanded commands:
 
 ```bash
 $ openspec config profile      # select the expanded workflows
@@ -171,20 +171,20 @@ $ openspec update              # apply them to this project
 Now you can scaffold and build incrementally:
 
 ```text
-You: /opsx:new add-2fa
+You: /openspec-new-change add-2fa
 
 AI:  Created openspec/changes/add-2fa/. Ready to create: proposal.
 
-You: /opsx:continue
+You: /openspec-continue-change
 
 AI:  Created proposal.md. Now available: specs, design.
 
-You: /opsx:continue
+You: /openspec-continue-change
 
 AI:  Created specs/auth/spec.md. Now available: design.
 ```
 
-Review each artifact as it lands, edit freely, and continue when you're happy. When you want the rest drafted in one go, `/opsx:ff` fast-forwards through the remaining planning artifacts. Before archiving, `/opsx:verify` checks that the implementation actually matches the specs. See [Workflows](workflows.md#opsxff-vs-opsxcontinue).
+Review each artifact as it lands, edit freely, and continue when you're happy. When you want the rest drafted in one go, `/openspec-ff-change` fast-forwards through the remaining planning artifacts. Before archiving, `/openspec-verify-change` checks that the implementation actually matches the specs. See [Workflows](workflows.md#openspec-ff-change-vs-openspec-continue-change).
 
 ## Recipe 7: Learning the whole loop hands-on
 
@@ -193,14 +193,14 @@ Review each artifact as it lands, edit freely, and continue when you're happy. W
 Turn on the expanded commands (see Recipe 6), then:
 
 ```text
-You: /opsx:onboard
+You: /openspec-onboard
 
 AI:  Welcome to BR-OpenSpec! I'll walk you through a complete change
      using your actual codebase. Let me scan for a small, safe
      improvement we can make together...
 ```
 
-`/opsx:onboard` finds a real (small) improvement, creates a change for it, implements it, and archives it, narrating every step. It takes 15 to 30 minutes and leaves you with a real change you can keep or discard. It's the gentlest way to learn. See [Commands](commands.md#opsxonboard).
+`/openspec-onboard` finds a real (small) improvement, creates a change for it, implements it, and archives it, narrating every step. It takes 15 to 30 minutes and leaves you with a real change you can keep or discard. It's the gentlest way to learn. See [Commands](commands.md#openspec-onboard).
 
 ## Checking your work from the terminal
 

@@ -4,7 +4,8 @@ BR-OpenSpec provides three levels of customization:
 
 | Level | What it does | Best for |
 |-------|--------------|----------|
-| **Project Config** | Set defaults, inject context/rules | Most teams |
+| **Project Config** | Set defaults, inject context/rules, configure lifecycle actions | Most teams |
+| **Presets** | Share a schema, rules, guidance, and lifecycle actions across repos | Multi-repo teams |
 | **Custom Schemas** | Define your own workflow artifacts | Teams with unique processes |
 | **Global Overrides** | Share schemas across all projects | Power users |
 
@@ -18,6 +19,9 @@ The `openspec/config.yaml` file is the easiest way to customize BR-OpenSpec for 
 - **Inject project context** - AI sees your tech stack, conventions, etc.
 - **Add per-artifact rules** - Custom rules for specific artifacts
 - **Add per-operation guidance** - Advisory preferences for apply and archive work
+- **Configure lifecycle actions** - Declarative checkpoints before or after Create, Apply, and Archive
+- **Link presets** - Reuse shared setups from preset collections across multiple repositories
+- **Remember integration and scope choices** - e.g. `skillsScope: project` or the [GitHub Copilot cloud coding agent](supported-tools.md#github-copilot-cloud-coding-agent) opt-in
 
 ### Quick Setup
 
@@ -52,6 +56,11 @@ operations:
   archive:
     guidance:
       - Keep the completion summary concise
+
+# Set by `openspec init` when you choose (or decline) the GitHub Copilot
+# cloud coding agent; controls whether `init`/`update` generate its files.
+githubCopilot:
+  cloudAgent: false
 ```
 
 ### How It Works
@@ -143,6 +152,62 @@ write or change move (for bulk archive, before any batch write or move).
 This configuration does not change archive execution phases, user prompts,
 filesystem operations, semantic merge ownership, the direct `openspec archive`
 command, or the structure and output of artifact `rules`.
+
+### Lifecycle Actions (`lifecycle`)
+
+Declare reusable actions under `lifecycle.actions` and bind them to hooks under `lifecycle.triggers` so agents run or suggest project checks at Create, Apply, and Archive checkpoints:
+
+```yaml
+# openspec/config.yaml
+lifecycle:
+  actions:
+    branch-check:
+      title: Confirm feature branch
+      instructions: Verify you are not working directly on main before creating a change.
+    run-tests:
+      title: Run test suite
+      instructions: Run `pnpm test` and confirm all checks pass.
+  triggers:
+    - on: change.create.before
+      action: branch-check
+      mode: suggest
+    - on: change.apply.completed
+      action: run-tests
+      mode: auto
+```
+
+Supported hooks:
+- `change.create.before`, `change.create.completed` (Create — delivered via `openspec instructions create --json`)
+- `change.apply.before`, `change.apply.completed` (Apply — delivered via `openspec instructions apply --json`)
+- `change.archive.before`, `change.archive.completed` (Archive — delivered via `openspec instructions archive --json`)
+
+Modes:
+- `suggest` (default): agent asks the user before carrying out the action
+- `auto`: agent executes the action automatically at the checkpoint
+
+Inspect configured actions without running anything via `openspec lifecycle actions [--at <hook>] [--json]`, and validate the `lifecycle:` block in CI with `openspec validate --all`. Custom hooks use the `custom.` prefix followed by dot-separated kebab-case segments (`custom.security-review.completed`). Unlike top-level convenience keys, unknown or malformed fields inside `lifecycle:` invalidate the whole block so misconfigurations fail visibly. See [Lifecycle Actions](lifecycle-actions.md) for the full guide.
+
+### Presets (`presets`)
+
+Link reusable setups from a [preset collection](presets.md) in `openspec/config.yaml` (or manage them with `openspec preset add`, `update`, and `extract`):
+
+```yaml
+presets:
+  - repo: https://github.com/acme/openspec-presets
+    sha: 3f9c2e1a7b5d4c0e9f8a1b2c3d4e5f6a7b8c9d0e
+    use: [strict-tdd, lightweight-tdd]
+  - path: ../../my-presets
+    use: [experimental]
+```
+
+- Each entry names a Git repository (`repo` + full 40-character `sha` + non-empty `use` list) or a local folder (`path` + non-empty `use` list).
+- The first preset listed becomes the default for new changes (`openspec new change`).
+- A preset file (`presets/<name>.yaml`) requires `schema` and accepts optional `context`, `rules`, `operations`, and `lifecycle`. Any problem in `presets:` or a linked preset stops commands targeting that project until fixed (exit code 1; JSON errors use codes starting with `preset_`).
+- Git-linked presets are cached locally in `~/.local/share/openspec/presets/` on macOS/Linux or `%LOCALAPPDATA%\openspec\presets\` on Windows (`$XDG_DATA_HOME/openspec/presets/` when `XDG_DATA_HOME` is set). See [Presets](presets.md).
+
+### Project Skills Scope (`skillsScope`)
+
+`skillsScope: project` records that this repository intentionally keeps BR-OpenSpec's skills in `.agents/skills/` rather than using global skills. `openspec update` writes it automatically when you select **Keep in this project** (`Manter neste projeto`). To switch to global skills later, run `openspec init --scope global`. See [Upgrade to 3.0](upgrade-to-3.md).
 
 ### Schema Resolution Order
 
@@ -418,6 +483,8 @@ Community schemas are not vendored into BR-OpenSpec core — they live in their 
 | `nanopm` | @nmrtn | [nmrtn/nanopm](https://github.com/nmrtn/nanopm/tree/main/openspec-schema) | PM-first workflow. Runs [nanopm](https://github.com/nmrtn/nanopm)'s planning pipeline (audit → strategy → roadmap → PRD) upstream of implementation. Bridges product planning to BR-OpenSpec's spec-driven engineering workflow. Artifacts read from `.nanopm/` if present — proposal sources the audit, design sources the strategy, and tasks source the PRD breakdown. |
 | `e2e-runbooks` | @Lukk17 | [Lukk17/openspec-schemas](https://github.com/Lukk17/openspec-schemas/tree/master/openspec/schemas/e2e-runbooks) | Capability-level end-to-end test runbooks. Each capability gets an immutable spec, an immutable tasks-template, and one timestamped run record per execution. Assertions are observable behaviour only (HTTP status, response body, persisted state — never log substrings); each run records start/end UTC, duration, and best-estimate LLM token consumption. |
 | `anvil` | @jikkujoyce | [jikkujoyce/openspec-schemas](https://github.com/jikkujoyce/openspec-schemas/tree/main/schemas/anvil) | Spec-driven workflow with TDD discipline and an adversarial review step. Flow: `proposal` → `specs` → `design` → `review` → `test-plan` → `tasks` → `apply` → `verify`. `review` is written by a fresh-context, read-only reviewer (a second model when one is available) and emits a `VERDICT:` line telling the agent to gate `test-plan`, `tasks`, and `apply`; BR-OpenSpec only checks that artifacts exist, so enforce the gate with your own CI or hook. `test-plan` maps every spec scenario to a named test and doubles as a red/green ledger that `verify` audits. |
+| `ml-research` | @tsenst | [idealo/openspec-schemas](https://github.com/idealo/openspec-schemas/tree/main/openspec/schemas/ml-research) | Machine-learning experiment workflow. Flow: `proposal` → `design` → `evaluation` → `tasks` → `apply` → `specs`. `evaluation` fixes metrics, success criteria, and the falsification condition before the run; `apply` writes `results.md`; `specs` records only evidence-backed findings (refuted hypotheses included) as `Finding:` requirements with linked `Evidence:` blocks. |
+| `ks-gated` | @MiLoe255 | [MiLoe255/ks-kompass](https://github.com/MiLoe255/ks-kompass/tree/main/schemas/ks-gated) | Requires each change to be classified by criticality and AI delegation level before tasks, and has the agent ask a person to confirm before implementing. |
 
 > Want to contribute a community schema? Open an issue with a link to your repository, or submit a PR adding a row to this table.
 
@@ -425,4 +492,6 @@ Community schemas are not vendored into BR-OpenSpec core — they live in their 
 
 ## See Also
 
+- [Presets](presets.md) - Share schemas, rules, guidance, and lifecycle actions across projects
+- [Lifecycle Actions](lifecycle-actions.md) - Hook checkpoints for Create, Apply, and Archive
 - [CLI Reference: Schema Commands](cli.md#schema-commands) - Full command documentation

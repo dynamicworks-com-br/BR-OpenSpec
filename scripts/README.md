@@ -76,10 +76,60 @@ da regeneração dos hashes (ver "skills.sh distribution" no AGENTS.md). Rode
 também `pnpm vitest run test/core/templates/skillssh-parity.test.ts` para
 confirmar a paridade dos skills gerados.
 
-## postinstall.js
-
-Post-installation script that runs after package installation.
-
 ## pack-version-check.mjs
 
 Validates package version consistency before publishing.
+
+## binary/
+
+Gera os executáveis standalone `openspec` (sem precisar de Node.js). O workflow
+`.github/workflows/binaries.yml` faz cross-compile dos ativos no Linux (e dos
+executáveis Windows em runner Windows para embutir metadados), testa cada ativo
+no seu próprio SO/arquitetura e anexa os arquivos `.tar.gz` / `.zip` com
+`SHA256SUMS` à release publicada. Os instaladores são servidos a partir de `main`.
+
+| Arquivo | Função |
+|---|---|
+| `build.mjs` | Compila os ativos em `dist-bin/` (rode `pnpm build` antes) |
+| `entry.mjs` | Ponto de entrada do binário: esquemas embutidos e marcação standalone |
+| `install.sh` / `install.ps1` | Instaladores usados pelo usuário final (macOS/Linux, Windows) |
+| `smoke.sh` | Verificação rápida de um binário |
+| `install-check.sh` | Testa `openspec install` a partir do Node e do próprio binário |
+| `e2e.sh` | Roda toda a suíte de testes CLI contra um binário em vez do Node |
+
+```bash
+pnpm build
+bun scripts/binary/build.mjs                    # esta máquina
+bun scripts/binary/build.mjs --all              # todos os ativos de release
+bash scripts/binary/smoke.sh dist-bin/openspec-<asset>
+bash scripts/binary/e2e.sh dist-bin/openspec-<asset>
+```
+
+## capture-released-fingerprints.mjs
+
+Registra um fingerprint de cada arquivo gerado por cada versão publicada do
+OpenSpec ou do BR-OpenSpec e todos os caminhos relativos de pasta de ferramenta
+gravados por essas versões, em
+`src/core/shared/released-generated-fingerprints.ts` (upstream) ou
+`src/core/shared/released-generated-fingerprints-br.ts` (fork). O `openspec update`
+usa essas listas para distinguir um arquivo intocado de uma release anterior
+(seguro para remover quando não é mais necessário) de um arquivo editado pelo
+usuário (sempre preservado).
+
+**Quando usar**: Após cada publicação no npm, para que a próxima versão reconheça
+a saída da release anterior. Uma versão ausente da lista não torna o update
+inseguro: seus arquivos intocados apenas ficam mantidos como se tivessem sido
+editados.
+
+**Uso**:
+```bash
+pnpm build
+node scripts/capture-released-fingerprints.mjs --package @dynamicworks/br-openspec [--cache DIR] [--only 2.3.0]
+pnpm build
+```
+
+O script instala cada release do npm na pasta de cache, executa
+`init --tools all` em projetos temporários com um `HOME` descartável (uma vez por
+perfil, conjunto anterior de workflows padrão e modo de entrega suportados) e
+reescreve o arquivo de destino. Releases anteriores à 0.12 sem `init`
+não-interativo são ignoradas.

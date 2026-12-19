@@ -9,12 +9,12 @@ A aposta é simples: pegar um rumo errado num plano de um parágrafo é quase gr
 Há exatamente dois:
 
 ```
-/opsx:propose ──► REVISE O PLANO ──► /opsx:apply ──► REVISE O CÓDIGO ──► /opsx:archive
-                  (antes de qualquer código)          (/opsx:verify)
+/openspec-propose ──► REVISE O PLANO ──► /openspec-apply-change ──► REVISE O CÓDIGO ──► /openspec-archive-change
+                  (antes de qualquer código)          (/openspec-verify-change)
 ```
 
-1. **Depois de `/opsx:propose`** (ou `/opsx:ff`), antes de `/opsx:apply` — leia o plano enquanto ele ainda é só palavras.
-2. **Depois de construir**, com `/opsx:verify` — verifique que o código realmente fez o que o plano dizia.
+1. **Depois de `/openspec-propose`** (ou `/openspec-ff-change`), antes de `/openspec-apply-change` — leia o plano enquanto ele ainda é só palavras.
+2. **Depois de construir**, com `/openspec-verify-change` — verifique que o código realmente fez o que o plano dizia.
 
 A primeira revisão é a que mais lhe poupa, e a que as pessoas pulam. Esta página passa a maior parte do tempo nela.
 
@@ -97,7 +97,7 @@ Depois releia a parte que você mudou. Refaça o rascunho até ser um plano que 
 
 ## Depois do código: verify
 
-Uma vez construído o trabalho, `/opsx:verify` é sua segunda revisão. Ele relê os artefatos e o código e reporta divergências em três dimensões:
+Uma vez construído o trabalho, `/openspec-verify-change` é sua segunda revisão. Ele relê os artefatos e o código e reporta divergências em três dimensões:
 
 | Dimensão | O que verifica |
 |-----------|----------------|
@@ -106,7 +106,7 @@ Uma vez construído o trabalho, `/opsx:verify` é sua segunda revisão. Ele rel�
 | **Coerência** | As decisões de design realmente aparecem no código |
 
 ```
-Você: /opsx:verify
+Você: /openspec-verify-change
 
 IA:   Verificando add-dark-mode...
 
@@ -119,7 +119,7 @@ IA:   Verificando add-dark-mode...
 
 Ele sinaliza problemas como CRITICAL, WARNING ou SUGGESTION, e **não** bloqueia o arquivamento — traz as lacunas à tona e deixa a decisão com você. Esta é a diferença entre "a IA escreveu código" e "ela construiu o que combinamos".
 
-`/opsx:verify` está no perfil expandido. Se você não o tem, ative-o com `openspec config profile` (depois `openspec update`), ou simplesmente releia a mudança e o diff você mesmo.
+`/openspec-verify-change` está no perfil expandido. Se você não o tem, ative-o com `openspec config profile` (depois `openspec update`), ou simplesmente releia a mudança e o diff você mesmo.
 
 ## Dimensione a revisão
 
@@ -135,7 +135,7 @@ Nem toda mudança merece a passada completa. Uma correção de typo de um arquiv
 - [ ] As tarefas mapeiam para requisitos; nada é misterioso ou fora de escopo.
 - [ ] Eu ficaria confortável se a IA construísse exatamente isto e nada mais.
 
-Se todas as sete passarem, rode `/opsx:apply` com confiança. Se alguma falhar, isso não é um revés — são os dois minutos fazendo seu trabalho.
+Se todas as sete passarem, rode `/openspec-apply-change` com confiança. Se alguma falhar, isso não é um revés — são os dois minutos fazendo seu trabalho.
 
 ## Para onde ir em seguida
 

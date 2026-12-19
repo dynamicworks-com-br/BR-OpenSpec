@@ -17,15 +17,17 @@ If it installed but still isn't found, your global npm prefix probably isn't on 
 
 If you used the [AI-assisted install](installation.md#install-with-your-ai-assistant), this is the expected hand-off point: that prompt tells your assistant to show you the `PATH` change rather than edit your shell startup files itself.
 
-### "Requires Node.js 20.19.0 or higher"
+### "Requires Node.js 22.20.0 or higher"
 
-BR-OpenSpec runs on Node 20.19.0+. Check your version and upgrade if needed:
+When installed via npm or another Node package manager, BR-OpenSpec requires Node.js 22.20.0+ (Node 20 reached end-of-life in April 2026 and is no longer supported). Check your version and upgrade if needed:
 
 ```bash
 node --version
 ```
 
-If you use bun to install BR-OpenSpec, note that BR-OpenSpec still *runs* on Node, so you need Node 20.19.0+ available on your `PATH` regardless. See [Installation](installation.md).
+If you use bun to install BR-OpenSpec, note that the npm package still *runs* on Node, so you need Node 22.20.0+ available on your `PATH` regardless.
+
+If you can't upgrade Node, install the [standalone binary](installation.md), which runs without Node.js.
 
 ### `openspec init` didn't configure my AI tool
 
@@ -39,9 +41,9 @@ The full list of tool IDs is in [Supported Tools](supported-tools.md). Use `--to
 
 ## Commands don't show up
 
-If `/opsx:propose` (or your tool's equivalent) doesn't appear or doesn't do anything, work down this list. They're ordered fastest-to-check first.
+If `/openspec-propose` (or your tool's equivalent) doesn't appear or doesn't do anything, work down this list. They're ordered fastest-to-check first.
 
-1. **You may be in the wrong place.** Slash commands go in your AI assistant's chat, not your terminal. If you typed `/opsx:propose` into your shell, that's the issue. See [How Commands Work](how-commands-work.md).
+1. **You may be in the wrong place.** Slash commands go in your AI assistant's chat, not your terminal. If you typed `/openspec-propose` into your shell, that's the issue. See [How Commands Work](how-commands-work.md).
 
 2. **Regenerate the files.** From your project root:
 
@@ -55,11 +57,11 @@ If `/opsx:propose` (or your tool's equivalent) doesn't appear or doesn't do anyt
 
 3. **Restart your assistant.** Most tools scan for skills and commands at startup. A fresh window often does it.
 
-4. **Confirm the files exist.** For Claude Code, check that `.claude/skills/` contains `openspec-*` folders. Other tools use their own directories, all listed in [Supported Tools](supported-tools.md).
+4. **Confirm the files exist.** Check that `~/.agents/skills/` (global scope, default) or `.agents/skills/` (project scope) contains `openspec*` folders, and for linked tools like Claude Code check `~/.claude/skills/openspec-*` or `.claude/skills/openspec-*`. Every tool's path is listed in [Supported Tools](supported-tools.md).
 
-5. **Check you initialized this project.** Skills are written per project. If you cloned a repo or switched folders, run `openspec init` (or `openspec update`) there.
+5. **Check your install scope.** By default, BR-OpenSpec 3.0 installs skills globally once per machine (`~/.agents/skills/`). If your team keeps skills in Git (`--scope project`), run `openspec init --scope project` (or `openspec update`) inside the project.
 
-6. **Confirm your tool supports command files.** Kimi Code, ForgeCode, Mistral Vibe, Trae and the shared `.agents` target don't get generated `opsx-*` command files; they use skill-based invocations instead, so `/opsx` will never autocomplete for them. Type `/skill:openspec-propose` in Kimi Code and `/openspec-propose` in the rest. The shared `.agents` target is vendor-neutral, so `/openspec-propose` is the common form rather than a guaranteed one — if your assistant does not answer to it, check its own docs for how it invokes a skill. Codex's command files live in the global Codex home (`$CODEX_HOME/prompts/opsx-*.md`), and its skills are invoked as `$openspec-propose`. Amazon Q does get command files, but loads them into its prompt library rather than its slash menu — type `@opsx-propose` there, not `/opsx`. Every tool's form is listed in [How To Invoke](supported-tools.md#how-to-invoke).
+6. **Confirm your tool's skill syntax.** Starting in 3.0, BR-OpenSpec installs skills only (legacy command files were retired; see [Upgrade to 3.0](upgrade-to-3.md)). Most tools invoke skills with `/openspec-propose` (or the `/openspec` router); type `$openspec-propose` in Codex and `/skill:openspec-propose` in Kimi Code. The shared `.agents` target is vendor-neutral, so `/openspec-propose` is the common form rather than a guaranteed one — if your assistant does not answer to it, check its own docs for how it invokes a skill. Every tool's form is listed in [How To Invoke](supported-tools.md#how-to-invoke).
 
 ## Working with changes
 
@@ -69,7 +71,7 @@ The command couldn't tell which change you meant. Name it explicitly, or check w
 
 ```bash
 openspec list                    # see active changes
-/opsx:apply add-dark-mode        # name the change in chat
+/openspec-apply-change add-dark-mode        # name the change in chat
 ```
 
 Also confirm you're in the right project directory.
@@ -92,6 +94,7 @@ Validation checks your specs and changes for structural problems. Read the messa
 openspec validate <name>           # validate one item
 openspec validate --all            # validate everything
 openspec validate --all --strict   # stricter checks, good for CI
+openspec validate --archived       # fail if archived changes have unchecked tasks
 ```
 
 Common causes are a missing required section (like a spec with no scenarios) or a malformed delta header. Fix the file and re-run. The [CLI reference](cli.md#openspec-validate) documents the output format.
@@ -102,7 +105,7 @@ One message deserves its own note:
 MODIFIED "<requirement>" omits scenario(s) the current spec still has: "<scenario>"
 ```
 
-A `MODIFIED` requirement replaces the whole requirement block, so it has to carry every scenario that survives the change, not only the ones you edited. Copy the named scenarios from `openspec/specs/<capability>/spec.md` back into the delta. This often appears on an older change after someone else's change added a scenario to the same requirement — archive refuses that change either way, and validation now says so before you implement it.
+A `MODIFIED` requirement replaces the whole requirement block, so it has to carry every scenario that survives the change, not only the ones you edited. Copy the named scenarios from `openspec/specs/<capability-path>/spec.md` back into the delta, preserving any domain directories in the path. This often appears on an older change after someone else's change added a scenario to the same requirement — archive refuses that change either way, and validation now says so before you implement it. Every level-4 (`####`) header inside a requirement counts as a scenario here, labeled `#### Scenario:` or not, so a `#### Edge case` block dropped from a MODIFIED requirement is reported the same way.
 
 ### The AI created incomplete or wrong artifacts
 
@@ -111,7 +114,7 @@ The AI didn't have enough context. A few levers help:
 - Add project context in `openspec/config.yaml` so your stack and conventions are injected into every request. See [Customization](customization.md#project-configuration).
 - Add per-artifact `rules:` for guidance that only applies to, say, specs.
 - Give a more detailed description when you propose.
-- Use the expanded `/opsx:continue` to create one artifact at a time and review each, instead of `/opsx:ff` doing them all at once.
+- Use the expanded `/openspec-continue-change` to create one artifact at a time and review each, instead of `/openspec-ff-change` doing them all at once.
 
 ### Archive won't finish, or warns about incomplete tasks
 
@@ -128,6 +131,8 @@ openspec archive <change-name> --yes
 ```
 
 Keep any flags you were already passing — `--skip-specs` and `--no-validate` change what archive does, so a bare `--yes` rerun is not the same command. Current versions name the flag for you and print a `Fix:` line you can paste. If you meant to pick from a list, pass the change name explicitly: the picker needs an answer too.
+
+If you instead ran archive with its output redirected to a file or captured by a tool and *did* pipe an answer (`printf 'y\n' | openspec archive …`), older versions wrote terminal escape codes into that capture while drawing the prompt — in some environments enough to bloat the file badly. Current versions read the confirmation prompts as plain text whenever stdout is not a terminal, and a no-argument `openspec archive` (which would otherwise draw an interactive change picker) asks you to pass a change name up front instead of rendering a menu into the capture. Either way, redirected and agent runs stay clean; passing `--yes` (with a change name) skips the prompts entirely.
 
 ## Configuration
 
@@ -173,7 +178,7 @@ You're in CI or a non-interactive shell, and BR-OpenSpec found old files to clea
 openspec init --force
 ```
 
-For Codex, BR-OpenSpec may detect old managed prompt files in `$CODEX_HOME/prompts` or `~/.codex/prompts`. That cleanup is limited to BR-OpenSpec's allowlisted legacy Codex prompt filenames, and non-interactive `openspec init` removes only the files whose replacement `.codex/skills/openspec-*` skills exist. Non-interactive `openspec update` leaves all legacy cleanup untouched unless you pass `--force`.
+For Codex, BR-OpenSpec may detect old managed prompt files in `$CODEX_HOME/prompts` or `~/.codex/prompts`. That cleanup is limited to BR-OpenSpec's allowlisted legacy Codex prompt filenames, and non-interactive `openspec init` removes only the files whose replacement `.agents/skills/openspec-*` skills exist. Non-interactive `openspec update` leaves all legacy cleanup untouched unless you pass `--force`.
 
 ### Commands didn't appear after migrating
 

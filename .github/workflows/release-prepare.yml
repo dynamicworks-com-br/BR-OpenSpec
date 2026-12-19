@@ -4,10 +4,11 @@ on:
   push:
     branches: [main]
 
+# Floor for the workflow. The prepare job widens this to pull-requests: write
+# for the Version Packages PR.
 permissions:
   contents: write
-  pull-requests: write
-  id-token: write # Required for npm OIDC trusted publishing
+  id-token: write # Required for npm provenance (NPM_CONFIG_PROVENANCE)
 
 concurrency:
   group: release-${{ github.ref }}
@@ -17,17 +18,19 @@ jobs:
   prepare:
     if: github.repository == 'dynamicworks-com-br/BR-OpenSpec'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write # changesets opens/updates the Version Packages PR
+      id-token: write # Required for npm provenance (NPM_CONFIG_PROVENANCE)
+      actions: write # Dispatch binaries.yml after GITHUB_TOKEN creates the release
     steps:
-      # Generate GitHub App token first - used for checkout and changesets
-      # This allows git operations to trigger CI workflows on the version PR
-      # (GITHUB_TOKEN cannot trigger workflows by design)
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@v7.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: 'pnpm'
@@ -35,18 +38,31 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # Opens/updates the Version Packages PR; publishes when the Version PR merges
+      # Opens or updates the Version Packages PR and publishes when that PR
+      # merges. npm authentication stays on NPM_TOKEN; provenance is requested
+      # alongside it. This workflow does not use OIDC-only trusted publishing.
       - name: Create/Update Version PR
         id: changesets
-        uses: changesets/action@v1
+        uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
-          title: 'chore(release): version packages'
-          createGithubReleases: true
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          pr-title: 'chore(release): version packages'
+          create-github-releases: true
           # Use CI-specific release script: relies on version PR having been merged
           # so package.json already contains the bumped version.
-          publish: pnpm run release:ci
+          publish-script: pnpm run release:ci
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
           NPM_CONFIG_PROVENANCE: true
+
+      # Releases created with GITHUB_TOKEN do not trigger `on: release`, so
+      # dispatch binaries.yml explicitly with the scoped tag Changesets created.
+      - name: Dispatch Binaries workflow
+        if: steps.changesets.outputs.published == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          gh workflow run binaries.yml --ref main -f tag="@dynamicworks/br-openspec@${version}"
