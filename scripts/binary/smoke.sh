@@ -6,8 +6,18 @@
 set -euo pipefail
 
 expected=$(sed -nE 's/^  "version": "([^"]+)".*/\1/p' "$(dirname "$0")/../../package.json")
+orig_pwd=$PWD
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+cleanup() {
+  local status=$?
+  cd "$orig_pwd" 2>/dev/null || cd / || true
+  for _ in 1 2 3 4 5; do
+    rm -rf "$work" 2>/dev/null && break
+    sleep 0.2
+  done
+  exit "$status"
+}
+trap cleanup EXIT
 
 # Run it from, and keep its data under, paths with a space and non-ASCII
 # characters, as on a machine whose user name has them. Renamed too, as a

@@ -90,7 +90,18 @@ describe('config edit', () => {
   });
 
   afterEach(() => {
-    process.env = originalEnv;
+    for (const key of Object.keys(process.env)) {
+      if (!(key in originalEnv)) {
+        delete process.env[key];
+      }
+    }
+    for (const [key, value] of Object.entries(originalEnv)) {
+      if (value === undefined) {
+        delete process.env[key];
+      } else if (process.env[key] !== value) {
+        process.env[key] = value;
+      }
+    }
     process.exitCode = originalExitCode;
     fs.rmSync(fixture.tempDir, { recursive: true, force: true });
     consoleErrorSpy.mockRestore();

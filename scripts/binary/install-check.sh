@@ -9,8 +9,18 @@ set -euo pipefail
 asset=$1
 ext=""
 case "$asset" in *.exe) ext=".exe" ;; esac
+orig_pwd=$PWD
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+cleanup() {
+  local status=$?
+  cd "$orig_pwd" 2>/dev/null || cd / || true
+  for _ in 1 2 3 4 5; do
+    rm -rf "$work" 2>/dev/null && break
+    sleep 0.2
+  done
+  exit "$status"
+}
+trap cleanup EXIT
 export XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data" OPENSPEC_TELEMETRY=0 OPENSPEC_NO_UPDATE_CHECK=1
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
