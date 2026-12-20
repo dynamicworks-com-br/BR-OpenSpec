@@ -1,5 +1,119 @@
 # @dynamicworks/br-openspec
 
+## 3.0.0
+
+### Major Changes
+
+- [#32](https://github.com/dynamicworks-com-br/BR-OpenSpec/pull/32) [`c18fa51`](https://github.com/dynamicworks-com-br/BR-OpenSpec/commit/c18fa512e7fbcaa2f9a5be7b7cd081552abdc76e) Thanks [@fkmatsuda](https://github.com/fkmatsuda)! - Sincroniza o BR-OpenSpec com o upstream Fission-AI/OpenSpec (`@fission-ai/openspec@1.14.3` `c794978f` → pós-`v2.2.0` `5ef1c351`) e prepara o lançamento **3.0.0** do fork `@dynamicworks/br-openspec`.
+
+  ### Mudanças incompatíveis (3.0.0)
+
+  - **Entrega somente por skills em `.agents/skills/`** — o BR-OpenSpec 3.0 aposentou os arquivos de slash command `/opsx:*` por ferramenta e passou a instalar **apenas skills**, mantidas em uma única cópia compartilhada (via pacote `skills@1.9.0`) com links simbólicos para ferramentas que leem diretórios próprios (como `.claude/skills/`). No upgrade, `openspec update` remove arquivos de comando legados não modificados e substitui as pastas das skills embutidas pela versão instalada da CLI — **salve quaisquer edições feitas em skills embutidas antes de atualizar**. Veja `docs/pt-BR/upgrade-to-3.md`.
+  - **Escopo global por padrão no `init`** — `openspec init` agora instala as skills uma vez por máquina em `~/.agents/skills/` (`--scope global`), gravando a entrada do fork (`dynamicworks-com-br/BR-OpenSpec`, ref `@dynamicworks/br-openspec@<versão>`) no lock global `~/.agents/.skill-lock.json`. Equipes que versionam skills no Git continuam podendo usar `--scope project` ou `skillsScope: project` em `openspec/config.yaml` (ou `OPENSPEC_SKILLS_SCOPE=project`).
+  - **Configuração `delivery` aposentada** — `openspec config set delivery ...` não altera mais nada e exibe nota informando que o BR-OpenSpec 3.0 instala apenas skills.
+  - **Amazon Q Developer aposentado** — `--tools amazon-q` falha com orientação para migrar ao Kiro (`--tools kiro`); `openspec update` limpa os arquivos legados de `.amazonq` quando intactos.
+  - **Node.js ≥ 22.20.0** — o pacote npm agora exige Node.js 22.20.0 ou superior (alinhado ao fim de vida do Node 20 e ao piso do pacote `skills@1.9.0`). Usuários sem Node 22.20+ podem usar o novo binário standalone.
+
+  ### Novos recursos
+
+  - **Skill roteadora `/openspec` com `references/`** — instalada em todos os perfis (`core` e `custom`) para direcionar pedidos em linguagem natural para a skill adequada, preservando a rota para a skill `openspec-code-review` do BR-OpenSpec.
+  - **Um texto por skill** — todas as skills têm conteúdo canônico único (sem variações `optional-workflow` em tempo de geração).
+  - **Lifecycle Actions** — ações consultivas declaradas em `lifecycle:` no `openspec/config.yaml` para os hooks `change.create.before`, `change.create.completed`, `change.apply.before`, `change.apply.completed`, `change.archive.before` e `change.archive.completed`, com inspeção somente leitura (`openspec lifecycle actions [--at <hook>] [--json]`), validação integrada (`openspec validate --all`), comando `openspec instructions create --json` e checkpoints nas skills de Create, Apply e Archive.
+  - **Binários standalone (Bun) e `openspec install [version]`** — instaladores `scripts/binary/install.sh` e `install.ps1` (PT-BR, ASCII seguro para PowerShell 5.1), workflow `.github/workflows/binaries.yml` publicando assets + `SHA256SUMS` na tag `@dynamicworks/br-openspec@X.Y.Z`, detecção de versão standalone via `releases.atom`, suporte a Nix (sem Homebrew) e dica única para migração do npm ao binário.
+  - **Upgrade seguro e `openspec update --dry-run [--json]`** — compara arquivos legados com fingerprints de releases do upstream e do próprio BR-OpenSpec (2.0.0–2.3.0) antes de remover qualquer arquivo, preservando arquivos editados pelo usuário.
+  - **Documentação bilíngue 3.0 (EN + PT-BR)** — novos guias `docs/upgrade-to-3.md` e `docs/pt-BR/upgrade-to-3.md`, migração completa das referências `/opsx:*` para `/openspec-*` em toda a documentação e testes de paridade de documentação no CI.
+
+  ### Correções
+
+  - **Parser e validação** — suporte a fences com crase no info string, `###Requirement:` sem espaço, `#` de fechamento em cabeçalhos, tratamento de `config.yaml` inválido, validação de passos de cenário, seções desconhecidas, blocos `MODIFIED` longos e frontmatter.
+  - **Archive e templates** — `Purpose` com linha em branco, continuação iniciada por `<`, tarefas em múltiplas linhas, `REMOVED` por nome exato, verificação do destino do archive antes do sync e handoffs atualizados em `continue` e `update`.
+  - **CLI e completions** — schema na linha de progresso, carregamento sob demanda do `ora`, `openspec feedback` alinhado ao formulário de bug do fork, completion Zsh respeitando `$ZDOTDIR` e detecção correta de `cmd.exe` vs PowerShell.
+  - **Correções pré-existentes no fork** — `propose` deixou de chamar o comando inexistente `openspec context --json` (agora usa `openspec instructions create --json`) e `openspec list --json` fora de um projeto agora retorna `"root": null`.
+  - **Checagem de versão** — `openspec version --check` agora força a consulta explícita mesmo com telemetria desativada, e a checagem standalone considera apenas releases com `SHA256SUMS` publicado.
+
+  ### Fora deste porte
+
+  O subsistema `workspace`/`stores` beta (`src/core/store`, `root-selection.ts`, `--store`, `openspec doctor`, `commands/shared-output.ts`), `website/`, `docs-lab/`, Homebrew e a linha 3.x de Changesets continuam fora deste porte. O publish no npm permanece usando `NPM_TOKEN` e o gerenciador permanece `pnpm@9.15.9`.
+
+### Minor Changes
+
+- [#32](https://github.com/dynamicworks-com-br/BR-OpenSpec/pull/32) [`630c1bc`](https://github.com/dynamicworks-com-br/BR-OpenSpec/commit/630c1bcbc6fafdc17a5bed4c9eda28e3fe3bf68c) Thanks [@fkmatsuda](https://github.com/fkmatsuda)! - Sincroniza com o upstream Fission-AI/OpenSpec (pós-v1.7.0 `45cca5db` → pós-v1.11.0 `d0071d73`), cobrindo as releases v1.8.0, v1.9.0, v1.10.0 e v1.11.0.
+
+  ### Novos recursos
+
+  - **Aposentadoria de capabilities no archive** — uma alteração que declara `retire_capabilities: true` no `.openspec.yaml` pode aposentar uma capability cujo último requisito ela remove: o `openspec archive` exclui o `spec.md` principal em vez de abortar. Sem o marcador, o archive para antes de tocar em arquivos e diz exatamente o que adicionar. `--no-validate` nunca aposenta.
+  - **Archive transacional** — o destino é verificado e reivindicado (lock `.openspec-archive.lock`) antes de qualquer escrita em specs; fingerprints detectam edições concorrentes; snapshots permitem rollback; aposentadorias só acontecem depois que todas as escritas terminam.
+  - **`openspec show <alteração> --diff`** — imprime o diff por requisito de cada delta contra o spec principal, em vez de reimprimir o bloco inteiro: adições em verde, remoções em vermelho, texto completo dos `ADDED`, Reason/Migration dos `REMOVED` e `FROM`/`TO` dos `RENAMED`.
+  - **`openspec status --all`** — status de todas as alterações ativas num único processo, em texto ou `--json`.
+  - **`openspec validate --archived`** — verifica a conclusão de tarefas das alterações já arquivadas, com exit 1 quando alguma ficou incompleta.
+  - **`openspec init --language <idioma>`** — grava a instrução de idioma no `openspec/config.yaml` de um projeto novo (ex.: `--language "Português (pt-BR)"`), recusando sobrescrever a configuração de um projeto existente.
+  - **Arquivos do GitHub Copilot coding agent** — `openspec init` gera `copilot-setup-steps.yml` e `openspec.agent.md`, opt-in por `--copilot-cloud` / `--no-copilot-cloud`.
+  - **Ferramentas novas** — Zed Agent, Atlassian Rovo Dev CLI, MiniMax Code e Command Code (com adapter de comandos `/opsx-*`).
+  - **`telemetry.enabled` no config global** — `openspec config set telemetry.enabled false` desliga a telemetria sem `--allow-unknown`.
+
+  ### Correções
+
+  - **Codex agora é skills-only** — o adapter de custom prompts foi aposentado e as skills passam a ser instaladas em `.agents/skills` (raiz canônica compartilhada com Antigravity, Zed e o alvo `agents`, com um único dono por raiz). Prompts legados em `~/.codex/prompts` são limpos por allowlist, e só depois que a skill substituta existe. O upgrade legado não sequestra mais o alvo `agents`.
+  - **Antigravity** migra de `.agent` para `.agents`, com a raiz antiga reconhecida e migrada.
+  - **Segurança de caminhos** — artefatos de spec, schema, template e skill só são lidos, escritos ou removidos dentro do diretório permitido: symlinks e nomes que escapam da raiz passam a ser recusados em `change`, `spec`, `schema`, `archive`, `init`, `update`, `instructions`, `templates` e no `openspec tools`. `init`/`update` agora falham com exit ≠ 0 quando uma ferramenta não pôde ser configurada.
+  - **`openspec tools --remove`** também limpa as skills deixadas nas raízes legadas, então a remoção deixa de ser desfeita em silêncio pelo `update` seguinte.
+  - **Validação** — requisitos sem `SHALL`/`MUST` viram **aviso** em vez de erro (o formato continua recomendado, e `--strict` continua reprovando), o que desbloqueia specs escritas em português; numeração ambígua de tarefas é reportada; todo cabeçalho de nível 4 conta como cenário na guarda de perda; um `## Purpose` deixado como placeholder do archive é sinalizado; alterações de schema sem spec continuam válidas.
+  - **Archive/sync de specs** — EOF canônico no spec reconstruído, linhas em branco preservadas ao redor de `## Requirements`, ordem dos requisitos preservada ao renomear, e nenhum código de escape ANSI escrito quando a saída é redirecionada.
+  - **Schema** — `schema fork` preserva comentários, block scalars e ordem de chaves do YAML; `schema init --default` de fato define o padrão.
+  - **Templates de workflow** — o corpo de instruções do apply é compartilhado entre skill e comando; o apply expõe escopo adiado em vez de simplificar tarefas em silêncio; o explore faz o scaffold antes de capturar artefatos, pede confirmação explícita antes de escrever e usa ASCII nos diagramas; o propose espera pedido explícito de implementação e respeita o schema pedido; caminhos aninhados de spec são preservados; as tarefas geradas incluem como verificar cada uma.
+  - **Telemetria** — o aviso de primeira execução vai para stderr e é suprimido em modo `--json`.
+  - **`openspec feedback`** mantém o relatório completo no corpo da issue.
+  - **Completions** — o gerador Fish deixa de cair em nomes de arquivo; a dica de completions passa a ser impressa pela própria CLI.
+  - **Adapters** — OpenCode e Pi passam os argumentos digitados pelo usuário para o workflow; `openspec update` só sugere reiniciar a IDE quando alguma ferramenta afetada é embutida em IDE; os profiles incluem `sync` junto com os workflows de archive.
+
+  ### Segurança e manutenção
+
+  - O pacote **não executa mais nenhum script de instalação**: `scripts/postinstall.js` foi removido e a dica de completions passou para a CLI.
+  - Overrides de `js-yaml`, `nanoid`, `brace-expansion` e `postcss`; `pnpm audit --audit-level high` limpo.
+  - Migração para `@inquirer/prompts` v8 (com `@inquirer/core` 12), preservando a dica de teclas em PT-BR; nova dependência `diff` para o `show --diff`.
+  - `dependabot.yml` passa a ignorar majors não suportados; filtros de path e permissões por job nos workflows de CI.
+
+- [#32](https://github.com/dynamicworks-com-br/BR-OpenSpec/pull/32) [`bbbc0fd`](https://github.com/dynamicworks-com-br/BR-OpenSpec/commit/bbbc0fd82cf983594d8a0c3102a49f52627a1b00) Thanks [@fkmatsuda](https://github.com/fkmatsuda)! - Sincroniza com o upstream Fission-AI/OpenSpec (pós-v1.11.0 `d0071d73` → `@fission-ai/openspec@1.14.3` `c794978f`). A versão do fork permanece 2.3.0 até o PR de versionamento.
+
+  ### Novos recursos
+
+  - **`openspec list --archived` e `--all`** — lista alterações arquivadas e, no JSON, inclui a raiz real do projeto. `--archived` e `--all` só valem ao listar alterações.
+  - **`openspec version`** — informa a versão instalada, a origem e se há atualização. `--upgrade` não faz parte deste porte.
+  - **Alterações aninhadas** — um diretório que só agrupa outras alterações não é listado, visualizado, arquivado nem tratado como alteração. O archive recusa com diagnóstico de máquina (`archive_change_is_namespace_folder`).
+  - **`openspec archive --json`** — um único documento no stdout: sucesso com `specsUpdated` e avisos, ou `archive: null` com `status` quando a limpeza da aposentadoria ou uma falha anterior à mutação impede um sucesso silencioso.
+  - **Avisos no apply** — uma alteração pronta sem deltas de spec e sem `skip_specs: true` é avisada, assim como um delta escrito fora de `specs/<capability>/spec.md`. O rastreamento de tarefas segue cada arquivo concreto de `apply.tracks`, inclusive globs, e registra arquivos ilegíveis em vez de descartar o restante.
+  - **Próximo passo no status** — o texto e o JSON (`nextSteps`) nomeiam o mesmo comando. Instruções de artefato glob incluem `resolvedOutputPath` e `existingOutputPaths`.
+  - **Init** — diretórios vazios de specs e archive ganham `.gitkeep`; o seletor de ferramentas aceita aliases; o sucesso nomeia os workflows que o perfil deixou de fora; a dica de reinício da IDE só aparece quando faz diferença.
+
+  ### Correções
+
+  - **Caminhos** — um symlink de spec que sai do projeto é recusado em validate/show/list. O nome de alteração e o id de spec são validados segmento a segmento. O relativo do delta arquivado é medido antes da movimentação, então um `changes/` ou `specs/` linkado não acusa delta alterado.
+  - **Apply bloqueado** — a cadeia de pré-requisitos ausentes é nomeada na ordem de construção, sem apontar para um workflow que o perfil não instalou.
+  - **Instruções** — tags do envelope de artefato são escapadas. O placeholder de Purpose `A definir` conta como placeholder do archive.
+  - **Completions** — o zsh completa nomes de schema. A dica de instalação grava o arquivo temporário de forma atômica.
+
+  ### Fora deste porte
+
+  O subsistema de stores (workspace, planning home, doctor, `--store`) continua adiado. Website, docs-lab, changesets e changelog do upstream não foram importados. O publish segue com `NPM_TOKEN`. O gerenciador permanece pnpm 9 e o Vitest permanece na linha 3.
+
+- [#32](https://github.com/dynamicworks-com-br/BR-OpenSpec/pull/32) [`0726e6b`](https://github.com/dynamicworks-com-br/BR-OpenSpec/commit/0726e6b4ebb6ca1c850f982319430ac5ae9039e1) Thanks [@fkmatsuda](https://github.com/fkmatsuda)! - Sincroniza o BR-OpenSpec com o upstream Fission-AI/OpenSpec (`5ef1c351` → pós-`v2.4.1` `3a369962`).
+
+  ### Novos recursos
+
+  - **Presets compartilhados entre repositórios (`openspec preset`)** — reutilize a mesma configuração do BR-OpenSpec (`schema`, `context`, `rules`, `operations` e `lifecycle`) entre vários projetos a partir de um repositório Git (fixado por `sha` completo) ou pasta local (`path:`):
+    - Novos comandos `openspec preset add <preset...> <repo-ou-caminho>`, `openspec preset update [repo]` e `openspec preset extract <preset> <caminho>`.
+    - Nova flag `--preset <nome>` em `openspec new change` e `openspec instructions create` (mutuamente exclusiva com `--schema`), exibição de `Preset:` em `status`/`instructions` e cache de downloads em `$XDG_DATA_HOME/openspec/presets/` (`~/.local/share/openspec/presets/` ou `%LOCALAPPDATA%\openspec\presets\`).
+  - **Pré-visualização estendida em `openspec update --dry-run --json`** — passa a incluir `asks` (indicando se a execução interativa pediria confirmação) e o objeto `globalSkills` (`write`, `changes[].edit` como `clean`/`edited`/`unknown` e `toolSelectionPending`).
+
+  ### Melhorias e correções
+
+  - **Proteção a skills globais editadas** — `openspec init` e `openspec update` detectam skills globais modificadas localmente antes de substituí-las ou removê-las, solicitando confirmação interativa (ou descartando apenas com `--force`).
+  - **Persistência de escopo de projeto no `init`** — `openspec init --scope project` grava `skillsScope: project` em `openspec/config.yaml` quando a configuração ainda não definia o escopo.
+  - **Leitura leve de configuração** — isola a leitura da configuração global para evitar carregar Zod e descoberta completa de ferramentas quando não necessários.
+  - **Templates e skill roteadora `/openspec`** — adiciona verificação prévia de raiz do projeto, guia de referência `project-config.md` e suporte a `--preset` nos fluxos de criação.
+  - **Documentação bilíngue (EN + PT-BR)** — novos guias de `Presets` e `Lifecycle Actions`, referência de CLI e `config.yaml` atualizadas, inclusão do schema da comunidade `ks-gated` e novas suítes automatizadas de `docs-claims` no CI.
+  - **Segurança e dependências** — atualização de dependências (`tar`, `cross-spawn`, `minimatch`, `skills`, `@types/node`) alinhada ao upstream.
+
 ## 2.3.0
 
 ### Minor Changes
